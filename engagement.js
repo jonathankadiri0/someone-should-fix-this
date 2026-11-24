@@ -126,8 +126,9 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
       countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count.toLocaleString();
-      const label = reaction === "like" ? "I'd pay for this — like" : "Same here — I have this problem too";
-      button.setAttribute("aria-label", `${label}${count === null ? "" : `, ${count.toLocaleString()} interested`}${voted ? ", saved" : ""}`);
+      const label = reaction === "like" ? "I'd pay for a fix" : "Same here — I have this problem too";
+      const countLabel = reaction === "like" ? "would pay for a fix" : "interested";
+      button.setAttribute("aria-label", `${label}${count === null ? "" : `, ${count.toLocaleString()} ${countLabel}`}${voted ? ", saved" : ""}`);
     }
     byId("repost-count").textContent = counts ? counts.repost.toLocaleString() : "—";
     const score = counts?.score;
@@ -156,7 +157,7 @@ function createEngagement({ request, showProblem }) {
         if (current?.id === problem.id) {
           button.classList.add("is-reacting");
           message.textContent = reaction === "haveThisToo"
-            ? "You're not the only one. Saved." : "Liked. You'd pay for a fix — no payment taken.";
+            ? "You're not the only one. Saved." : "Saved. You'd pay for a fix — no payment taken.";
         }
       } catch (error) {
         if (current?.id === problem.id) message.textContent = error.status === 429

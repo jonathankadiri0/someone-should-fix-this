@@ -6,6 +6,7 @@
 const http = require("node:http");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const { writeFile } = require("node:fs/promises");
 const { join } = require("node:path");
 
@@ -22,12 +23,14 @@ let googleSub = "";
 let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
 const realFetch = globalThis.fetch;
+const unfixableProblem = "People wish they could change events from the past.";
 const generatedPool = [
   "bus timetables at rural stops are rarely updated when routes change",
   "Hospital car parks often have no clear signs for where to pay",
   "Hospital car parks often have no clear signs for where to pay.",
   "See www.example.com for help.",
-  "Someone should build an app for finding parking."
+  "Someone should build an app for finding parking.",
+  unfixableProblem
 ];
 let aiDown = false;
 globalThis.fetch = async (url, init) => {
@@ -43,13 +46,17 @@ globalThis.fetch = async (url, init) => {
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
   const tool = body.tools[0].name;
+  assert.match(body.system, /A product or service must be able to meaningfully reduce the problem/);
+  assert.match(body.system, /plausible buyer would pay for that improvement/);
   let input;
   if (tool === "submit_problems") input = { problems: generatedPool };
   else {
     const texts = [...body.messages[0].content.matchAll(/<candidate index="(\d+)">([\s\S]*?)<\/candidate>/g)];
     input = {
       verdicts: texts.map(([, index, text]) => {
-        if (/app/i.test(text)) return { index: Number(index), valid: false, reason: "not_a_problem" };
+        if (/app/i.test(text) || text === unfixableProblem) {
+          return { index: Number(index), valid: false, reason: "not_a_problem" };
+        }
         if (/\bmy\b/i.test(text)) return { index: Number(index), valid: false, reason: "too_personal" };
         if (/[A-Z][a-z]+ [A-Z][a-z]+/.test(text.slice(1))) return { index: Number(index), valid: false, reason: "names_someone" };
         return { index: Number(index), valid: true };
@@ -74,12 +81,13 @@ const routes = {
   "/api/og": require("../api/og")
 };
 const { rewrites } = require("../vercel.json");
-const { POOLS, seedProblems, toProblem, problemId } = require("../api/_lib/problems");
+const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save } = require("../api/_lib/problems");
 const { renderPng, renderSvg } = require("../api/_lib/og-card");
+const { checkProblems } = require("../api/_lib/ai");
 const { parse } = require("./build-problems");
 const store = require("../api/_lib/store");
 const { migrateLikes } = require("./migrate-likes");
-const { DAY_MS } = require("../api/_lib/engagement");
+const { DAY_MS, day } = require("../api/_lib/engagement");
 const publishedSeedIds = [
   "503738ea9f741d87", "13ddf3425e7248ec", "abacc2d3fbc61642", "50552681f3208e2e",
   "28a9621abf253b03", "f1a95e8a1e792e86", "b9ac608c33805c76", "9d69e6a62b4cf087",
@@ -103,6 +111,62 @@ const server = http.createServer((req, res) => {
   if (!route) return res.writeHead(404).end();
   route(req, res);
 });
+
+async function checkFlaggedRemoval(call) {
+  const cards = [
+    "Property managers overspend handling tenant disputes that could be resolved faster with a central communication platform.",
+    "Dental hygienists spend time each day recording patient notes by hand instead of voice recording, reducing efficiency.",
+    "Landlords lose rent money when tenants stop paying because they lack an easy system to send reminders before the due date.",
+    "Local governments struggle to allocate budget resources fairly because they lack comprehensive data on community needs across different neighborhoods."
+  ].map((text) => toProblem(text, "generated"));
+  const keep = toProblem("Small kitchens lose time when equipment repairs are not tracked.", "generated");
+  const hashKeys = ["reactions:haveThisToo", "reactions:wouldPay", "engagement:legacy:like",
+    "engagement:reactions:haveThisToo", "engagement:reactions:like", "engagement:reactions:repost"];
+  const scoreKeys = ["reactions:rank", "engagement:score:all", `engagement:score:day:${day()}`,
+    `engagement:score:day:${day() - 1}`, "engagement:cache:all", "engagement:cache:legacy",
+    `engagement:cache:legacy:${randomUUID()}`, `engagement:cache:week:${day()}`,
+    `engagement:cache:hot:${Math.floor(Date.now() / 30_000)}`];
+  const voterKeys = (id) => [`reactions:voters:${id}`, `engagement:voters:${id}`];
+  for (const problem of [...cards, keep]) {
+    assert.ok(await save(problem));
+    await Promise.all([
+      ...hashKeys.map((key) => store.redis("HSET", key, problem.id, 1)),
+      ...scoreKeys.map((key) => store.redis("ZADD", key, 100, problem.id)),
+      ...voterKeys(problem.id).map((key) => store.redis("SADD", key, "like:test"))
+    ]);
+  }
+  const run = (...args) => execFileSync(process.execPath, [join(__dirname, "remove-flagged-problems.js"), ...args],
+    { encoding: "utf8" });
+  async function checkStore(problem, present) {
+    assert.equal(await store.redis("HEXISTS", POOLS.generated, problem.id), present);
+    assert.equal(await store.redis("HEXISTS", INDEX, dedupeKey(problem.text)), present);
+    for (const key of hashKeys) assert.equal(await store.redis("HEXISTS", key, problem.id), present);
+    for (const key of scoreKeys) assert.equal(Number(await store.redis("ZSCORE", key, problem.id)), present * 100);
+    assert.equal(await store.redis("EXISTS", ...voterKeys(problem.id)), present * 2);
+  }
+  const dry = run();
+  assert.match(dry, /Dry run only/);
+  for (const card of cards) {
+    assert.ok(dry.includes(`${card.id} remove: ${card.text}`));
+    await checkStore(card, 1);
+  }
+  assert.match(run("--apply"), /Removal complete for 4 flagged IDs/);
+  assert.match(run("--apply"), /Removal complete for 4 flagged IDs/);
+  for (const card of cards) {
+    await checkStore(card, 0);
+    assert.equal((await call("GET", `/api/og/${card.id}`)).status, 404);
+  }
+  await checkStore(keep, 1);
+  const ids = new Set(cards.map(({ id }) => id));
+  const feed = (await call("GET", "/api/problems?count=20")).body.problems;
+  assert.ok(!feed.some(({ id }) => ids.has(id)));
+  for (const path of ["/api/leaderboard?period=today", "/api/leaderboard?period=week", "/api/leaderboard?period=all", "/api/hot"]) {
+    const { items } = (await call("GET", path)).body;
+    assert.ok(items.some(({ problem }) => problem.id === keep.id), path);
+    assert.ok(!items.some(({ problem }) => ids.has(problem.id)), path);
+  }
+  console.log("Flagged-card removal passed (dry run, apply, repeat, and feed/rankings).");
+}
 
 async function main() {
   for (const id of publishedSeedIds) assert.ok(seedProblems.some((seed) => seed.id === id), `Missing published seed ${id}`);
@@ -170,8 +234,13 @@ async function main() {
   assert.ok(r.body.problems.length <= 20);
   assert.equal(new Set(r.body.problems.map((p) => p.id)).size, r.body.problems.length);
   const generated = r.body.problems.filter((p) => p.source === "generated");
+  assert.ok(generated.length > 0, "generation should serve approved fixture problems");
   for (const p of generated) assert.match(p.text, /^[A-Z].*\.$/);
   assert.ok(!generated.some((p) => /example|app/.test(p.text)), "rejected generations must not be served");
+  assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
+  assert.deepEqual(await checkProblems([unfixableProblem]), [
+    { valid: false, reason: "not_a_problem" }
+  ]);
   assert.ok(r.body.problems.every((p) => ["seed", "community", "generated"].includes(p.source)));
 
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
@@ -582,6 +651,7 @@ async function main() {
   for (let i = 0; i < 60; i += 1) assert.equal((await react(vote, rateHeaders)).status, 200);
   assert.equal((await react(vote, rateHeaders)).status, 429);
 
+  await checkFlaggedRemoval(call);
   console.log("All API checks passed.");
   server.close();
 }
