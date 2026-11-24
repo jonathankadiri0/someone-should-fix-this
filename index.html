@@ -16,14 +16,20 @@
   </head>
   <body>
     <div class="page-shell">
-      <header class="site-header"><h1 class="wordmark">Someone Should Fix This</h1></header>
+      <header class="site-header">
+        <h1 class="wordmark">Someone Should Fix This</h1>
+        <div class="header-actions">
+          <button class="text-button" id="add-problem" type="button">Add a problem</button>
+          <button class="text-button" id="sign-out" type="button" hidden>Sign out</button>
+        </div>
+      </header>
       <main class="main-content">
         <section class="problem-area" aria-label="Problem">
-          <p class="counter" id="counter">No. —</p>
+          <p class="counter" id="counter" hidden></p>
+          <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
           <div class="problem-card" id="problem-card" aria-busy="true">
             <div class="problem-copy" aria-live="polite" aria-atomic="true">
               <p class="problem-statement is-status" id="problem">Loading…</p>
-              <span class="sr-only" id="spoken-counter"></span>
             </div>
           </div>
           <div class="navigation">
@@ -36,5 +42,65 @@
       </main>
       <footer class="site-footer"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
     </div>
+
+    <dialog class="submission-dialog" id="submission-dialog" aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Add a problem</h2>
+      <div id="account-panel">
+        <p class="panel-description">Sign in to add a problem. Your name is never shown on the site.</p>
+        <p class="panel-message" id="account-message" role="status" aria-live="polite"></p>
+        <button class="next-button provider-button" id="google-sign-in" type="button">Continue with Google</button>
+      </div>
+      <div id="profile-panel" hidden>
+        <div class="profile-intro">
+          <p class="panel-description">Your name and gender are required. The rest is optional. It helps us see who's spotting problems.</p>
+        </div>
+        <form id="profile-form" novalidate>
+          <label for="profile-name">Name</label>
+          <input id="profile-name" name="name" type="text" autocomplete="name" maxlength="100" placeholder="e.g. Aoife" required aria-describedby="profile-name-error">
+          <p class="field-error" id="profile-name-error"></p>
+          <fieldset class="profile-gender" id="profile-gender" aria-describedby="profile-gender-error">
+            <legend>Gender</legend>
+            <div class="gender-options">
+              <label><input type="radio" name="gender" value="female" required>Woman</label>
+              <label><input type="radio" name="gender" value="male" required>Man</label>
+              <label><input type="radio" name="gender" value="non_binary" required>Non-binary</label>
+              <label><input type="radio" name="gender" value="prefer_not_to_say" required>Prefer not to say</label>
+            </div>
+            <p class="field-error" id="profile-gender-error"></p>
+          </fieldset>
+          <label for="profile-country">Country (optional)</label>
+          <select id="profile-country" name="country" autocomplete="country">
+            <option value="">Choose a country</option>
+          </select>
+          <label for="profile-role">What you do (optional)</label>
+          <input id="profile-role" name="role" type="text" autocomplete="organization-title" maxlength="100" placeholder="e.g. nurse, founder, student">
+          <label for="profile-industries">Industries you care about (optional)</label>
+          <textarea id="profile-industries" name="industries" rows="2" maxlength="1009" aria-describedby="industries-hint"></textarea>
+          <p class="field-hint" id="industries-hint">Separate with commas, up to 10.</p>
+          <p class="field-hint">We never show your profile on the site or share it.</p>
+          <p class="panel-message" id="profile-message" role="status" aria-live="polite"></p>
+          <div class="panel-actions">
+            <button class="next-button" id="profile-save" type="submit">Save and continue</button>
+          </div>
+        </form>
+      </div>
+      <div id="writing-panel" hidden>
+        <form id="submission-form" novalidate>
+          <div id="writing-fields">
+            <label for="submission-text">Your problem</label>
+            <textarea id="submission-text" name="text" rows="4" maxlength="200" placeholder="One sentence about something that should be fixed." aria-describedby="character-count submission-rules"></textarea>
+            <p class="character-count" id="character-count">0/200</p>
+            <p class="field-hint" id="submission-rules">One sentence. Describe the problem, not a fix. No names or links.</p>
+          </div>
+          <p class="panel-message" id="submission-message" role="status" aria-live="polite" aria-atomic="true"></p>
+          <div class="panel-actions">
+            <button class="next-button" id="submission-submit" type="submit" disabled>Check and add</button>
+            <button class="next-button" id="see-problem" type="button" hidden>See it</button>
+            <button class="secondary-button" id="add-another" type="button" hidden>Add another</button>
+          </div>
+        </form>
+      </div>
+      <button class="secondary-button cancel-button" id="dialog-cancel" type="button">Cancel</button>
+    </dialog>
   </body>
 </html>
