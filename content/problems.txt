@@ -1,12 +1,12 @@
-Placeholder: Most public restrooms have no way to report that they are out of soap.
-Placeholder: Elderly people living alone can go days without anyone noticing they have fallen.
-Placeholder: Food banks often receive donations of items they cannot use or store.
-Placeholder: Parking signs are so complex that drivers routinely get fined by mistake.
-Placeholder: Hospital discharge instructions are rarely understood by the patients who receive them.
-Placeholder: Lost luggage reports still rely on paper forms and phone calls.
-Placeholder: Most people have no idea which of their subscriptions they are still paying for.
-Placeholder: Rural bus timetables are hard to find and often out of date.
-Placeholder: Recycling rules change from town to town and almost nobody knows them.
-Placeholder: Small charities spend hours each week on manual donation paperwork.
-Placeholder: Renters have no simple way to check a landlord's history before signing a lease.
-Placeholder: Medication packaging is hard to open for people with arthritis.
+Most public restrooms have no way to report that they are out of soap.
+Elderly people living alone can go days without anyone noticing they have fallen.
+Food banks often receive donations of items they cannot use or store.
+Parking signs are so complex that drivers routinely get fined by mistake.
+Hospital discharge instructions are rarely understood by the patients who receive them.
+Lost luggage reports still rely on paper forms and phone calls.
+Most people have no idea which of their subscriptions they are still paying for.
+Rural bus timetables are hard to find and often out of date.
+Recycling rules change from town to town and almost nobody knows them.
+Small charities spend hours each week on manual donation paperwork.
+Renters have no simple way to check a landlord's history before signing a lease.
+Medication packaging is hard to open for people with arthritis.
