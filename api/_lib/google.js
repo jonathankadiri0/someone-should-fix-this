@@ -20,9 +20,23 @@ function redirectUri(req) {
   return `${origin(req)}/api/auth/google/callback`;
 }
 
-// Only same-site paths, so the callback can't be used as an open redirect.
+// Only same-site paths, so the callback can't be used as an open redirect. Parsing like a browser does
+// (which drops tabs/newlines and treats "\\" as "/") catches tricks such as "/\t/evil.example".
 function safeReturn(value) {
-  return typeof value === "string" && /^\/(?![\/\\])/.test(value) && value.length <= 200 ? value : "/";
+  if (typeof value !== "string" || !value.startsWith("/") || value.length > 200 || /[\u0000-\u001f\\]/.test(value)) return "/";
+  try {
+    const url = new URL(value, "https://same.invalid");
+    return url.origin === "https://same.invalid" ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
+}
+
+// Adds auth_error to the query part, keeping any #fragment after it.
+function withAuthError(path, code) {
+  const url = new URL(safeReturn(path), "https://same.invalid");
+  url.searchParams.set("auth_error", code);
+  return url.pathname + url.search + url.hash;
 }
 
 function b64url(buffer) {
@@ -69,4 +83,4 @@ async function exchangeCode(req, code, verifier) {
   return { subject: String(claims.sub), name: claims.given_name || claims.name || null };
 }
 
-module.exports = { STATE_COOKIE, STATE_PATH, configured, safeReturn, b64url, authorizeUrl, exchangeCode };
+module.exports = { STATE_COOKIE, STATE_PATH, configured, safeReturn, withAuthError, b64url, authorizeUrl, exchangeCode };
