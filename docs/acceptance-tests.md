@@ -91,9 +91,10 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 ## F. Content pipeline
 
 **AT-18 Build script**
-- Given `content/problems.txt` with one problem per line, some blank lines, leading/trailing spaces and one duplicate line
+- Given `content/problems.txt` with some blank lines, existing tab-separated ID and text rows, and one new statement without an ID
 - When I run `node scripts/build-problems.js`
-- Then `problems.json` is a JSON array of strings: one per non-blank line, trimmed, duplicates removed, in file order. Running it twice gives the same file.
+- Then the source keeps existing IDs and gains an ID for the new seed. `seed-problems.json` contains the records and `problems.json` remains a text-only list, in source order. Running it twice gives the same files.
+- If two IDs or normalized statements match, the script fails without updating the catalogs.
 
 **AT-19 README**
 - The README tells a non-developer, in numbered steps, how to add a problem to `content/problems.txt`, rebuild `problems.json`, and redeploy (commit and push to `main`; Vercel deploys automatically).

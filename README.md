@@ -9,10 +9,14 @@ From the repository root, run `python3 -m http.server` and open
 
 ## Add or update problems
 
-1. Edit `content/problems.txt` with one problem statement per line.
+1. Edit `content/problems.txt`. To update a problem, change only the text after
+   the tab and keep the ID before it; shares and reactions use that ID. To add
+   a problem, append its statement on a new line without an ID.
 2. From the repository root, run `node scripts/build-problems.js` to regenerate
-   `problems.json`. The script trims whitespace and removes blank and duplicate lines.
-3. Commit both `content/problems.txt` and `problems.json`. Push your branch and
+   `seed-problems.json` (ID and text records) and `problems.json` (the legacy
+   text-only list). The script saves IDs for new statements into the source file
+   and rejects duplicate IDs or statements.
+3. Commit `content/problems.txt`, `seed-problems.json`, and `problems.json`. Push your branch and
    open a pull request to `main`.
 4. Merge the pull request into `main`. Vercel deploys it to production
    automatically, with no build step. In the Vercel project's **Deployments**
@@ -63,7 +67,10 @@ vercel env pull .env.local
 node --env-file=.env.local scripts/remove-problem.js "Exact problem text, or its id"
 ```
 
-This removes a community or generated problem from the live pool straight away. To remove a seed problem, edit `content/problems.txt` and redeploy.
+This removes a community or generated problem from the live pool straight away.
+To remove a seed problem, delete its ID and text row from `content/problems.txt`,
+regenerate both catalogs, and redeploy. If removing a seed from the original
+published catalog, also remove its ID from `publishedSeedIds` in `scripts/test-api.js`.
 
 ### Test the API locally
 

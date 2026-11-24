@@ -7,6 +7,7 @@ const http = require("node:http");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { writeFile } = require("node:fs/promises");
+const { join } = require("node:path");
 
 const redisUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 assert.ok(redisUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(redisUrl).hostname),
@@ -71,8 +72,15 @@ const routes = {
   "/api/og": require("../api/og")
 };
 const { rewrites } = require("../vercel.json");
-const { POOLS, seedProblems, toProblem } = require("../api/_lib/problems");
+const { POOLS, seedProblems, toProblem, problemId } = require("../api/_lib/problems");
+const { parse } = require("./build-problems");
 const store = require("../api/_lib/store");
+const publishedSeedIds = [
+  "503738ea9f741d87", "13ddf3425e7248ec", "abacc2d3fbc61642", "50552681f3208e2e",
+  "28a9621abf253b03", "f1a95e8a1e792e86", "b9ac608c33805c76", "9d69e6a62b4cf087",
+  "24207f6715d8fdc3", "d524c338af27ea74", "0c8b9250dda3ea72", "0595b166e46005b8",
+  "6cd9abb6527e60c4", "77fc09051e73de1e", "d170c91a7b482da1"
+];
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   for (const { source, destination } of rewrites) {
@@ -88,6 +96,32 @@ const server = http.createServer((req, res) => {
 });
 
 async function main() {
+  for (const id of publishedSeedIds) assert.ok(seedProblems.some((seed) => seed.id === id), `Missing published seed ${id}`);
+  assert.deepEqual(seedProblems.map(({ text }) => text), require("../problems.json"));
+  const edited = "Restaurants need to estimate demand before preparing dinner.";
+  const added = "New farmers struggle to find affordable refrigerated storage.";
+  const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);
+  assert.deepEqual(oldId, { id: publishedSeedIds[0], text: edited, source: "seed" });
+  assert.deepEqual(parse(` \t ${oldId.id}\t${edited} \t `, [oldId]), [oldId]);
+  const hexStatement = `${oldId.id} ${edited}`;
+  assert.deepEqual(parse(hexStatement, [oldId]), [{
+    id: problemId(hexStatement), text: hexStatement, source: "seed"
+  }]);
+  assert.throws(() => parse(edited, [oldId]), /seed text already has pinned ID/);
+  assert.throws(() => parse(`${newId.id}\t${edited}`, [oldId]), /seed text already has pinned ID/);
+  for (const row of [`${oldId.id}\t`, ` \t ${oldId.id}\t  \t `, ` ${oldId.id} `]) {
+    assert.throws(() => parse(`\n${row}\r\n`, [oldId]),
+      { message: `Line 2: missing seed text for ID ${oldId.id}` });
+  }
+  assert.equal(newId.id, problemId(added));
+  const [tabbed] = parse(added.replace("struggle to", "struggle\tto"));
+  assert.deepEqual(tabbed, newId);
+  const upperPrefix = `${publishedSeedIds[0].toUpperCase()} ${added}`;
+  assert.deepEqual(parse(upperPrefix.replace(" ", "\t"))[0], {
+    id: problemId(upperPrefix), text: upperPrefix, source: "seed"
+  });
+  assert.throws(() => parse(`${publishedSeedIds[0]}\t${edited}\n${publishedSeedIds[0]}\t${added}\n`), /duplicate seed ID/);
+  assert.throws(() => parse(`${publishedSeedIds[0]}\t${edited}\n${edited.toUpperCase()}\n`), /duplicate seed text/);
   await new Promise((resolve) => server.listen(0, resolve));
   const base = `http://localhost:${server.address().port}`;
   let cookie = "";
@@ -336,6 +370,34 @@ async function main() {
   const escapedPng = Buffer.from(await escapedOg.arrayBuffer());
   assert.equal(escapedPng.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([escapedPng.readUInt32BE(16), escapedPng.readUInt32BE(20)], [1200, 630]);
+
+  const cjk = {
+    "zh-hans": "小餐馆每天晚上都会浪费食物因为他们无法预测接下来会有多少顾客进门也很难及时调整厨房准备的食材数量。",
+    "zh-hant": "小餐館每天晚上都會浪費食物因為他們無法預測接下來會有多少顧客進門也很難及時調整廚房準備的食材數量。",
+    ja: "小さなレストランは、何人のお客さんが来るか分からず、毎晩食材を無駄にしてしまいます。",
+    ko: "작은 식당은 손님이 몇 명이나 올지 예측하기 어려워 매일 밤 음식을 버립니다.",
+    mixed: `Order estimates: 餐館備貨 / レストランの仕込み / 식당 재료 준비 / restaurantstoragerequirementschangefrequently 漢${"W".repeat(34)}`
+  };
+  const images = [];
+  for (const [locale, text] of [...Object.entries(cjk), ["glyph-meal", "餐"], ["glyph-food", "食"]]) {
+    const problem = toProblem(text, "generated");
+    await store.redis("HSET", POOLS.generated, problem.id, problem.text);
+    try {
+      const image = await realFetch(`${base}/api/og/${problem.id}`);
+      assert.equal(image.status, 200, locale);
+      assert.equal(image.headers.get("content-type"), "image/png", locale);
+      const bytes = Buffer.from(await image.arrayBuffer());
+      assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", locale);
+      assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 630], locale);
+      assert.ok(images.every((other) => !other.equals(bytes)), `Duplicate rendering for ${locale}`);
+      images.push(bytes);
+      if (process.env.OG_CJK_SAMPLE_DIR && Object.hasOwn(cjk, locale)) {
+        await writeFile(join(process.env.OG_CJK_SAMPLE_DIR, `ssft-og-cjk-${locale}.png`), bytes);
+      }
+    } finally {
+      await store.redis("HDEL", POOLS.generated, problem.id);
+    }
+  }
 
   await store.redis("HDEL", POOLS.generated, translated.id);
   assert.deepEqual((await top()).body, { problem: seed, counts: { haveThisToo: 2, wouldPay: 1 } });
