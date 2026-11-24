@@ -16,8 +16,8 @@ Still out of scope: profiles, editing or deleting your own submissions, a "my su
 - On load, the client fetches one batch. When 3 or fewer problems are left in its queue, it fetches the next batch in the background.
 - **No repeats while new ones exist:** the client drops any incoming problem whose `id` it has already dealt this visit. It shows an already-seen problem only when a batch has nothing new. Even then it never shows the same problem twice in a row, which matches v1 AT-09.
 - **Fallback:** if the API fails, the client loads `/problems.json` and uses the v1 shuffle bag, so the site always works like v1.
-- **Caught up:** if the user presses next with an empty queue while a batch is loading, the card shows "Finding another one…" for up to 5 s. After that it deals an already-seen problem (never the one just shown). The counter does not move until a problem shows.
-- **History is unchanged from v1.** History is what this visitor has seen. Back retraces it. Next after Back replays the problems already seen before it deals a new one. Batches arriving never change problems already in history. The counter keeps counting from No. 1 for the whole visit.
+- **Caught up:** if the user presses next with an empty queue while a batch is loading, the card shows "Finding another one…" for up to 5 s. After that it deals an already-seen problem (never the one just shown).
+- **History is unchanged from v1.** History is what this visitor has seen. Back retraces it. Next after Back replays the problems already seen before it deals a new one. Batches arriving never change problems already in history. The card shows no counter (see §4).
 - **Your own submission:** after approval, "See it" makes it the next card. It is added to history like any dealt problem and counts as seen, so it doesn't come up again while new problems exist.
 
 ## 3. Validation (submissions and generated problems)
@@ -75,9 +75,7 @@ The session lasts across reloads until "Sign out" or the session expires. It is 
 6. **Duplicate:** shows the duplicate message plus "See it", which shows the existing problem as the next card. The API returns `{status:"rejected", reason:"duplicate", problem:{id,text,source}}`.
 7. **Limited / unavailable / expired:** shows the matching message, and the text is kept.
 
-**Card:** the counter line gains a source tag only for community problems. Seed and generated problems show just the counter (no "AI-generated" label, per Jonathan).
-- `No. 12 · Added by a reader`
-- `No. 12` (seed or generated)
+**Card:** no counter and no "AI-generated" label (Jonathan's decision). Community problems show one small line, `Added by a reader`, where the v1 counter was. Seed and generated problems show nothing there.
 
 No names, photos or emails are shown anywhere public.
 
@@ -147,7 +145,7 @@ Rejection reasons (`{reason}` above):
 - Header links: same size and colour as the wordmark (~0.875rem, muted), with an underline on hover and focus.
 - The panel uses the card's surface, border, radius and shadow in both light and dark mode. "Check and add" is the accent primary button. Cancel and the secondary buttons are outlined like the back arrow, at least 44 px tall.
 - Messages sit under the textarea in the muted colour, and rejected or error messages are not red walls of text. Each message is announced through `aria-live="polite"`.
-- The source tag is the counter's style and colour, separated by " · ".
+- The "Added by a reader" line is small (~0.875rem) and muted, like the wordmark.
 - Contrast is at least 4.5:1 in both modes, and disabled controls are exempt as in AT-25. Reduced motion means no panel slide or fade.
 
 ## 7. Needs from Jonathan (via the lead)
@@ -161,12 +159,12 @@ Rejection reasons (`{reason}` above):
 Run on the live URL on the same four targets as v1. Every v1 test must still pass.
 
 **Generation and shuffle**
-- **V2-01 Endless with no repeats:** with generation on, press "Another one" 50 times. No problem repeats while the API is still returning new ones, nothing ever shows twice in a row, and the counter rises by 1 each time.
+- **V2-01 Endless with no repeats:** with generation on, press "Another one" 50 times. No problem repeats while the API is still returning new ones, and nothing ever shows twice in a row.
 - **V2-02 Generation off:** with the key removed or the cap at 0, the site keeps dealing existing problems with no error shown, and nothing shows twice in a row.
 - **V2-03 API down:** if the pool API fails, seed problems from `/problems.json` still load and AT-01 to AT-14 pass.
 - **V2-04 History across a batch:** go 5 problems past a point where a batch arrived, press back 5 times, then next 5 times. The same problems show in the same order.
-- **V2-05 Waiting state:** with a slowed network and an empty queue, pressing next shows "Finding another one…". A problem then appears within 5 s, or the v1 fallback kicks in, and the counter rises only when a problem shows.
-- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and its counter shows only "No. {n}" with no source tag. At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
+- **V2-05 Waiting state:** with a slowed network and an empty queue, pressing next shows "Finding another one…". A problem then appears within 5 s, or the v1 fallback kicks in.
+- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and its card shows no counter and no source label. At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
 - **V2-07 Shared pool:** a problem generated in browser A shows up in browser B after a reload.
 
 **Accounts**
