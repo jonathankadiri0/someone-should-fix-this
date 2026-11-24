@@ -54,6 +54,24 @@ async function findById(id) {
   return (await findByIds([id]))[0];
 }
 
+function publicProblem({ id, text, source, spottedBy }) {
+  return { id, text, source, ...(spottedBy ? { spottedBy } : {}) };
+}
+
+async function withAttribution(cards) {
+  const community = cards.filter(({ source }) => source === "community");
+  if (!community.length) return cards;
+  const rows = await store.redis("HMGET", INDEX, ...community.map(({ text }) => dedupeKey(text)));
+  const names = new Map();
+  for (const [i, row] of rows.entries()) {
+    if (!row) continue;
+    const { id, source, spottedBy } = JSON.parse(row);
+    if (id === community[i].id && source === "community" && spottedBy) names.set(id, spottedBy);
+  }
+  return cards.map((card) => card.source === "community" && names.has(card.id)
+    ? { ...card, spottedBy: names.get(card.id) } : card);
+}
+
 async function findByIds(ids) {
   const missing = ids.filter((id) => !seedById.has(id) && ID_PATTERN.test(id));
   const found = new Map();
@@ -67,7 +85,9 @@ async function findByIds(ids) {
       }
     }
   }
-  return ids.map((id) => seedById.get(id) || found.get(id) || null);
+  const cards = await withAttribution([...found.values()]);
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  return ids.map((id) => seedById.get(id) || byId.get(id) || null);
 }
 
 async function save(problem, extra = {}) {
@@ -85,5 +105,5 @@ async function save(problem, extra = {}) {
 
 module.exports = {
   MIN_LENGTH, MAX_LENGTH, INDEX, POOLS, ID_PATTERN, clean, dedupeKey, problemId, toProblem, normalize,
-  seedProblems, precheck, findExisting, findById, findByIds, save
+  seedProblems, precheck, findExisting, findById, findByIds, publicProblem, withAttribution, save
 };

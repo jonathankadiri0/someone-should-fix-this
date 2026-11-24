@@ -138,6 +138,13 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 .submission-dialog textarea::placeholder { color: var(--muted); opacity: 1; }
 .submission-dialog input:focus-visible, .submission-dialog select:focus-visible, .submission-dialog textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .field-hint, .character-count { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.submission-dialog .privacy-option { display: flex; align-items: center; gap: 8px; }
+.submission-dialog .privacy-option input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.profile-privacy { margin: 24px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: 9px; }
+.profile-privacy legend { font-size: 13px; font-weight: 600; }
+.profile-privacy .privacy-option { margin-top: 0; }
+#privacy-message:empty { display: none; }
+.problem-source { overflow-wrap: anywhere; }
 .character-count { text-align: right; font-variant-numeric: tabular-nums; }
 .field-error { margin: 8px 0 0; color: #a12f2f; font-size: 12px; line-height: 1.5; }
 .field-error:empty, .panel-message:empty { display: none; }

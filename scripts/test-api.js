@@ -652,6 +652,63 @@ async function main() {
   assert.equal((await react(vote, rateHeaders)).status, 429);
 
   await checkFlaggedRemoval(call);
+
+  aiDown = false;
+  googleSub = `attribution-${user}`;
+  googleNameClaims = { name: "Aoife Example", given_name: "Aoife", email: "fixture@example.test" };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Aoife Example", gender: "prefer_not_to_say" })).status, 200);
+  const preferences = async () => (await call("GET", "/api/profile")).body.preferences;
+  assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: false });
+  const anonymousText = "Small bakeries waste bread when event orders change at short notice.";
+  const namedText = "Workshop owners lose time when customers miss their scheduled repair pickups.";
+  const submission = (text, fields) => call("POST", "/api/submissions", { text, ...fields });
+  assert.equal((await submission(namedText, { showFirstName: "true" })).status, 400);
+  const anonymousCard = (await submission(anonymousText, { spottedBy: "Untrusted Name" })).body.problem;
+  assert.deepEqual(anonymousCard, toProblem(anonymousText, "community"));
+  const namedCard = (await submission(namedText, { showFirstName: true, spottedBy: "Untrusted Name" })).body.problem;
+  assert.deepEqual(namedCard, { ...toProblem(namedText, "community"), spottedBy: "Aoife" });
+  assert.deepEqual(await preferences(), { showFirstName: true, anonymousSpotter: false });
+  const submitter = `g_${googleSub}`;
+  const submissionId = (await store.redis("LRANGE", `submissions:user:${submitter}`, 0, 0))[0];
+  const record = JSON.parse(await store.redis("GET", `submission:${submissionId}`));
+  assert.equal(record.showFirstName, true);
+  assert.deepEqual(record.problem, namedCard);
+  assert.deepEqual((await submission(namedText, { showFirstName: false })).body.problem, namedCard);
+  assert.equal((await preferences()).showFirstName, false);
+  const feed = (await call("GET", "/api/problems?count=20")).body.problems;
+  assert.deepEqual(feed.find(({ id }) => id === anonymousCard.id), anonymousCard);
+  assert.deepEqual(feed.find(({ id }) => id === namedCard.id), namedCard);
+
+  const namedShare = await realFetch(`${base}/p/${namedCard.id}`);
+  assert.equal(namedShare.status, 200);
+  const namedHtml = await namedShare.text();
+  assert.match(namedHtml, /Spotted by Aoife<\/p>/);
+  assert.doesNotMatch(namedHtml, /Aoife Example|fixture@example\.test|attribution-/);
+  assert.doesNotMatch(await (await realFetch(`${base}/p/${anonymousCard.id}`)).text(), /Spotted by/);
+  const namedOg = await realFetch(`${base}/api/og/${namedCard.id}`);
+  assert.equal(namedOg.headers.get("content-type"), "image/png");
+  assert.match(renderSvg(namedText, namedCard), /Spotted by Aoife/);
+  assert.doesNotMatch(renderSvg(anonymousText, anonymousCard), /Spotted by/);
+  const attributedPng = Buffer.from(await namedOg.arrayBuffer());
+  assert.ok(attributedPng.equals(renderPng(namedText, namedCard)));
+  assert.ok(!attributedPng.equals(renderPng(namedText)));
+  if (process.env.ATTRIBUTION_OG_SAMPLE_PATH) await writeFile(process.env.ATTRIBUTION_OG_SAMPLE_PATH, attributedPng);
+
+  assert.equal((await react({ ...vote, problemId: namedCard.id, reaction: "like", browserId: randomUUID() },
+    { "x-forwarded-for": "192.0.2.8" })).body.counted, true);
+  const ranking = (await call("GET", "/api/leaderboard?period=all")).body.items;
+  assert.deepEqual(ranking.find(({ problem }) => problem.id === namedCard.id)?.problem, namedCard);
+  const spotters = async () => (await call("GET", "/api/spotters?period=all")).body.items;
+  assert.ok((await spotters()).some((entry) => entry.firstName === "Aoife" && entry.points === 3));
+  assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: true }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: "true" })).status, 400);
+  assert.deepEqual((await call("PATCH", "/api/profile", { anonymousSpotter: true })).body, { anonymousSpotter: true });
+  assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: true });
+  assert.ok((await spotters()).some((entry) => entry.anonymous === true && !("firstName" in entry) && entry.points === 3));
+  assert.ok(!(await spotters()).some((entry) => entry.firstName === "Aoife"));
+  assert.match(await (await realFetch(`${base}/p/${namedCard.id}`)).text(), /Spotted by Aoife<\/p>/);
+  console.log("Spotter attribution passed (anonymous default, first name only, feed/ranking/share/OG, and private leaderboard).");
   console.log("All API checks passed.");
   server.close();
 }

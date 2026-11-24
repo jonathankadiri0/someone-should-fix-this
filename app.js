@@ -32,7 +32,9 @@ function normalizeProblem(problem) {
   return {
     id: typeof item.id === "string" ? item.id : text,
     text,
-    source: ["community", "generated"].includes(item.source) ? item.source : "seed"
+    source: ["community", "generated"].includes(item.source) ? item.source : "seed",
+    ...(item.source === "community" && typeof item.spottedBy === "string" && item.spottedBy
+      ? { spottedBy: item.spottedBy } : {})
   };
 }
 
@@ -228,6 +230,9 @@ function createProblemDeck(problems, random = Math.random) {
   const submissionForm = byId("submission-form");
   const writingFields = byId("writing-fields");
   const submissionText = byId("submission-text");
+  const showFirstName = byId("show-first-name");
+  const anonymousSpotter = byId("anonymous-spotter");
+  const privacyMessage = byId("privacy-message");
   const characterCount = byId("character-count");
   const submissionMessage = byId("submission-message");
   const submissionSubmit = byId("submission-submit");
@@ -381,6 +386,7 @@ function createProblemDeck(problems, random = Math.random) {
     statement.textContent = state.problem;
     statement.classList.remove("is-status");
     problemSource.hidden = state.item.source !== "community";
+    problemSource.textContent = state.item.spottedBy ? `Spotted by ${state.item.spottedBy}` : "Added by a reader";
     byId("feed-message").textContent = "";
     nextButton.disabled = false;
     backButton.disabled = !state.canGoBack;
@@ -546,6 +552,10 @@ function createProblemDeck(problems, random = Math.random) {
     profileLoadedFor = null;
     profileSaveRequest = null;
     dirtyProfileFields.clear();
+    showFirstName.checked = false;
+    anonymousSpotter.checked = false;
+    anonymousSpotter.disabled = true;
+    privacyMessage.textContent = "";
     profileMessage.textContent = "";
     profileForm.setAttribute("aria-busy", "false");
     profileSave.disabled = false;
@@ -584,7 +594,12 @@ function createProblemDeck(problems, random = Math.random) {
     profileLoadedFor = owner;
     try {
       const data = await apiRequest("/api/profile", {}, 5000);
-      if (version !== authVersion || user?.id !== owner || !needsProfile()) return;
+      if (version !== authVersion || user?.id !== owner) return;
+      if (!dirtyProfileFields.has("showFirstName")) showFirstName.checked = data?.preferences?.showFirstName === true;
+      anonymousSpotter.checked = data?.preferences?.anonymousSpotter === true;
+      anonymousSpotter.disabled = false;
+      privacyMessage.textContent = "";
+      if (!needsProfile()) return;
       for (const [key, field] of Object.entries(profileFields)) {
         if (dirtyProfileFields.has(key)) continue;
         const value = data?.profile?.[key];
@@ -595,7 +610,11 @@ function createProblemDeck(problems, random = Math.random) {
       if (!dirtyProfileFields.has("gender")) {
         for (const input of genderInputs) input.checked = input.value === data?.profile?.gender;
       }
-    } catch { /* Keep the form editable so the required profile can still be saved. */ }
+    } catch {
+      if (version !== authVersion || user?.id !== owner) return;
+      profileLoadedFor = null;
+      privacyMessage.textContent = "Couldn’t load your privacy settings. Reopen this panel to try again.";
+    }
   }
 
   function showPanel() {
@@ -605,7 +624,7 @@ function createProblemDeck(problems, random = Math.random) {
     writingPanel.hidden = !user || profileNeeded;
     signOutButton.hidden = !user;
     byId("dialog-title").textContent = profileNeeded ? "A bit about you" : "Add a problem";
-    if (profileNeeded && dialog.open) loadProfile();
+    if (dialog.open) loadProfile();
     if (dialog.open) focusPanel();
   }
 
@@ -620,7 +639,7 @@ function createProblemDeck(problems, random = Math.random) {
   function openDialog() {
     showPanel();
     if (!dialog.open) dialog.showModal();
-    if (needsProfile()) loadProfile();
+    loadProfile();
     focusPanel();
   }
 
@@ -629,6 +648,7 @@ function createProblemDeck(problems, random = Math.random) {
     const checking = submissionState === "checking";
     characterCount.textContent = `${submissionText.value.length}/200`;
     submissionText.readOnly = checking;
+    showFirstName.disabled = checking;
     submissionForm.setAttribute("aria-busy", String(checking));
     submissionSubmit.disabled = checking || length < 10 || length > 200;
     submissionSubmit.textContent = checking ? "Checking…"
@@ -840,6 +860,27 @@ function createProblemDeck(problems, random = Math.random) {
     updateSubmissionControls();
   });
 
+  showFirstName.addEventListener("change", () => dirtyProfileFields.add("showFirstName"));
+  anonymousSpotter.addEventListener("change", async () => {
+    const owner = user?.id;
+    const version = authVersion;
+    const value = anonymousSpotter.checked;
+    const current = () => user?.id === owner && authVersion === version;
+    if (!owner) return;
+    anonymousSpotter.disabled = true;
+    privacyMessage.textContent = "Saving…";
+    try {
+      await apiRequest("/api/profile", { method: "PATCH", body: JSON.stringify({ anonymousSpotter: value }) });
+      if (current()) privacyMessage.textContent = "Saved.";
+    } catch {
+      if (!current()) return;
+      anonymousSpotter.checked = !value;
+      privacyMessage.textContent = "Couldn’t save your privacy setting. Try again.";
+    } finally {
+      if (current()) anonymousSpotter.disabled = false;
+    }
+  });
+
   submissionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = submissionText.value.trim();
@@ -857,7 +898,8 @@ function createProblemDeck(problems, random = Math.random) {
     selectedProblem = null;
     updateSubmissionControls();
     try {
-      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify({ text }) });
+      dirtyProfileFields.add("showFirstName");
+      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify({ text, showFirstName: showFirstName.checked }) });
       if (version !== authVersion) return;
       if (!["approved", "rejected"].includes(data?.status)) throw new Error("Invalid submission result");
       showSubmissionResult(data);

@@ -22,7 +22,7 @@ module.exports = handler(async (req, res) => {
   if (!problem) return fail(res, 404, "problem_not_found");
 
   const engagement = req.method === "HEAD" ? {} : await engagementFor(problem.id);
-  const png = req.method === "HEAD" ? undefined : renderPng(problem.text, engagement);
+  const png = req.method === "HEAD" ? undefined : renderPng(problem.text, { ...engagement, spottedBy: problem.spottedBy });
   res.setHeader("Content-Type", "image/png");
   res.setHeader("Cache-Control", engagement.incomplete ? "no-store" : "public, max-age=300");
   res.end(png);

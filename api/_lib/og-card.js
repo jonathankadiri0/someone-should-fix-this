@@ -136,9 +136,11 @@ function shareDomain(value) {
   return domain;
 }
 
-function renderSvg(text, { counts = {}, hot = false } = {}) {
+function renderSvg(text, { counts = {}, hot = false, spottedBy } = {}) {
   const proof = socialProof(counts);
   const domain = shareDomain(process.env.SHARE_CARD_DOMAIN);
+  const byline = spottedBy ? Array.from(`Spotted by ${spottedBy}`) : [];
+  const bylineSize = Math.min(20, Math.floor(962 / Math.max(1, byline.length)));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
     <defs>
       <linearGradient id="paper" x2="1" y2="1">
@@ -162,7 +164,8 @@ function renderSvg(text, { counts = {}, hot = false } = {}) {
       ${hot ? `<rect x="861" y="151" width="227" height="42" rx="21" fill="#fff2e5"/>
       <path d="M879 177l6-6 4 4 8-9m-6 0h6v6" fill="none" stroke="#8f4720" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="909" y="179" font-size="18" fill="#8f4720">Gaining momentum</text>` : ""}
-      ${statement(text, proof ? 451 : 501)}
+      ${statement(text, byline.length ? (proof ? 417 : 467) : (proof ? 451 : 501))}
+      ${byline.length ? `<text x="112" y="${proof ? 443 : 493}" font-size="${bylineSize}" fill="#514087">${fontRuns(byline)}</text>` : ""}
       ${proof ? `<path d="M112 462h976" stroke="#eae8ef" stroke-width="2"/>
       <path d="M122 487c-5-7-16-1-8 7l8 8 8-8c8-8-3-14-8-7Z" fill="#c33f6a"/>
       <text x="147" y="500" font-size="23" fill="#514087">${proof}</text>` : ""}

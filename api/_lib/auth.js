@@ -77,6 +77,11 @@ async function currentUser(req) {
     provider: record.provider,
     name: profile.name || record.providerName || null,
     profile,
+    attributionName: attributionName(record.providerGivenName),
+    preferences: {
+      showFirstName: record.showFirstName === "1",
+      anonymousSpotter: record.anonymousSpotter === "1"
+    },
     profileComplete: Boolean(profile.name && profile.gender)
   };
 }
@@ -144,14 +149,22 @@ function publicUser(user) {
   return { id, name: user.name, provider: user.provider, profileComplete: user.profileComplete };
 }
 
-async function firstName(id) {
-  const givenName = await redis("HGET", `user:${id}`, "providerGivenName");
+function attributionName(givenName) {
   if (typeof givenName !== "string" || !/^\p{L}[\p{L}\p{M}'’-]{0,99}$/u.test(givenName) ||
-      /^\p{Script=Latin}\p{M}*$/u.test(givenName)) return "Spotter";
+      /^\p{Script=Latin}\p{M}*$/u.test(givenName)) return null;
   return givenName;
+}
+
+async function spotterIdentity(id) {
+  const [givenName, anonymous] = await redis("HMGET", `user:${id}`, "providerGivenName", "anonymousSpotter");
+  return anonymous === "1" ? { anonymous: true } : { firstName: attributionName(givenName) || "Spotter" };
+}
+
+async function savePreference(id, key, value) {
+  await redis("HSET", `user:${id}`, key, value ? "1" : "0");
 }
 
 module.exports = {
   readCookie, addCookie, startSession, endSession, upsertUser, currentUser,
-  parseProfile, missingFields, saveProfile, publicUser, firstName
+  parseProfile, missingFields, saveProfile, publicUser, spotterIdentity, savePreference
 };

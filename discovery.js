@@ -97,6 +97,9 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
         button.append(node("span", "rank-position", String(index + 1)));
         const copy = node("span", "rank-copy");
         copy.append(node("span", "rank-problem-text", item.problem.text));
+        if (typeof item.problem.spottedBy === "string" && item.problem.spottedBy) {
+          copy.append(node("span", "rank-meta", `Spotted by ${item.problem.spottedBy}`));
+        }
         const reposts = item.counts?.repost;
         copy.append(node("span", "rank-meta", `${number(item.counts?.like)} would pay for a fix · ${number(item.counts?.haveThisToo)} same here · ${number(reposts)} ${reposts === 1 ? "repost" : "reposts"}`));
         button.append(copy, node("span", "rank-score", `${number(item.score)} pts`));
@@ -129,7 +132,9 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
       for (const [index, item] of data.items.entries()) {
         const row = node("li", "spotter-row");
         const firstName = typeof item.firstName === "string" ? item.firstName.trim().split(/\s+/)[0] : "Spotter";
-        row.append(node("span", "rank-position", String(index + 1)), node("span", "spotter-avatar", firstName.charAt(0).toUpperCase()), node("span", "spotter-name", firstName || "Spotter"), node("span", "rank-score", `${number(item.points)} pts`));
+        const avatar = item.anonymous === true ? "?" : (firstName || "Spotter").charAt(0).toUpperCase();
+        const name = item.anonymous === true ? "Anonymous spotter" : firstName || "Spotter";
+        row.append(node("span", "rank-position", String(index + 1)), node("span", "spotter-avatar", avatar), node("span", "spotter-name", name), node("span", "rank-score", `${number(item.points)} pts`));
         list.append(row);
       }
       status.textContent = data.items.length ? "Good problems get noticed. Yours could be next." : "No spotter points yet. Add a problem people want fixed.";

@@ -113,5 +113,9 @@ module.exports = handler(async (req, res) => {
   if (batch.length < count) (await randomFrom("community", (count - batch.length) * 2)).forEach(add);
   if (batch.length < count) shuffle([...problems.seedProblems]).forEach(add);
 
-  send(res, 200, { problems: shuffle(batch) });
+  const cards = await problems.withAttribution(batch).catch((error) => {
+    console.error(error);
+    return batch;
+  });
+  send(res, 200, { problems: shuffle(cards) });
 });
