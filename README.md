@@ -47,6 +47,7 @@ Environment variables are set in Vercel → Project → Settings → Environment
 | `ANTHROPIC_API_KEY` | Generation and submission checks. Without it, the site serves the stored pool and seed problems. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis, set when the store is connected to the project. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in (OAuth Web client). Register `https://<host>/api/auth/google/callback` for each host that signs people in. |
+| `TEST_SIGNIN_SECRET` | Preview only, never Production. Turns on `POST /api/auth/test-signin {secret}`, which signs in a fixed QA test user on Preview deploys. |
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-haiku-4-5`. |
 | `GENERATION_DAILY_CAP` | Optional. The number of problems generated per day across all users, default 200. Set it to 0 to turn generation off. |
 | `SUBMISSIONS_PER_HOUR` | Optional. The limit per account, default 10. |

@@ -57,7 +57,8 @@ const routes = {
   "/api/profile": require("../api/profile"),
   "/api/auth/logout": require("../api/auth/logout"),
   "/api/auth/me": require("../api/auth/me"),
-  "/api/submissions": require("../api/submissions/index")
+  "/api/submissions": require("../api/submissions/index"),
+  "/api/auth/test-signin": require("../api/auth/test-signin")
 };
 const server = http.createServer((req, res) => {
   const route = routes[new URL(req.url, "http://x").pathname];
@@ -167,6 +168,30 @@ async function main() {
   r = await (await googleSignIn("/")).finish();
   assert.deepEqual((await call("GET", "/api/auth/me")).body.user, { ...me, name: "Ada L", profileComplete: true },
     "returning users keep their id and profile");
+
+  assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+  process.env.TEST_SIGNIN_SECRET = "qa-secret";
+  for (const env of [undefined, "production", "development"]) {
+    if (env) process.env.VERCEL_ENV = env; else delete process.env.VERCEL_ENV;
+    assert.equal((await call("POST", "/api/auth/test-signin", { secret: "qa-secret" })).status, 404, `test sign-in off in ${env}`);
+  }
+  process.env.VERCEL_ENV = "preview";
+  delete process.env.TEST_SIGNIN_SECRET;
+  assert.equal((await call("POST", "/api/auth/test-signin", { secret: "" })).status, 404, "test sign-in off without a secret");
+  process.env.TEST_SIGNIN_SECRET = "qa-secret";
+  assert.equal((await call("POST", "/api/auth/test-signin", { secret: "wrong" })).status, 401);
+  assert.equal((await call("POST", "/api/auth/test-signin", { secret: "qa-secret" }, { origin: "https://evil.example" })).status, 403);
+  r = await call("POST", "/api/auth/test-signin", { secret: "qa-secret" });
+  assert.equal(r.status, 204);
+  assert.match(r.setCookie, /HttpOnly/i);
+  const qaUser = (await call("GET", "/api/auth/me")).body.user;
+  assert.equal(qaUser.provider, "test");
+  assert.match(qaUser.id, /^[0-9a-f]{16}$/);
+  assert.notEqual(qaUser.id, me.id);
+  delete process.env.VERCEL_ENV;
+  delete process.env.TEST_SIGNIN_SECRET;
+  assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+  r = await (await googleSignIn("/")).finish();
 
   const unique = `train stations in ${user} rarely say which carriage will be least crowded `;
   r = await call("POST", "/api/submissions", { text: unique });
