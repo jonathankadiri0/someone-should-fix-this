@@ -17,6 +17,7 @@ process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.SUBMISSIONS_PER_HOUR = "13";
 process.env.GOOGLE_CLIENT_ID = "client-1";
 process.env.GOOGLE_CLIENT_SECRET = "secret-1";
+delete process.env.SHARE_CARD_DOMAIN;
 let googleSub = "";
 let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
@@ -391,8 +392,27 @@ async function main() {
 
   const zeroOg = await realFetch(`${base}/api/og/${unvoted.id}`);
   assert.equal(zeroOg.status, 200);
-  assert.ok(Buffer.from(await zeroOg.arrayBuffer()).equals(renderPng(unvoted.text)));
+  const zeroPng = Buffer.from(await zeroOg.arrayBuffer());
+  assert.ok(zeroPng.equals(renderPng(unvoted.text)));
   assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|same here|reposts?|Gaining momentum/);
+  const defaultSvg = renderSvg(unvoted.text);
+  assert.match(defaultSvg, /translate\(445 552\)[\s\S]*Could you fix this\?/);
+  assert.doesNotMatch(defaultSvg, /vercel\.app|text-anchor="end"/);
+  try {
+    process.env.SHARE_CARD_DOMAIN = "SomeoneShouldFixThis.example";
+    assert.match(renderSvg(unvoted.text), /text-anchor="end"[^>]*>someoneshouldfixthis\.example<\/text>/);
+    const branded = await realFetch(`${base}/api/og/${unvoted.id}`);
+    assert.equal(branded.status, 200);
+    const brandedPng = Buffer.from(await branded.arrayBuffer());
+    assert.ok(brandedPng.equals(renderPng(unvoted.text)));
+    assert.ok(!brandedPng.equals(zeroPng));
+    for (const domain of ["ssft-preview.vercel.app", "https://someoneshouldfixthis.example/path"]) {
+      process.env.SHARE_CARD_DOMAIN = domain;
+      assert.equal(renderSvg(unvoted.text), defaultSvg);
+    }
+  } finally {
+    delete process.env.SHARE_CARD_DOMAIN;
+  }
   assert.match(renderSvg(seed.text, { counts: counts(1, 3, 2), hot: true }),
     /3 would pay for a fix · 1 same here · 2 reposts/);
 

@@ -117,8 +117,18 @@ function socialProof(counts) {
     .map(([count, label]) => `${number.format(count)} ${label}`).join(" · ");
 }
 
+function shareDomain(value) {
+  const domain = value?.trim().toLowerCase() || "";
+  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  const labels = domain.split(".");
+  if (domain.length > 253 || labels.length < 2 || !labels.every((part) => label.test(part))) return "";
+  if (labels.slice(-2).join(".") === "vercel.app") return "";
+  return domain;
+}
+
 function renderSvg(text, { counts = {}, hot = false } = {}) {
   const proof = socialProof(counts);
+  const domain = shareDomain(process.env.SHARE_CARD_DOMAIN);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
     <defs>
       <linearGradient id="paper" x2="1" y2="1">
@@ -146,10 +156,12 @@ function renderSvg(text, { counts = {}, hot = false } = {}) {
       ${proof ? `<path d="M112 462h976" stroke="#eae8ef" stroke-width="2"/>
       <path d="M122 487c-5-7-16-1-8 7l8 8 8-8c8-8-3-14-8-7Z" fill="#c33f6a"/>
       <text x="147" y="500" font-size="23" fill="#514087">${proof}</text>` : ""}
-      <rect x="64" y="552" width="310" height="49" rx="12" fill="#6450a5"/>
-      <text x="86" y="584" font-size="25" fill="#fffdf8">Could you fix this?</text>
-      <path d="M327 576h23m-8-8 8 8-8 8" fill="none" stroke="#fffdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="1136" y="584" text-anchor="end" font-size="23" fill="#514087">someone-should-fix-this.vercel.app</text>
+      <g transform="translate(${domain ? 64 : 445} 552)">
+        <rect width="310" height="49" rx="12" fill="#6450a5"/>
+        <text x="22" y="32" font-size="25" fill="#fffdf8">Could you fix this?</text>
+        <path d="M263 24h23m-8-8 8 8-8 8" fill="none" stroke="#fffdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      ${domain ? `<text x="1136" y="584" text-anchor="end" font-size="${Math.min(23, Math.floor(700 / domain.length))}" fill="#514087">${domain}</text>` : ""}
     </g>
   </svg>`;
 }
