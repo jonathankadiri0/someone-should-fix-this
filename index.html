@@ -67,20 +67,29 @@
     <dialog class="submission-dialog" id="submission-dialog" aria-labelledby="dialog-title">
       <h2 id="dialog-title">Add a problem</h2>
       <div id="account-panel">
-        <p class="panel-description">Sign in to add a problem. Your username is never shown on the site.</p>
-        <form id="account-form" novalidate>
-          <label for="username">Username</label>
-          <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="username-hint username-error" required>
-          <p class="field-hint" id="username-hint">3–20 characters: lowercase letters, numbers or _</p>
-          <p class="field-error" id="username-error" aria-live="polite"></p>
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" aria-describedby="password-hint password-error" required>
-          <p class="field-hint" id="password-hint">At least 8 characters</p>
-          <p class="field-error" id="password-error" aria-live="polite"></p>
-          <p class="panel-message" id="account-message" aria-live="polite"></p>
+        <p class="panel-description">Sign in to add a problem. Your name is never shown on the site.</p>
+        <button class="next-button provider-button" id="google-sign-in" type="button">Continue with Google</button>
+        <p class="panel-message" id="account-message" role="status" aria-live="polite"></p>
+      </div>
+      <div id="profile-panel" hidden>
+        <div class="profile-intro">
+          <p class="panel-description">All optional. It helps us see who's spotting problems.</p>
+          <button class="secondary-button" id="skip-profile" type="button">Skip for now</button>
+        </div>
+        <form id="profile-form" novalidate>
+          <label for="profile-name">Name</label>
+          <input id="profile-name" name="name" type="text" autocomplete="name" maxlength="100" placeholder="e.g. Aoife">
+          <label for="profile-country">Country</label>
+          <input id="profile-country" name="country" type="text" autocomplete="country-name" maxlength="100" placeholder="e.g. Ireland">
+          <label for="profile-role">What you do</label>
+          <input id="profile-role" name="role" type="text" autocomplete="organization-title" maxlength="100" placeholder="e.g. nurse, founder, student">
+          <label for="profile-industries">Industries you care about</label>
+          <textarea id="profile-industries" name="industries" rows="2" maxlength="1009" aria-describedby="industries-hint"></textarea>
+          <p class="field-hint" id="industries-hint">Separate with commas, up to 10.</p>
+          <p class="field-hint">We never show your profile on the site or share it.</p>
+          <p class="panel-message" id="profile-message" role="status" aria-live="polite"></p>
           <div class="panel-actions">
-            <button class="next-button" id="account-submit" type="submit">Sign in</button>
-            <button class="secondary-button" id="account-switch" type="button">Create an account</button>
+            <button class="next-button" id="profile-save" type="submit">Save and continue</button>
           </div>
         </form>
       </div>
