@@ -14,7 +14,7 @@ const MIN_CHECK_MS = 1500;
 // Atomically reserves up to ARGV[1] slots: bounded by room under the pool target (minus other requests' in-flight
 // slots) and by what is left of today's cap. Only reserved slots are counted against the cap.
 const RESERVE = `
-local room = tonumber(ARGV[2]) - redis.call("HLEN", KEYS[1]) - tonumber(redis.call("GET", KEYS[2]) or "0")
+local room = tonumber(ARGV[2]) - redis.call("HLEN", KEYS[1]) - math.max(0, tonumber(redis.call("GET", KEYS[2]) or "0"))
 local left = tonumber(ARGV[3]) - tonumber(redis.call("GET", KEYS[3]) or "0")
 local n = math.min(tonumber(ARGV[1]), room, left)
 if n < 1 then return 0 end
@@ -22,6 +22,7 @@ redis.call("INCRBY", KEYS[2], n)
 redis.call("EXPIRE", KEYS[2], 60)
 if redis.call("INCRBY", KEYS[3], n) == n then redis.call("EXPIRE", KEYS[3], 172800) end
 return n`;
+const RELEASE = `if redis.call("DECRBY", KEYS[1], ARGV[1]) <= 0 then redis.call("DEL", KEYS[1]) end`;
 
 async function randomFrom(source, count) {
   if (!store.configured() || count < 1) return [];
@@ -75,7 +76,7 @@ async function generate(wanted) {
     console.error(error);
     return [];
   } finally {
-    if (allowed > 0) await store.redis("DECRBY", "gen:inflight", allowed).catch(console.error);
+    if (allowed > 0) await store.redis("EVAL", RELEASE, 1, "gen:inflight", allowed).catch(console.error);
   }
 }
 

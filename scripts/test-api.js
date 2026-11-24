@@ -362,6 +362,12 @@ async function main() {
   assert.equal(await dayUsed(), usedBefore + 1, "Concurrent top-ups share the one free slot");
   assert.ok(Number(await store.redis("HLEN", POOLS.generated)) <= Number(process.env.GENERATION_POOL_TARGET));
   assert.equal(Number(await store.redis("GET", "gen:inflight") || 0), 0, "Reservations are released");
+  await store.redis("SET", "gen:inflight", "-3");
+  process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 1);
+  usedBefore = await dayUsed();
+  await call("GET", "/api/problems?count=20");
+  assert.equal(await dayUsed(), usedBefore + 1, "A stray negative reservation count gives no extra room");
+  assert.equal(await store.redis("GET", "gen:inflight"), null, "Released reservations clear the counter");
   process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 10);
   usedBefore = await dayUsed();
   process.env.GENERATION_DAILY_CAP = String(usedBefore + 2);
