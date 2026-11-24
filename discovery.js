@@ -29,7 +29,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     if (!Number.isFinite(data?.streak)) return;
     byId("streak-badge").hidden = false;
     byId("streak-text").textContent = `${number(data.streak)}-day streak`;
-    byId("streak-badge").title = `Your browser's streak · ${number(data.seenToday)} distinct problems today · Best ${number(data.best)} days. A new day starts at midnight UTC.`;
+    byId("streak-badge").title = `Your browser's streak · ${number(data.seenToday)} distinct problems today · Best ${number(data.best)} days.`;
   }
 
   function recordActivity() {
