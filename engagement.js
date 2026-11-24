@@ -126,13 +126,14 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
       countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count.toLocaleString();
-      const label = reaction === "like" ? "I’d pay for a fix" : "Same here — I have this problem too";
-      const countLabel = reaction === "like" ? "would pay for a fix" : count === 1 ? "has this problem too" : "have this problem too";
-      button.setAttribute("aria-label", `${label}${count === null ? "" : `, ${count.toLocaleString()} ${countLabel}`}${voted ? ", saved" : ""}`);
+      const label = reaction === "like"
+        ? `I’d pay for a fix${count === null ? "" : `, ${count.toLocaleString()} would pay for a fix`}`
+        : `Same here${count === null ? "" : `: ${count.toLocaleString()}`}`;
+      button.setAttribute("aria-label", `${label}${voted ? ", saved" : ""}`);
     }
     byId("repost-count").textContent = counts ? counts.repost.toLocaleString() : "—";
     const score = counts?.score;
-    byId("problem-score").textContent = score == null ? "Score —" : `Score: ${score.toLocaleString(undefined, { maximumFractionDigits: 1 })}`;
+    byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 1 })} pts`;
     shareButton.setAttribute("aria-label", `Repost this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "repost" : "reposts"}` : ""}`);
     shareButton.classList.toggle("is-reposted", client.voted(current.id, "repost"));
     shareButton.disabled = false;
@@ -157,7 +158,7 @@ function createEngagement({ request, showProblem }) {
         if (current?.id === problem.id) {
           button.classList.add("is-reacting");
           message.textContent = reaction === "haveThisToo"
-            ? "You’re not the only one. Saved." : "Saved. You’d pay for a fix — no payment taken.";
+            ? "Saved your “Same here” reaction." : "Saved. You’d pay for a fix — no payment taken.";
         }
       } catch (error) {
         if (current?.id === problem.id) message.textContent = error.status === 429
@@ -212,7 +213,7 @@ function createEngagement({ request, showProblem }) {
       if (version !== milestoneVersion) return;
       if (!data?.problem?.id || !data.problem.text) throw new Error("No top problem");
       topProblem = data.problem;
-      byId("milestone-description").textContent = `The community’s top-voted problem: ${Number(data.counts?.haveThisToo || 0).toLocaleString()} same here · ${Number(data.counts?.like ?? data.counts?.wouldPay ?? 0).toLocaleString()} would pay for a fix.`;
+      byId("milestone-description").textContent = `The community’s top-voted problem — Same here: ${Number(data.counts?.haveThisToo || 0).toLocaleString()} · ${Number(data.counts?.like ?? data.counts?.wouldPay ?? 0).toLocaleString()} would pay for a fix.`;
       topButton.hidden = false;
     } catch {
       if (version === milestoneVersion) byId("milestone-description").textContent = "A little perspective goes a long way. Keep exploring — the next one might be yours to fix.";

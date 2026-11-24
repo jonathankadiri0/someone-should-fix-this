@@ -464,7 +464,7 @@ async function main() {
   assert.equal(zeroOg.status, 200);
   const zeroPng = Buffer.from(await zeroOg.arrayBuffer());
   assert.ok(zeroPng.equals(renderPng(unvoted.text)));
-  assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|same here|reposts?|Gaining momentum/);
+  assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|Same here|reposts?|Gaining momentum/);
   const defaultSvg = renderSvg(unvoted.text);
   assert.match(defaultSvg, /translate\(445 552\)[\s\S]*Could you fix this\?/);
   assert.doesNotMatch(defaultSvg, /vercel\.app|text-anchor="end"/);
@@ -484,7 +484,7 @@ async function main() {
     delete process.env.SHARE_CARD_DOMAIN;
   }
   assert.match(renderSvg(seed.text, { counts: counts(1, 3, 2), hot: true }),
-    /3 would pay for a fix · 1 same here · 2 reposts/);
+    /3 would pay for a fix · Same here: 1 · 2 reposts/);
 
   const escapedOg = await realFetch(`${base}/api/og/${translated.id}`);
   assert.equal(escapedOg.status, 200);
