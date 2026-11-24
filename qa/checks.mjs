@@ -1,0 +1,413 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const normalize = (text) => text.replace(/\s+/g, ' ').trim();
+const entries = (data) => {
+  const rows = Array.isArray(data) ? data : data?.problems;
+  assert(Array.isArray(rows) && rows.length, 'Expected a nonempty array in the problems JSON');
+  return rows.map((row, i) => {
+    const value = typeof row === 'string' ? row : row?.text ?? row?.problem ?? row?.title;
+    assert(typeof value === 'string' && normalize(value), `Missing text for problem ${i + 1}`);
+    return normalize(value);
+  });
+};
+
+async function until(probe, message, timeout) {
+  const deadline = Date.now() + timeout;
+  do {
+    const result = await probe();
+    if (result) return result;
+    await delay(50);
+  } while (Date.now() < deadline);
+  throw new Error(message);
+}
+
+export function makeChecks(config, scorePage) {
+  const { url, dataMatch, timeout } = config;
+  const screenshot = async (page, save, name) => save(name, await page.screenshot({ timeout }));
+  const displayed = async (problem) => normalize(await problem.innerText({ timeout }));
+
+  async function open(page, requireCatalog = false) {
+    const observed = page.waitForResponse((response) => dataMatch(response.url()), {
+      timeout,
+    }).catch(() => null);
+    const navigation = await page.goto(url, { waitUntil: 'load', timeout });
+    assert(navigation?.ok(), `Page returned HTTP ${navigation?.status() ?? 'unknown'}`);
+    const next = page.getByRole('button', { name: config.nextName, exact: true });
+    const back = page.getByRole('button', { name: config.backName });
+    let problem;
+    if (config.problemSelector) {
+      problem = page.locator(config.problemSelector);
+    } else {
+      for (const selector of ['[data-testid="problem"]', '#problem']) {
+        const candidate = page.locator(selector);
+        if (await candidate.count()) {
+          problem = candidate;
+          break;
+        }
+      }
+    }
+    let catalog;
+    if (requireCatalog || !problem) {
+      const response = await observed;
+      if (requireCatalog) {
+        assert(response, 'No response matched the configured problems JSON URL');
+        assert(response.ok(), `Problems JSON returned HTTP ${response.status()}`);
+        catalog = entries(await response.json());
+      } else if (response?.ok()) {
+        try {
+          catalog = entries(await response.json());
+        } catch {
+          // The catalog checks report unusable data; other checks can still inspect the UI.
+        }
+      }
+    }
+    if (!problem) {
+      problem = await until(async () => {
+        for (const selector of ['[data-testid="problem"]', '#problem', '[aria-label="Problem"]',
+          'main blockquote', 'main h1', 'main h2', 'main p']) {
+          for (const candidate of await page.locator(selector).all()) {
+            if (!await candidate.isVisible()) continue;
+            const value = await displayed(candidate);
+            if (value && (!catalog || catalog.includes(value))) return candidate;
+          }
+        }
+      }, 'No visible problem found; set --problem-selector', timeout);
+    }
+    await problem.waitFor({ state: 'visible', timeout });
+    const initial = await until(async () => {
+      const value = await displayed(problem);
+      if (value && !/^loading(?: problems?)?[.…]*$/i.test(value) &&
+          (!requireCatalog || catalog.includes(value))) return value;
+    }, requireCatalog ? 'No catalog problem was displayed on load' : 'No initial problem text was displayed', timeout);
+    return { page, next, back, problem, catalog, initial };
+  }
+
+  async function move(ui, action, from, expected) {
+    await action();
+    return until(async () => {
+      const actual = await displayed(ui.problem);
+      if (actual !== from && actual) {
+        if (expected !== undefined) assert.equal(actual, expected, 'Unexpected problem in history');
+        return actual;
+      }
+    }, expected === undefined
+      ? 'Navigation did not change the displayed problem (or repeated it consecutively)'
+      : 'Navigation did not reach the expected history item', timeout);
+  }
+
+  async function bag(ui, clicks) {
+    const known = new Set(ui.catalog);
+    assert.equal(known.size, ui.catalog.length, 'Problem texts must be unique to verify the shuffle');
+    assert(known.size >= 2, 'At least two distinct problems are needed to verify reshuffling');
+    let seen = new Set();
+    let current = ui.initial;
+    for (let i = 0; i <= clicks; i++) {
+      if (i) {
+        try {
+          current = await move(ui, () => ui.next.click(), current);
+        } catch (error) {
+          throw new Error(`Click ${i}: ${error.message}`);
+        }
+      }
+      assert(known.has(current), `Unknown problem at click ${i}: ${current}`);
+      if (seen.size === known.size) seen = new Set();
+      assert(!seen.has(current), `Problem repeated at click ${i} before all ${known.size} had shown: ${current}`);
+      seen.add(current);
+    }
+  }
+
+  return [
+    {
+      title: 'Initial load and console',
+      steps: 'Open the page and inspect the initial problem and Chromium console.',
+      expected: 'A problem is visible on load, with no console errors.',
+      severity: 'blocker',
+      run: async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+        const ui = await open(page, true);
+        await delay(350);
+        assert(!errors.length, errors.join('; '));
+        return `Problem visible (${ui.initial.length} characters); no console errors.`;
+      },
+    },
+    {
+      title: 'Shuffle and reshuffle',
+      steps: 'Open the page, then click Another one as many times as the JSON problem count plus five.',
+      expected: 'Every problem appears exactly once per bag, with no adjacent duplicate across reshuffles.',
+      run: async ({ page }) => {
+        const ui = await open(page, true);
+        const clicks = ui.catalog.length + 5;
+        await bag(ui, clicks);
+        return `${clicks} clicks for ${ui.catalog.length} problems; no early repeats or adjacent duplicates.`;
+      },
+    },
+    {
+      title: 'Back and forward history',
+      steps: 'Check Back on initial load, go forward twice, go Back twice, then go forward twice.',
+      expected: 'Back is disabled at the first problem; Next walks forward through existing history.',
+      run: async ({ page }) => {
+        const ui = await open(page);
+        assert(await ui.back.isDisabled(), 'Back was enabled on first load');
+        const second = await move(ui, () => ui.next.click(), ui.initial);
+        const third = await move(ui, () => ui.next.click(), second);
+        await move(ui, () => ui.back.click(), third, second);
+        await move(ui, () => ui.back.click(), second, ui.initial);
+        assert(await ui.back.isDisabled(), 'Back was enabled at the start of history');
+        await move(ui, () => ui.next.click(), ui.initial, second);
+        await move(ui, () => ui.next.click(), second, third);
+        return 'Back disabled at the start; both forward history entries replayed.';
+      },
+    },
+    {
+      title: 'Keyboard navigation',
+      steps: 'Walk forward using ArrowRight and Space, back using ArrowLeft, then press Space on each focused navigation button.',
+      expected: 'All keys work, and focused buttons move exactly one history entry.',
+      run: async ({ page }) => {
+        const ui = await open(page);
+        await page.evaluate(() => document.activeElement?.blur());
+        const press = (key) => () => page.keyboard.press(key);
+        const second = await move(ui, press('ArrowRight'), ui.initial);
+        const third = await move(ui, press('Space'), second);
+        await move(ui, press('ArrowLeft'), third, second);
+        await move(ui, press('ArrowLeft'), second, ui.initial);
+        await ui.next.focus();
+        await move(ui, press('Space'), ui.initial, second);
+        await delay(150);
+        assert.equal(await displayed(ui.problem), second, 'Space on Another one skipped an entry');
+        await ui.back.focus();
+        await move(ui, press('Space'), second, ui.initial);
+        await delay(150);
+        assert.equal(await displayed(ui.problem), ui.initial, 'Space on Back moved more than one entry');
+        assert(await ui.back.isDisabled(), 'Focused Back did not return to the start of history');
+        return 'Space and both arrows navigated; Space on focused Next and Back moved one entry.';
+      },
+    },
+    {
+      title: 'Mobile swipe',
+      mobile: true,
+      steps: 'Open in mobile Chromium emulation, then swipe left and right across the problem card.',
+      expected: 'A left touch swipe advances to another problem; a right swipe returns to the original.',
+      run: async ({ page }) => {
+        const ui = await open(page);
+        const client = await page.context().newCDPSession(page);
+        try {
+          const swipe = (direction) => async () => {
+            await ui.problem.scrollIntoViewIfNeeded();
+            const box = await ui.problem.boundingBox();
+            assert(box, 'Could not locate the visible problem for a touch swipe');
+            const viewport = page.viewportSize();
+            const y = Math.round(Math.min(viewport.height - 10, Math.max(10, box.y + box.height / 2)));
+            const point = (x) => [{ x, y }];
+            const start = Math.round(Math.min(viewport.width - 10, Math.max(10,
+              box.x + box.width * (direction < 0 ? 0.85 : 0.15))));
+            const end = Math.min(viewport.width - 10, Math.max(10,
+              start + direction * Math.round(viewport.width * 0.64)));
+            await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(start) });
+            for (let i = 1; i <= 8; i++) {
+              await delay(16);
+              const x = Math.round(start + (end - start) * i / 8);
+              await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x) });
+            }
+            await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          };
+          const second = await move(ui, swipe(-1), ui.initial);
+          await move(ui, swipe(1), second, ui.initial);
+        } finally {
+          await client.detach();
+        }
+        return 'A left touch swipe advanced and a right touch swipe returned to the initial problem.';
+      },
+    },
+    {
+      title: 'Responsive layout and longest problem',
+      steps: 'Display the longest catalog problem at viewport widths of 360, 768, and 1440 px.',
+      expected: 'No horizontal overflow or clipped problem text; problem text is at least 16 CSS px.',
+      run: async ({ page, save }) => {
+        const ui = await open(page, true);
+        const longest = ui.catalog.reduce((a, b) => a.length >= b.length ? a : b);
+        let current = ui.initial;
+        for (let i = 1; i < ui.catalog.length && current !== longest; i++) {
+          current = await move(ui, () => ui.next.click(), current);
+        }
+        assert.equal(current, longest, 'Longest problem was not shown in the first bag');
+        const failures = [];
+        for (const [width, height] of [[360, 800], [768, 1024], [1440, 900]]) {
+          await page.setViewportSize({ width, height });
+          await ui.problem.scrollIntoViewIfNeeded();
+          const results = await ui.problem.evaluate((el) => {
+            const size = parseFloat(getComputedStyle(el).fontSize);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const regions = [...range.getClientRects()].filter((rect) => rect.width && rect.height);
+            const pageOverflow = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > innerWidth + 1;
+            let clipped = !regions.length || regions.some((r) => r.left < -1 || r.right > innerWidth + 1 ||
+              r.top < -1 || r.bottom > innerHeight + 1);
+            for (let node = el; node; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              const bounds = node.getBoundingClientRect();
+              const left = bounds.left + node.clientLeft;
+              const top = bounds.top + node.clientTop;
+              if (node.clientWidth && node.clientHeight) {
+                clipped ||= regions.some((r) =>
+                  (style.overflowX !== 'visible' && (r.left < left - 1 || r.right > left + node.clientWidth + 1)) ||
+                  (style.overflowY !== 'visible' && (r.top < top - 1 || r.bottom > top + node.clientHeight + 1)));
+              }
+            }
+            return { size, pageOverflow, clipped };
+          });
+          const issues = [
+            results.pageOverflow && 'horizontal page overflow',
+            results.clipped && 'problem text does not fit',
+            results.size < 16 && `problem text is ${results.size}px`,
+          ].filter(Boolean);
+          await screenshot(page, save, `width-${width}`);
+          if (issues.length) failures.push(`${width}px: ${issues.join(', ')}`);
+        }
+        assert(!failures.length, failures.join('; '));
+        return `Longest problem (${longest.length} characters) fits at 360, 768 and 1440 px.`;
+      },
+    },
+    {
+      title: 'Color schemes and reduced motion',
+      steps: 'Emulate both color schemes, then enable prefers-reduced-motion and navigate to another problem.',
+      expected: 'Problem text meets WCAG AA contrast in both schemes and navigation does not animate with reduced motion.',
+      run: async ({ page, save }) => {
+        const ui = await open(page);
+        const results = [];
+        const failures = [];
+        for (const scheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await screenshot(page, save, scheme);
+          try {
+            const { ratio, threshold } = await ui.problem.evaluate(measureContrast);
+            assert(ratio >= threshold, `${ratio.toFixed(2)}:1 is below ${threshold}:1`);
+            results.push(`${scheme} ${ratio.toFixed(2)}:1`);
+          } catch (error) {
+            failures.push(`${scheme}: ${error.message}`);
+          }
+        }
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        let motion = await ui.problem.evaluate(nonzeroMotion);
+        await move(ui, () => ui.next.click(), ui.initial);
+        motion = [...new Set([...motion, ...await ui.problem.evaluate(nonzeroMotion)])];
+        if (motion.length) failures.push(`Reduced-motion durations are nonzero: ${motion.join(', ')}`);
+        await screenshot(page, save, 'reduced-motion');
+        assert(!failures.length, failures.join('; '));
+        return `${results.join('; ')}; reduced-motion animation and transition durations are zero.`;
+      },
+    },
+    {
+      title: 'Friendly JSON-load error',
+      steps: 'Block the configured problems JSON request and reload the page.',
+      expected: 'A friendly, visible error message appears instead of a blank or stuck page.',
+      run: async ({ page }) => {
+        let blocked = 0;
+        await page.route((requestUrl) => dataMatch(requestUrl.href), (route) => {
+          blocked++;
+          return route.abort('failed');
+        });
+        await page.goto(url, { waitUntil: 'load', timeout });
+        await until(() => blocked, 'No problems JSON request was intercepted', timeout);
+        const error = config.errorSelector
+          ? page.locator(config.errorSelector)
+          : page.getByText(config.errorText);
+        const message = await until(async () => {
+          for (const candidate of await error.all()) {
+            if (await candidate.isVisible()) {
+              const value = normalize(await candidate.innerText());
+              if (value && config.errorText.test(value)) return value;
+            }
+          }
+        }, 'JSON request was blocked but no visible friendly error text matched', timeout);
+        return `Blocked ${blocked} request(s); visible message: ${message}`;
+      },
+    },
+    {
+      title: 'Lighthouse',
+      steps: 'Run Lighthouse against the page using its default mobile settings.',
+      expected: 'Accessibility is at least 95 and performance is at least 90.',
+      run: async ({ save }) => {
+        const scores = await scorePage(save);
+        const reason = `Accessibility ${scores.accessibility}/100; performance ${scores.performance}/100.`;
+        assert(scores.accessibility >= 95 && scores.performance >= 90, reason);
+        return reason;
+      },
+    },
+  ];
+}
+
+function measureContrast(el) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const color = (value) => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = ([r, g, b, a], under) => [r, g, b].map((value, i) => value * a + under[i] * (1 - a));
+  const luminance = (rgb) => rgb.reduce((sum, value, i) => {
+    const c = value / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  let ratio = Infinity;
+  let threshold = 0;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNode(text);
+    const node = text.parentElement;
+    const style = getComputedStyle(node);
+    if (!text.data.trim() || style.visibility !== 'visible' || !range.getClientRects().length) continue;
+    const stack = [];
+    let opaque = false;
+    for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+      const layer = getComputedStyle(ancestor);
+      if (layer.opacity !== '1' || layer.mixBlendMode !== 'normal' || layer.filter !== 'none') {
+        throw new Error('Cannot measure contrast on filtered, blended or non-opaque text layers');
+      }
+      if (opaque) continue;
+      if (layer.backgroundImage !== 'none') throw new Error('Cannot measure contrast over a background image or gradient');
+      const bg = color(layer.backgroundColor);
+      stack.push(bg);
+      opaque = bg[3] === 1;
+    }
+    const background = stack.reverse().reduce((under, bg) => over(bg, under), [255, 255, 255]);
+    const fg = luminance(over(color(style.color), background));
+    const bg = luminance(background);
+    const measured = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    const size = parseFloat(style.fontSize);
+    const minimum = size >= 24 || (size >= 18.6667 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
+    if (measured / minimum < ratio / threshold) {
+      ratio = measured;
+      threshold = minimum;
+    }
+  }
+  if (!threshold) throw new Error('No visible problem text to measure');
+  return { ratio, threshold };
+}
+
+function nonzeroMotion(el) {
+  const root = el.closest('main') ?? document.body;
+  const active = (value) => value.split(',').some((duration) => parseFloat(duration) > 0);
+  const results = [];
+  for (const node of [document.documentElement, document.body, root, ...root.querySelectorAll('*')]) {
+    for (const pseudo of [null, '::before', '::after']) {
+      const style = getComputedStyle(node, pseudo);
+      if (pseudo && (style.content === 'none' || style.content === 'normal')) continue;
+      if ((style.animationName !== 'none' && active(style.animationDuration)) ||
+          (style.transitionProperty !== 'none' && active(style.transitionDuration))) {
+        results.push(`${node.tagName.toLowerCase()}${pseudo ?? ''}`);
+      }
+    }
+  }
+  if (root.getAnimations({ subtree: true }).some((animation) => animation.effect?.getTiming().duration > 0)) {
+    results.push('active animation');
+  }
+  return results;
+}
