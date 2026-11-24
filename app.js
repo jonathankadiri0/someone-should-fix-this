@@ -377,7 +377,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function setUser(nextUser) {
-    nextUser = typeof nextUser?.id === "string" && nextUser.provider === "google" ? nextUser : null;
+    nextUser = typeof nextUser?.id === "string" && ["google", "test"].includes(nextUser.provider) ? nextUser : null;
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
