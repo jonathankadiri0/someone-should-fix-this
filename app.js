@@ -932,7 +932,7 @@ function createProblemDeck(problems, random = Math.random) {
     const dx = event.clientX - touchStart.x;
     const dy = event.clientY - touchStart.y;
     const velocity = event.timeStamp - touchStart.lastTime < 100 ? touchStart.velocity : 0;
-    const threshold = Math.min(100, Math.max(56, card.clientWidth * .18));
+    const threshold = 50;
     const flick = Math.abs(dx) >= 24 && Math.abs(velocity) >= .5 && Math.sign(velocity) === Math.sign(dx);
     const swipe = (Math.abs(dx) >= threshold || flick) && Math.abs(dx) >= Math.abs(dy) * 1.5;
     if (swipe && dx < 0) next();
