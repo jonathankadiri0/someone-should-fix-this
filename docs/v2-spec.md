@@ -5,7 +5,7 @@ Product Owner owns this file. v1 still holds: [acceptance-tests.md](acceptance-t
 ## 1. What v2 adds
 
 1. **Endless, generated problems.** When the shuffle runs low, the site generates new problems with AI. They lean toward clear business opportunities (see §3). Every new problem goes through the same check as user submissions. Approved ones join the shared pool for everyone.
-2. **Accounts.** Username and password: create an account, sign in, sign out. There is no email, no third-party provider and no password reset in v2.
+2. **Accounts.** Google sign-in only (no username/password, no Apple). After the first sign-in there is a short profile step, which is optional and can be skipped.
 3. **Submissions.** A signed-in user writes one problem sentence. An automatic check decides at once whether it is a valid problem. If it is, it goes on the site straight away.
 
 Still out of scope: profiles, editing or deleting your own submissions, a "my submissions" list, voting, reporting, comments, categories, sharing, notifications, email, analytics. Only Jonathan removes problems (see §6).
@@ -39,7 +39,7 @@ Order: server-side pre-checks first, then the AI check, and accept only when bot
 
 **Result:** `approved`, or `rejected` with a `reason` that is one of the codes in §5. The frontend shows the copy for that code. For an unknown code it shows "It doesn't fit what we publish.", and it never shows raw validator text.
 
-**On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. The username is never shown publicly.
+**On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. The submitter's name and profile are never shown publicly.
 
 **Generated problems** follow the copy.md rules for problem lines. They lean toward clear business opportunities: a costly, recurring problem shared by a defined group (businesses, workers, customers) that someone could plausibly build a product or service to fix. They are still one-sentence problem statements, never pitches: they name who has the problem and what it costs them, never a solution. This is the style Jonathan approved:
 - Small restaurants throw away fresh food daily because they can't predict how many customers will come.
@@ -58,7 +58,7 @@ Generated problems go through the same pre-checks and AI check as submissions, a
 - Signed out: "Add a problem".
 - Signed in: "Add a problem" · "Sign out".
 
-The session lasts across reloads until "Sign out" or the session expires. It is held in an HttpOnly cookie, never in browser storage.
+The session lasts across reloads until "Sign out" or the session expires. It is held in an HttpOnly cookie, never in browser storage. Sign-in leaves the page for Google and comes back with `?add=1`, which reopens the panel, or with `auth_error=cancelled|failed`, which reopens it on the matching error.
 
 **Panel:** a dialog. On desktop it is centered, about 32rem wide. On phones it is a full-width bottom sheet that stays usable with the on-screen keyboard open. While it is open:
 - focus stays inside it, and Esc or "Cancel" closes it;
@@ -66,7 +66,8 @@ The session lasts across reloads until "Sign out" or the session expires. It is 
 - Space, the arrow keys and swipes do not change the card.
 
 **States**
-1. **Signed out:** the panel shows the sign-in prompt, a Username field and a Password field, the "Sign in" button and a "Create an account" switch. The create form has the same two fields, the field hints, a "Create account" button and a "Sign in instead" switch. On success, the panel goes straight to the writing state, with no page reload. Field errors show under the field, and the password is never kept after a failure.
+1. **Signed out:** the panel shows the sign-in prompt and "Continue with Google". An `auth_error` on return shows the matching error above the button.
+1b. **Profile (first sign-in only):** title, intro, four optional fields, the privacy note, and "Save and continue" with "Skip for now". "Skip for now" sits at the top, so it stays reachable with the phone keyboard open. Skip sends `PUT {}` and the step never shows again. Save also goes to writing. "Industries you care about" is one comma-separated input, with up to 10 entries. Field errors show under the field. If saving fails, the field values stay in place and Skip still works.
 2. **Writing:** a label, a textarea with placeholder text, a live character count and the rules line. The submit button is disabled until there are 10 to 200 characters; typing past 200 is blocked.
 3. **Checking:** the button reads "Checking…" and is disabled, and the textarea is read-only.
 4. **Approved:** shows the success message plus "See it" and "Add another".
@@ -87,17 +88,23 @@ No names, photos or emails are shown anywhere public.
 | Header link | Add a problem |
 | Header, signed in | Sign out |
 | Panel title | Add a problem |
-| Signed-out prompt | Sign in to add a problem. Your username is never shown on the site. |
-| Username label / hint | Username · 3–20 characters: lowercase letters, numbers or _ |
-| Password label / hint | Password · At least 8 characters |
-| Sign-in button | Sign in |
-| Switch to create | Create an account |
-| Create button | Create account |
-| Switch to sign in | Sign in instead |
-| Wrong username or password | That username and password don't match. |
-| Username taken | That username is taken. |
-| Username invalid | Use 3–20 lowercase letters, numbers or _. |
-| Password too short | Use at least 8 characters. |
+| Signed-out prompt | Sign in to add a problem. Your name is never shown on the site. |
+| Sign-in button | Continue with Google |
+| `auth_error=cancelled` | Sign-in was cancelled. Try again when you're ready. |
+| `auth_error=failed` | Sign-in didn't work. Try again. |
+| Profile title | A bit about you |
+| Profile intro | All optional. It helps us see who's spotting problems. |
+| Name label / placeholder | Name · e.g. Aoife |
+| Country label / placeholder | Country · e.g. Ireland |
+| What you do label / placeholder | What you do · e.g. nurse, founder, student |
+| Industries label / hint | Industries you care about · Separate with commas, up to 10. |
+| Profile privacy note | We never show your profile on the site or share it. |
+| Profile primary button | Save and continue |
+| Profile skip | Skip for now |
+| Too many industries | Keep it to 10 industries or fewer. |
+| Field too long (name, country, what you do ≤ 100; each industry ≤ 40) | Keep this under {n} characters. |
+| Profile save failed | We couldn't save that. Try again, or skip for now. |
+| Sign-out failed | Sign-out didn't work. Try again. |
 | Textarea label | Your problem |
 | Textarea placeholder | One sentence about something that should be fixed. |
 | Character count | {n}/200 |
@@ -164,9 +171,10 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 - **V2-07 Shared pool:** a problem generated in browser A shows up in browser B after a reload.
 
 **Accounts**
-- **V2-08 Create and sign in:** signed out, "Add a problem" opens the sign-in form. "Create an account" with `tester_01` / `password123` signs the user in and shows the writing state. After signing out, "Sign in" with the same details works.
+- **V2-08 Google sign-in:** signed out, "Add a problem" shows "Continue with Google". After Google, the page returns with the panel open: on the profile step for a first sign-in, otherwise on writing.
 - **V2-09 Persists:** after a reload the user is still signed in. "Sign out" signs them out and the header shows only "Add a problem". No session or token is in localStorage, in sessionStorage or in a non-HttpOnly cookie.
-- **V2-10 Account errors:** a wrong password, a taken username, `Bad Name!` and a 7-character password each show the matching §5 error. The password field is cleared after a failure.
+- **V2-10 Sign-in errors:** cancelling at Google shows "Sign-in was cancelled. Try again when you're ready." A failed sign-in shows "Sign-in didn't work. Try again." No raw error text is shown.
+- **V2-10a Profile:** on a 375 px phone with the keyboard open, "Skip for now" is visible and goes to writing, and the profile step never shows again. "Save and continue" with all fields empty also works. With 11 industries, or a field over its limit, the matching §5 error shows. A failed save keeps the field values and still allows Skip. The profile appears nowhere on the public site.
 - **V2-10b Server requires sign-in:** a submission request without a valid session is refused and nothing is stored.
 
 **Submission**
