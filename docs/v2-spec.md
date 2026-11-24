@@ -41,7 +41,7 @@ Order: server-side pre-checks first, then the AI check, and accept only when bot
 
 **On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. Cards show no submitter name; the first-name-only top spotters board is the exception described below. The rest of the profile stays private.
 
-**Generated problems** follow the copy.md rules for problem lines. They lean toward clear business opportunities: a costly, recurring problem shared by a defined group (businesses, workers, customers) that someone could plausibly build a product or service to fix. They are still one-sentence problem statements, never pitches: they name who has the problem and what it costs them, never a solution. This is the style Jonathan approved:
+**Generated problems** follow the copy.md rules for problem lines. They lean toward clear business opportunities: a costly, recurring problem shared by a defined group (businesses, workers, customers) that someone could plausibly build a product or service to fix. They are still one-sentence problem statements, never pitches: they name who has the problem and what it costs them, never a solution. A "because" clause names the cause (demand is unpredictable, items come back damaged), never a missing product: "lack a system to…", "no platform for…", "no way to remind…", "lack real-time visibility/optimisation…" and "simple reminders" are solutions in disguise and are rejected as `not_a_problem`. Use plain Irish/UK English spelling (optimise, neighbourhood, colour). This is the style Jonathan approved:
 - Small restaurants throw away fresh food daily because they can't predict how many customers will come.
 - Landlords lose weeks of rent because finding and vetting tenants takes too long.
 - Freelancers spend hours every month chasing clients for unpaid invoices.
@@ -182,7 +182,7 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 - **V2-03 API down:** if the pool API fails, seed problems from `/problems.json` still load and AT-01 to AT-14 pass.
 - **V2-04 History across a batch:** go 5 problems past a point where a batch arrived, press back 5 times, then next 5 times. The same problems show in the same order.
 - **V2-05 Waiting state:** with a slowed network and an empty queue, pressing next shows "Finding another one…". A problem then appears within 5 s, or the v1 fallback kicks in.
-- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and its card shows no counter and no source label. At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
+- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and its card shows no counter and no source label. Cause clauses that name a missing system, platform, tool, reminder or real-time feature count as proposing a solution. At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
 - **V2-07 Shared pool:** a problem generated in browser A shows up in browser B after a reload.
 
 **Accounts**
