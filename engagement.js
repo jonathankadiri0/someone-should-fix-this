@@ -117,7 +117,7 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
       countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count.toLocaleString();
-      const label = reaction === "wouldPay" ? "Like — I'd pay for this" : "I have this problem too";
+      const label = reaction === "wouldPay" ? "I'd pay for this — like" : "Same here — I have this problem too";
       button.setAttribute("aria-label", `${label}${count === null ? "" : `, ${count.toLocaleString()} interested`}${voted ? ", saved" : ""}`);
     }
     shareButton.disabled = false;
