@@ -14,12 +14,13 @@ module.exports = handler(async (req, res) => {
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
   const user = await auth.currentUser(req);
   if (!user) return fail(res, 401, "not_signed_in");
+  if (!user.profileComplete) return fail(res, 403, "profile_incomplete");
   const body = await readJsonOrFail(req, res);
   if (!body) return;
 
   const text = problems.clean(body.text);
   if (text.length < problems.MIN_LENGTH || text.length > problems.MAX_LENGTH) return fail(res, 400, "invalid_text");
-  if (!(await store.underLimit(`submit:${user.username}`, PER_HOUR, 3600))) return fail(res, 429, "rate_limited");
+  if (!(await store.underLimit(`submit:${user.id}`, PER_HOUR, 3600))) return fail(res, 429, "rate_limited");
 
   const id = crypto.randomUUID();
   let reason = problems.precheck(text);
@@ -42,7 +43,7 @@ module.exports = handler(async (req, res) => {
   }
   if (!reason) {
     problem = problems.toProblem(problems.normalize(text), "community");
-    if (!(await problems.save(problem, { username: user.username, submissionId: id }))) {
+    if (!(await problems.save(problem, { userId: user.id, submissionId: id }))) {
       const existing = await problems.findExisting(problem.text);
       reason = "duplicate";
       problem = { id: existing.id, text: existing.text, source: existing.source };
@@ -50,9 +51,9 @@ module.exports = handler(async (req, res) => {
   }
 
   const result = { status: reason ? "rejected" : "approved", reason: reason || null, problem };
-  const record = { id, text, ...result, username: user.username, createdAt: new Date().toISOString() };
+  const record = { id, text, ...result, userId: user.id, createdAt: new Date().toISOString() };
   await store.redis("SET", `submission:${id}`, JSON.stringify(record));
-  await store.redis("LPUSH", `submissions:user:${user.username}`, id);
-  await store.redis("LTRIM", `submissions:user:${user.username}`, 0, 99);
+  await store.redis("LPUSH", `submissions:user:${user.id}`, id);
+  await store.redis("LTRIM", `submissions:user:${user.id}`, 0, 99);
   send(res, 200, result);
 });
