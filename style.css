@@ -231,7 +231,11 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 #account-message:empty { display: none; }
 .profile-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }
 .profile-intro .panel-description { flex: 1; min-width: 180px; margin: 0; font-size: 12px; }
-.profile-intro .secondary-button { flex-shrink: 0; }
+.profile-gender { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+.profile-gender legend { padding: 0; font-size: 13px; font-weight: 600; }
+.gender-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin-top: 8px; }
+.gender-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; }
+.gender-options input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .profile-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 #profile-industries { min-height: 80px; }
 @media (max-width: 540px) {

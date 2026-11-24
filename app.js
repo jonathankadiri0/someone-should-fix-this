@@ -141,9 +141,20 @@ function createProblemDeck(problems, random = Math.random) {
   const profileForm = byId("profile-form");
   const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
     .map((key) => [key, byId(`profile-${key}`)]));
+  const genderGroup = byId("profile-gender");
+  const genderInputs = [...genderGroup.querySelectorAll("input")];
   const profileMessage = byId("profile-message");
   const profileSave = byId("profile-save");
-  const skipProfile = byId("skip-profile");
+  const countryCodes = ("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW").split(" ");
+  const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+  for (const code of ["IE", "GB"]) profileFields.country.add(new Option(countryNames.of(code), code));
+  const otherCountries = document.createElement("optgroup");
+  otherCountries.label = "Other countries";
+  for (const code of countryCodes.filter((code) => !["IE", "GB"].includes(code))
+    .sort((a, b) => countryNames.of(a).localeCompare(countryNames.of(b), "en"))) {
+    otherCountries.append(new Option(countryNames.of(code), code));
+  }
+  profileFields.country.append(otherCountries);
   const accountMessage = byId("account-message");
   const writingPanel = byId("writing-panel");
   const submissionForm = byId("submission-form");
@@ -372,6 +383,10 @@ function createProblemDeck(problems, random = Math.random) {
       field.value = "";
       field.removeAttribute("aria-invalid");
     }
+    for (const input of genderInputs) input.checked = false;
+    genderGroup.removeAttribute("aria-invalid");
+    byId("profile-name-error").textContent = "";
+    byId("profile-gender-error").textContent = "";
   }
 
   function setUser(nextUser) {
@@ -379,6 +394,9 @@ function createProblemDeck(problems, random = Math.random) {
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
+    if (user && needsProfile() && !dirtyProfileFields.has("name") && !profileFields.name.value) {
+      profileFields.name.value = typeof user.name === "string" ? user.name.trim().slice(0, 100) : "";
+    }
     if (user && pendingDraft) {
       if (pendingDraft.owner === user.id) {
         submissionText.value = pendingDraft.text;
@@ -401,26 +419,30 @@ function createProblemDeck(problems, random = Math.random) {
         if (dirtyProfileFields.has(key)) continue;
         const value = data?.profile?.[key];
         field.value = key === "industries" && Array.isArray(value)
-          ? value.join(", ") : typeof value === "string" ? value : "";
+          ? value.join(", ") : typeof value === "string" ? value
+            : key === "name" && typeof user.name === "string" ? user.name.trim().slice(0, 100) : "";
       }
-    } catch { /* An optional profile must never block writing or skipping. */ }
+      if (!dirtyProfileFields.has("gender")) {
+        for (const input of genderInputs) input.checked = input.value === data?.profile?.gender;
+      }
+    } catch { /* Keep the form editable so the required profile can still be saved. */ }
   }
 
   function showPanel() {
-    const optionalProfile = needsProfile();
+    const profileNeeded = needsProfile();
     accountPanel.hidden = Boolean(user);
-    profilePanel.hidden = !optionalProfile;
-    writingPanel.hidden = !user || optionalProfile;
+    profilePanel.hidden = !profileNeeded;
+    writingPanel.hidden = !user || profileNeeded;
     signOutButton.hidden = !user;
-    byId("dialog-title").textContent = optionalProfile ? "A bit about you" : "Add a problem";
-    if (optionalProfile && dialog.open) loadProfile();
+    byId("dialog-title").textContent = profileNeeded ? "A bit about you" : "Add a problem";
+    if (profileNeeded && dialog.open) loadProfile();
     if (dialog.open) focusPanel();
   }
 
   function focusPanel() {
     if (!dialog.open) return;
     if (!user) googleSignIn.focus();
-    else if (needsProfile()) skipProfile.focus();
+    else if (needsProfile()) profileFields.name.focus();
     else if (submissionState === "approved") seeButton.focus();
     else submissionText.focus();
   }
@@ -520,10 +542,11 @@ function createProblemDeck(problems, random = Math.random) {
     window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnPath)}`);
   });
 
-  for (const [key, field] of Object.entries(profileFields)) {
+  for (const [key, field] of [...Object.entries(profileFields), ["gender", genderGroup]]) {
     field.addEventListener("input", () => {
       dirtyProfileFields.add(key);
       field.removeAttribute("aria-invalid");
+      if (["name", "gender"].includes(key)) byId(`profile-${key}-error`).textContent = "";
       profileMessage.textContent = "";
     });
   }
@@ -536,23 +559,24 @@ function createProblemDeck(problems, random = Math.random) {
     focusPanel();
   }
 
-  skipProfile.addEventListener("click", () => {
-    if (!user) return;
-    const version = authVersion;
-    const previousSave = profileSaveRequest;
-    ++profileVersion;
-    finishProfile();
-    // Persist Skip last if Save was in flight, so an older save cannot undo it.
-    Promise.resolve(previousSave).catch(() => {}).then(() => {
-      if (version !== authVersion || !user) return;
-      return apiRequest("/api/profile", { method: "PUT", body: "{}" }, 10000);
-    }).catch(() => { /* Skipping stays non-blocking even if the profile service is down. */ });
-  });
+  function showRequiredProfileErrors(missing) {
+    for (const key of ["name", "gender"]) {
+      const invalid = missing.includes(key);
+      const field = key === "gender" ? genderGroup : profileFields.name;
+      if (invalid) field.setAttribute("aria-invalid", "true");
+      else field.removeAttribute("aria-invalid");
+      byId(`profile-${key}-error`).textContent = invalid
+        ? key === "name" ? "Add your name." : "Choose an option." : "";
+    }
+    if (missing.includes("name")) profileFields.name.focus();
+    else if (missing.includes("gender")) genderInputs[0].focus();
+  }
 
   profileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!user || profileSaveRequest) return;
     profileMessage.textContent = "";
+    showRequiredProfileErrors([]);
     const profile = {};
     for (const key of ["name", "country", "role"]) {
       const value = profileFields[key].value.trim();
@@ -564,6 +588,13 @@ function createProblemDeck(problems, random = Math.random) {
       }
       if (value) profile[key] = value;
     }
+    const gender = genderInputs.find((input) => input.checked)?.value;
+    const missing = [!profile.name && "name", !gender && "gender"].filter(Boolean);
+    if (missing.length) {
+      showRequiredProfileErrors(missing);
+      return;
+    }
+    profile.gender = gender;
     const industries = [...new Map(profileFields.industries.value.split(",")
       .map((value) => value.trim()).filter(Boolean)
       .map((value) => [value.toLowerCase(), value])).values()];
@@ -585,9 +616,12 @@ function createProblemDeck(problems, random = Math.random) {
       await request;
       if (version !== authVersion || operation !== profileVersion) return;
       finishProfile();
-    } catch {
+    } catch (error) {
       if (version !== authVersion || operation !== profileVersion) return;
-      profileMessage.textContent = "We couldn't save that. Try again, or skip for now.";
+      const missing = Array.isArray(error.data?.missing)
+        ? error.data.missing.filter((key) => ["name", "gender"].includes(key)) : [];
+      if (error.code === "profile_required" && missing.length) showRequiredProfileErrors(missing);
+      else profileMessage.textContent = "We couldn't save that. Try again.";
     } finally {
       if (version === authVersion && profileSaveRequest === request) {
         profileSaveRequest = null;
@@ -660,7 +694,14 @@ function createProblemDeck(problems, random = Math.random) {
     } catch (error) {
       if (version !== authVersion) return;
       submissionState = "rejected";
-      if (error.status === 401 || error.code === "not_signed_in") {
+      if (error.code === "profile_incomplete") {
+        resetProfile();
+        setUser({ ...user, profileComplete: false });
+        submissionState = "writing";
+        submissionMessage.textContent = "";
+        showPanel();
+        focusPanel();
+      } else if (error.status === 401 || error.code === "not_signed_in") {
         ++authVersion;
         setUser(null);
         submissionMessage.textContent = "";
