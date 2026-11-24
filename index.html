@@ -1,16 +1,38 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Someone Should Fix This</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
-</head>
-<body>
-  <main>
-    <h1>Someone Should Fix This</h1>
-    <p id="problem">Loading…</p>
-  </main>
-</body>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+    <meta name="description" content="One real-world problem worth solving, one at a time.">
+    <meta property="og:title" content="Someone Should Fix This">
+    <meta property="og:description" content="One real-world problem worth solving, one at a time.">
+    <title>Someone Should Fix This</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+    <noscript><style>.problem-area, .hint { display: none; }</style></noscript>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header"><h1 class="wordmark">Someone Should Fix This</h1></header>
+      <main class="main-content">
+        <section class="problem-area" aria-label="Problem">
+          <p class="counter" id="counter">No. —</p>
+          <div class="problem-card" id="problem-card" aria-busy="true">
+            <div class="problem-copy" aria-live="polite" aria-atomic="true">
+              <p class="problem-statement is-status" id="problem">Loading…</p>
+              <span class="sr-only" id="spoken-counter"></span>
+            </div>
+          </div>
+          <div class="navigation">
+            <button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button>
+            <button class="next-button" id="next-button" type="button" disabled>Another one</button>
+          </div>
+        </section>
+        <p class="hint"><span class="desktop-hint">Space for another, ← to go back</span><span class="touch-hint">Swipe for another</span></p>
+        <noscript><p class="noscript-message">This page needs JavaScript to shuffle problems.</p></noscript>
+      </main>
+    </div>
+  </body>
 </html>
