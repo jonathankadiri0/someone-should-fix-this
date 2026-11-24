@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +7,9 @@ import { parseArgs } from 'node:util';
 import lighthouse from 'lighthouse';
 import { chromium, devices } from 'playwright';
 import { makeChecks } from './checks.mjs';
+
+const apiPath = '/api/problems';
+const apiMatch = (url) => url.pathname.replace(/\/$/, '') === apiPath;
 
 const defaults = {
   'next-name': 'Another one',
@@ -17,7 +20,7 @@ const defaults = {
   'timeout-ms': '8000',
 };
 const optionNames = [
-  ...Object.keys(defaults), 'problem-selector', 'error-selector', 'chromium-path',
+  ...Object.keys(defaults), 'problem-selector', 'error-selector', 'chromium-path', 'api-fixture',
 ];
 
 function readConfig() {
@@ -47,6 +50,8 @@ ${optionNames.map((name) => `  --${name} <value>${defaults[name] ? ` (default: $
     nextName: option('next-name'),
     backName: new RegExp(option('back-name'), 'i'),
     dataMatch: (href) => dataUrl.test(href),
+    apiMatch,
+    apiFixture: option('api-fixture') ?? new URL('./api-problems.json', import.meta.url),
     errorText: new RegExp(option('error-text'), 'i'),
     errorSelector: option('error-selector'),
     problemSelector: option('problem-selector'),
@@ -79,6 +84,7 @@ async function scorePage(config, save) {
     }).finally(() => clearTimeout(timer));
     const { lhr } = await lighthouse(config.url, {
       port, logLevel: 'error', onlyCategories: ['accessibility', 'performance'],
+      blockedUrlPatterns: [`*${apiPath}*`],
     });
     const data = lhr.audits['final-screenshot']?.details?.data;
     const screenshot = typeof data === 'string' && /^data:image\/(jpeg|png);base64,(.+)$/.exec(data);
@@ -108,6 +114,8 @@ const redact = (value) => String(value).replace(/(https?:\/\/[^\s?#'"]+)[?#][^\s
 async function main() {
   const config = readConfig();
   if (!config) return;
+  const apiFixture = JSON.parse(await readFile(config.apiFixture, 'utf8'));
+  let replayed = 0;
   const screenshots = path.join(config.output, 'screenshots');
   try {
     await mkdir(screenshots, { recursive: true });
@@ -144,6 +152,10 @@ async function main() {
             serviceWorkers: 'block',
           });
           page = await context.newPage();
+          await page.route(config.apiMatch, async (route) => {
+            await route.fulfill({ json: apiFixture });
+            replayed++;
+          });
           page.setDefaultTimeout(config.timeout);
           page.setDefaultNavigationTimeout(config.timeout);
         }
@@ -175,6 +187,7 @@ async function main() {
     '# Someone Should Fix This — QA report', '',
     `Target: ${markdown(config.displayUrl)}`, '',
     `**${results.length - failures.length}/${results.length} passed** · ${new Date().toISOString()}`, '',
+    `Feed policy: ${replayed} API request(s) replayed in Playwright; the feed is blocked in the friendly-error check and in Lighthouse.`, '',
     '| Item | Check | Result | Reason | Screenshots |',
     '| --- | --- | --- | --- | --- |',
     ...results.map(({ id, check, pass, reason, files }) =>
@@ -191,6 +204,7 @@ async function main() {
   ];
   const reportPath = path.join(config.output, 'qa-report.md');
   await writeFile(reportPath, report.join('\n') + '\n');
+  console.log(`Feed: ${replayed} request(s) replayed; blocked for the friendly-error check and Lighthouse.`);
   console.log(`\n${results.length - failures.length}/${results.length} passed — ${reportPath}`);
   process.exitCode = failures.length ? 1 : 0;
 }
