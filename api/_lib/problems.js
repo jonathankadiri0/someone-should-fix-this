@@ -1,32 +1,20 @@
 "use strict";
 
-const crypto = require("node:crypto");
-const seed = require("../../problems.json");
+const seedProblems = require("../../seed-problems.json");
 const store = require("./store");
+const { ID_PATTERN, clean, dedupeKey, problemId } = require("./problem-identity");
 
 const MIN_LENGTH = 10;
 const MAX_LENGTH = 200;
 const INDEX = "problems:index"; // dedupe key -> JSON {id, text, source}
 const POOLS = { community: "problems:community", generated: "problems:generated" }; // id -> text
-const ID_PATTERN = /^[0-9a-f]{16}$/;
-
-function clean(text) {
-  return typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
-}
-
-// Comparison form: case, punctuation, spacing and a leading "Placeholder:" are ignored.
-function dedupeKey(text) {
-  return clean(text).toLowerCase().replace(/^placeholder:\s*/, "")
-    .replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
-}
-
-function problemId(text) {
-  return crypto.createHash("sha256").update(dedupeKey(text)).digest("hex").slice(0, 16);
-}
+const seedByKey = new Map(seedProblems.map((p) => [dedupeKey(p.text), p]));
+const seedById = new Map(seedProblems.map((p) => [p.id, p]));
 
 function toProblem(text, source) {
   const value = clean(text);
-  return { id: problemId(value), text: value, source };
+  const seedId = source === "seed" ? seedByKey.get(dedupeKey(value))?.id : undefined;
+  return { id: seedId || problemId(value), text: value, source };
 }
 
 function normalize(text) {
@@ -34,10 +22,6 @@ function normalize(text) {
   value = value.charAt(0).toUpperCase() + value.slice(1);
   return /[.!]$/.test(value) ? value : `${value}.`;
 }
-
-const seedProblems = seed.map((text) => toProblem(text, "seed")).filter((p) => p.text);
-const seedByKey = new Map(seedProblems.map((p) => [dedupeKey(p.text), p]));
-const seedById = new Map(seedProblems.map((p) => [p.id, p]));
 
 // Deterministic checks from the v2 spec; returns a rejection code or null.
 function precheck(text) {
@@ -58,7 +42,8 @@ function precheck(text) {
 
 async function findExisting(text) {
   const key = dedupeKey(text);
-  if (seedByKey.has(key)) return seedByKey.get(key);
+  const seed = seedByKey.get(key) || seedById.get(problemId(text));
+  if (seed) return seed;
   if (!store.configured()) return null;
   const row = await store.redis("HGET", INDEX, key);
   return row ? JSON.parse(row) : null;
