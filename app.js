@@ -183,6 +183,7 @@ function createProblemDeck(problems, random = Math.random) {
   let submissionState = "writing";
   let selectedProblem = null;
   let draftOwner = null;
+  let dialogOpener = addButton;
 
   // Measure using the exact typography/width of the visible card.
   function reserveCardSpace() {
@@ -331,7 +332,8 @@ function createProblemDeck(problems, random = Math.random) {
     else submissionText.focus();
   }
 
-  function openDialog() {
+  function openDialog(event) {
+    if (!dialog.open) dialogOpener = event?.currentTarget || addButton;
     showPanel();
     if (!dialog.open) dialog.showModal();
     focusPanel();
@@ -407,7 +409,7 @@ function createProblemDeck(problems, random = Math.random) {
   dialog.addEventListener("close", () => {
     password.value = "";
     touchStart = null;
-    addButton.focus();
+    (dialogOpener.hidden ? addButton : dialogOpener).focus();
   });
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
