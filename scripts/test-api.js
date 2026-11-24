@@ -124,6 +124,9 @@ async function main() {
     assert.equal(safeReturn(bad), "/", JSON.stringify(bad));
   }
   assert.equal(safeReturn("/a/../b?x=1#top"), "/b?x=1#top");
+  const spaced = safeReturn(`/?q=${" ".repeat(60)}`);
+  assert.equal(safeReturn(spaced), spaced, "normalised return paths survive a second check");
+  assert.notEqual(spaced, "/");
   flow = await googleSignIn("/x?add=1#form");
   assert.equal((await flow.finish({ error: "access_denied" })).location, "/x?add=1&auth_error=cancelled#form");
   flow = await googleSignIn("/x");

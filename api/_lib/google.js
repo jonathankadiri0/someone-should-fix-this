@@ -23,10 +23,11 @@ function redirectUri(req) {
 // Only same-site paths, so the callback can't be used as an open redirect. Parsing like a browser does
 // (which drops tabs/newlines and treats "\\" as "/") catches tricks such as "/\t/evil.example".
 function safeReturn(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.length > 200 || /[\u0000-\u001f\\]/.test(value)) return "/";
+  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2000 || /[\u0000-\u001f\\]/.test(value)) return "/";
   try {
     const url = new URL(value, "https://same.invalid");
-    return url.origin === "https://same.invalid" ? url.pathname + url.search + url.hash : "/";
+    const path = url.pathname + url.search + url.hash;
+    return url.origin === "https://same.invalid" && path.length <= 200 ? path : "/";
   } catch {
     return "/";
   }
