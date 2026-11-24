@@ -55,8 +55,8 @@ const US_WORDS = new RegExp(`\\b(?:${[
 ].map((stem) => `${stem}\\w*`).concat([
   // -or (UK -our)
   "color(?:s|ed|ful|ing|less|ation)?", "favor\\w*", "neighbor\\w*", "behavior\\w*", "labor(?:s|ed|ing|er|ers)?",
-  "honor(?:s|ed|ing|able|ably)?", "flavor\\w*", "humor(?:s|ed|ous)?", "rumor\\w*", "vapor\\w*", "harbor\\w*",
-  "endeavor\\w*", "armor\\w*", "odor\\w*", "parlor\\w*", "tumor\\w*", "savior\\w*", "vigor",
+  "honor(?:s|ed|ing|able|ably)?", "flavor\\w*", "humor(?:s|ed)?", "rumor\\w*", "vapor(?:s)?", "harbor\\w*",
+  "endeavor\\w*", "armor\\w*", "odor(?:s|less)?", "parlor\\w*", "tumor\\w*", "savior\\w*", "vigor",
   // -er (UK -re)
   "center(?:s|ed|ing)?", "theater\\w*", "liter(?:s)?", "fiber\\w*", "caliber", "somber", "specter", "luster",
   "meager", "maneuver\\w*",
@@ -64,9 +64,12 @@ const US_WORDS = new RegExp(`\\b(?:${[
   "traveling", "traveled", "traveler\\w*", "canceled", "canceling", "labeled", "labeling", "modeled", "modeling",
   "fueled", "fueling", "signaled", "signaling", "totaled", "totaling", "leveled", "leveling", "counselor\\w*",
   "jeweler\\w*", "jewelry", "woolen", "fulfill", "fulfills", "fulfillment", "enroll", "enrolls", "enrollment\\w*",
-  "installment\\w*", "skillful\\w*", "willful\\w*", "instill\\w*",
+  "installment\\w*", "skillful\\w*", "willful\\w*", "instill", "instills",
   // other spellings
-  "catalog", "catalogs", "cataloged", "cataloging", "defense", "offense", "pretense", "gray", "aluminum", "tires?",
+  "catalog", "catalogs", "cataloged", "cataloging", "defense", "offense", "pretense", "gray", "aluminum",
+  // "tire" only as the noun, so the verb ("staff tire") passes
+  "(?:car|van|lorry|truck|bike|bicycle|spare|flat|replacement|winter|summer|new|worn|used|front|rear)\\s+tires?",
+  "tires?\\s+(?:size|sizes|pressure|pressures|shop|shops|fitter|fitters|fitting|repair|repairs|tread|wear|change|changes|stock|supplier|suppliers|dealer|dealers)",
   "sulfur\\w*", "pajamas?", "mold(?:s|y|ed|ing)?", "plow\\w*", "cozy", "mustache", "smolder\\w*", "skeptic\\w*",
   "pediatric\\w*", "anesthe\\w*", "esthetic\\w*", "hemorrh\\w*", "diarrhea", "fetus\\w*", "estrogen",
   "paycheck\\w*", "airplane\\w*", "check(?:book|books)", "draft beer"

@@ -251,6 +251,8 @@ async function main() {
     "Garages lose time because tyre sizes on supplier invoices do not match deliveries.",
     "Fabricators lose money when aluminium sheets buckle and a prize-winning order misses its size limits.",
     "Accountants waste hours modelling fuel costs for vans fuelled at the wrong depot.",
+    "Comedy clubs lose humorous acts because staff tire of late bookings that instilled bad habits.",
+    "Spas lose clients to odorous drains and steam rooms that vaporise cleaning products.",
     "Lorry drivers crash at rural junctions with no visibility past overgrown hedges.",
     "Couriers miss slots when the real-time optimisation they already pay for ignores road closures."
   ]) assert.equal(generatedStyleIssue(text), null, text);
