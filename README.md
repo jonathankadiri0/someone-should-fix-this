@@ -116,3 +116,4 @@ The test stubs Anthropic, so it costs nothing. Set `OG_SAMPLE_PATH` to save the 
 
 - Share card images use bundled fonts. If a first name contains a character those fonts don’t support, the image omits the byline.
 - Chinese, Japanese, and Korean first names in “Spotted by” may appear as boxes on devices without a font for those characters. The API and share card image are unaffected.
+- A generated card whose save to the pool has already started when the generation deadline passes can still be saved just after the feed has fallen back to stored cards. It has passed every check and stays within the pool target.
