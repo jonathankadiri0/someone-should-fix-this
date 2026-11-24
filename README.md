@@ -13,7 +13,13 @@ From the repository root, run `python3 -m http.server` and open
 2. From the repository root, run `node scripts/build-problems.js` to regenerate
    `problems.json`. The script trims whitespace and removes blank and duplicate lines.
 3. Commit both `content/problems.txt` and `problems.json`. Push your branch and
-   open a pull request to `main`; merging it puts the update on `main`.
+   open a pull request to `main`.
+4. Merge the pull request into `main`. Vercel deploys it to production
+   automatically, with no build step. In the Vercel project's **Deployments**
+   page, check that the production deployment for the merge is **Ready**. Then
+   open [the live site](https://someone-should-fix-this.vercel.app/) and confirm
+   your new problem is listed in the live [`problems.json`](https://someone-should-fix-this.vercel.app/problems.json).
+   If you need to deploy manually, see [Redeploy](#redeploy) for `vercel --prod`.
 
 ## Redeploy
 
