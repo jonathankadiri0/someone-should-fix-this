@@ -1,0 +1,91 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname, '../engagement.js'), 'utf8');
+const { createReactionClient } = vm.runInNewContext(`${source}\n({ createReactionClient })`);
+const uuid = '12345678-1234-4234-8234-123456789012';
+function storage() {
+  const values = new Map();
+  return { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value) };
+}
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((a, b) => { resolve = a; reject = b; });
+  return { promise, resolve, reject };
+}
+function plain(value) { return JSON.parse(JSON.stringify(value)); }
+
+test('anonymous votes keep problem IDs and identity, dedupe double taps and survive reload', async () => {
+  const disk = storage();
+  const pending = deferred();
+  const requests = [];
+  const client = createReactionClient(async (url, options) => {
+    requests.push({ url, ...JSON.parse(options.body) });
+    return pending.promise;
+  }, disk, () => uuid);
+  const action = client.react('api-id', 'haveThisToo');
+  assert(client.pending('api-id', 'haveThisToo'));
+  await client.react('api-id', 'haveThisToo');
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], { url: '/api/reactions', problemId: 'api-id', reaction: 'haveThisToo', browserId: uuid });
+  pending.resolve({ counted: true, counts: { haveThisToo: 7, wouldPay: 2 } });
+  await action;
+  const reloaded = createReactionClient(() => assert.fail('Duplicate request'), disk, () => assert.fail('Identity changed'));
+  assert(reloaded.voted('api-id', 'haveThisToo'));
+  assert(!reloaded.voted('api-id', 'wouldPay'));
+  await reloaded.react('api-id', 'haveThisToo');
+});
+
+test('server deduplication is authoritative even without a local vote marker', async () => {
+  const client = createReactionClient(async () => ({ counted: false, counts: { haveThisToo: 3, wouldPay: 9 } }), storage(), () => uuid);
+  await client.react('same', 'wouldPay');
+  assert(client.voted('same', 'wouldPay'));
+  assert.deepEqual(plain(client.counts.get('same')), { haveThisToo: 3, wouldPay: 9 });
+});
+
+test('failed votes are not recorded and can be retried', async () => {
+  let requests = 0;
+  const client = createReactionClient(async () => {
+    if (++requests === 1) throw new Error('Offline');
+    return { counted: true, counts: { haveThisToo: 1, wouldPay: 0 } };
+  }, storage(), () => uuid);
+  await assert.rejects(client.react('retry', 'haveThisToo'), /Offline/);
+  assert(!client.pending('retry', 'haveThisToo'));
+  assert(!client.voted('retry', 'haveThisToo'));
+  assert(!client.counts.has('retry'));
+  await client.react('retry', 'haveThisToo');
+  assert(client.voted('retry', 'haveThisToo'));
+});
+
+test('late count preloads cannot roll back a completed vote', async () => {
+  const loading = deferred();
+  const client = createReactionClient(async (url) => url.startsWith('/api/reactions?') ? loading.promise
+    : { counted: true, counts: { haveThisToo: 5, wouldPay: 2 } }, storage(), () => uuid);
+  const preload = client.preload([{ id: 'race' }]);
+  await client.react('race', 'haveThisToo');
+  loading.resolve({ counts: { race: { haveThisToo: 4, wouldPay: 2 } } });
+  await preload;
+  assert.equal(client.counts.get('race').haveThisToo, 5);
+});
+
+test('two different reactions resolving out of order retain both authoritative counts', async () => {
+  const first = deferred(), second = deferred();
+  const client = createReactionClient(async (url, options) => JSON.parse(options.body).reaction === 'haveThisToo'
+    ? first.promise : second.promise, storage(), () => uuid);
+  const a = client.react('parallel', 'haveThisToo');
+  const b = client.react('parallel', 'wouldPay');
+  second.resolve({ counted: true, counts: { haveThisToo: 6, wouldPay: 4 } });
+  await b;
+  first.resolve({ counted: true, counts: { haveThisToo: 6, wouldPay: 3 } });
+  await a;
+  assert.deepEqual(plain(client.counts.get('parallel')), { haveThisToo: 6, wouldPay: 4 });
+});
+
+test('blocked browser storage still supports in-memory deduplication', async () => {
+  const blocked = { getItem() { throw new Error('Blocked'); }, setItem() { throw new Error('Blocked'); } };
+  const client = createReactionClient(async () => ({ counted: true, counts: { haveThisToo: 1, wouldPay: 0 } }), blocked, () => uuid);
+  await client.react('private', 'haveThisToo');
+  assert(client.voted('private', 'haveThisToo'));
+});
