@@ -19,11 +19,12 @@ function parse(text) {
   for (const [index, raw] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
     if (!raw.trim()) continue;
     const separator = raw.indexOf('\t');
-    const statement = clean(separator < 0 ? raw : raw.slice(separator + 1));
-    const id = separator < 0 ? problemId(statement) : raw.slice(0, separator);
+    const prefix = separator < 0 ? '' : raw.slice(0, separator);
+    const hasId = ID_PATTERN.test(prefix);
+    const statement = clean(hasId ? raw.slice(separator + 1) : raw);
+    const id = hasId ? prefix : problemId(statement);
     const key = dedupeKey(statement);
     const line = index + 1;
-    if (!ID_PATTERN.test(id)) throw new Error(`Line ${line}: invalid seed ID ${id}`);
     if (!key) throw new Error(`Line ${line}: missing seed text`);
     if (seenIds.has(id)) throw new Error(`Line ${line}: duplicate seed ID ${id}`);
     if (seenTexts.has(key)) throw new Error(`Line ${line}: duplicate seed text`);

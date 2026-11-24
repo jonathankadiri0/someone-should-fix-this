@@ -89,6 +89,12 @@ async function main() {
   const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);
   assert.deepEqual(oldId, { id: publishedSeedIds[0], text: edited, source: "seed" });
   assert.equal(newId.id, problemId(added));
+  const [tabbed] = parse(added.replace("struggle to", "struggle\tto"));
+  assert.deepEqual(tabbed, newId);
+  const upperPrefix = `${publishedSeedIds[0].toUpperCase()} ${added}`;
+  assert.deepEqual(parse(upperPrefix.replace(" ", "\t"))[0], {
+    id: problemId(upperPrefix), text: upperPrefix, source: "seed"
+  });
   assert.throws(() => parse(`${publishedSeedIds[0]}\t${edited}\n${publishedSeedIds[0]}\t${added}\n`), /duplicate seed ID/);
   assert.throws(() => parse(`${publishedSeedIds[0]}\t${edited}\n${edited.toUpperCase()}\n`), /duplicate seed text/);
   await new Promise((resolve) => server.listen(0, resolve));
