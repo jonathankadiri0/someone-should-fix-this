@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const { send, allowMethods, handler } = require("./_lib/http");
 const { allowPublicRead } = require("./_lib/public-read");
 const store = require("./_lib/store");
+const data = require("./_lib/supabase-data");
 const ai = require("./_lib/ai");
 const problems = require("./_lib/problems");
 
@@ -37,6 +38,7 @@ return n`;
 async function randomFrom(source, count) {
   if (!store.configured() || count < 1) return [];
   try {
+    if (data.enabled) return (await data.sampleProblems(source, count)).map(problems.publicProblem);
     const flat = (await store.redis("HRANDFIELD", problems.POOLS[source], count, "WITHVALUES")) || [];
     const list = [];
     for (let i = 1; i < flat.length; i += 2) list.push(problems.toProblem(flat[i], source));
@@ -72,9 +74,13 @@ async function topUp(wanted, target, dailyCap, deadline) {
   const lease = crypto.randomUUID();
   let allowed = 0;
   try {
-    const leaseMs = deadline - Date.now() + LEASE_MARGIN_MS;
-    allowed = Number(await store.redis("EVAL", RESERVE, 3, problems.POOLS.generated, "gen:leases", `gen:day:${day}`,
-      wanted, target, dailyCap, Date.now(), Date.now() + leaseMs, lease, leaseMs)) || 0;
+    if (data.enabled) {
+      allowed = await data.reserveGeneration(lease, wanted, target, dailyCap, deadline);
+    } else {
+      const leaseMs = deadline - Date.now() + LEASE_MARGIN_MS;
+      allowed = Number(await store.redis("EVAL", RESERVE, 3, problems.POOLS.generated, "gen:leases", `gen:day:${day}`,
+        wanted, target, dailyCap, Date.now(), Date.now() + leaseMs, lease, leaseMs)) || 0;
+    }
     if (allowed < 1) return [];
 
     const avoid = (await randomFrom("generated", 15)).map((p) => p.text);
@@ -94,14 +100,19 @@ async function topUp(wanted, target, dailyCap, deadline) {
     for (let i = 0; i < candidates.length; i += 1) {
       if (!verdicts[i].valid || Date.now() >= deadline) continue;
       const problem = problems.toProblem(candidates[i], "generated");
-      if (await problems.save(problem)) approved.push(problem);
+      const saved = data.enabled ? await data.saveGeneratedProblem(lease, problems.dedupeKey(problem.text), problem) :
+        await problems.save(problem);
+      if (saved) approved.push(problem);
     }
     return approved;
   } catch (error) {
     console.error(error);
     return [];
   } finally {
-    if (allowed > 0) await store.redis("ZREM", "gen:leases", `${lease}:${allowed}`).catch(console.error);
+    if (allowed > 0) {
+      const release = data.enabled ? data.releaseGeneration(lease) : store.redis("ZREM", "gen:leases", `${lease}:${allowed}`);
+      await release.catch(console.error);
+    }
   }
 }
 
@@ -112,7 +123,6 @@ function shuffle(list) {
   }
   return list;
 }
-
 
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET"])) return;

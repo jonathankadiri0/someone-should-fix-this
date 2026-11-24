@@ -2,6 +2,7 @@
 
 const { randomUUID } = require("node:crypto");
 const store = require("./store");
+const data = require("./supabase-data");
 const { findByIds, findExisting } = require("./problems");
 const { DAY_MS, DAY_TTL, WEIGHTS, EPOCH, day, decay } = require("./engagement");
 
@@ -59,7 +60,8 @@ function legacyWeight(have, like) {
 
 async function read(ids, today = day()) {
   if (!ids.length) return {};
-  const rows = await store.redis("EVAL", READ, 7, OLD_HAVE, OLD_PAY, MIGRATED_LIKES, ...HASHES, ALL, ...ids);
+  const rows = data.enabled ? await data.readReactionRows(ids) :
+    await store.redis("EVAL", READ, 7, OLD_HAVE, OLD_PAY, MIGRATED_LIKES, ...HASHES, ALL, ...ids);
   const factor = decay(today - EPOCH);
   return Object.fromEntries(ids.map((id, i) => {
     const [oldHave, oldLike, have, like, repost, all] = rows[i].map(Number);
@@ -77,11 +79,13 @@ async function record(problem, reaction, browserId) {
     const row = await findExisting(text);
     if (row?.id === id && row.source === source) spotter = row.userId || "";
   }
-  const counted = await store.redis("EVAL", RECORD, 8, `engagement:voters:${id}`, `reactions:voters:${id}`,
+  const rankingWeight = weight / decay(today - EPOCH);
+  const counted = data.enabled ? await data.recordReaction(id, reaction, browserId, today, weight, rankingWeight, spotter) :
+    await store.redis("EVAL", RECORD, 8, `engagement:voters:${id}`, `reactions:voters:${id}`,
     HASHES[TYPES.indexOf(reaction)], ALL, DAILY + today, SPOTTERS + "all", SPOTTERS + today, ALL_CACHE_READY,
-    reaction, browserId, id, weight, weight / decay(today - EPOCH), DAY_TTL, spotter);
+    reaction, browserId, id, weight, rankingWeight, DAY_TTL, spotter);
   const { score, ...counts } = (await read([id], today))[id];
-  return { counted: counted === 1, counts, score };
+  return { counted: counted === 1 || counted === true, counts, score };
 }
 
 const BUILD_LEGACY_PAGE = `
@@ -134,14 +138,15 @@ async function union(name, keys, weights) {
 
 async function board(period, limit, today = day()) {
   let key = DAILY + today;
-  if (period === "week") {
+  if (!data.enabled && period === "week") {
     const ages = Array.from({ length: 7 }, (_, i) => i);
     key = await union(`week:${today}`, ages.map((age) => DAILY + (today - age)), ages.map(decay));
   }
-  if (period === "all") key = await union("all", [ALL, await legacyKey()], [1, 1]);
+  if (!data.enabled && period === "all") key = await union("all", [ALL, await legacyKey()], [1, 1]);
   const items = [];
   for (let start = 0; items.length < limit; start += PAGE_SIZE) {
-    const ranked = await store.redis("ZREVRANGE", key, start, start + PAGE_SIZE - 1, "WITHSCORES");
+    const ranked = data.enabled ? await data.rankedProblems(period, today, 0, start, PAGE_SIZE) :
+      await store.redis("ZREVRANGE", key, start, start + PAGE_SIZE - 1, "WITHSCORES");
     const ids = ranked.filter((_, i) => i % 2 === 0);
     const problems = await findByIds(ids);
     const active = problems.filter(Boolean);
@@ -160,9 +165,13 @@ async function board(period, limit, today = day()) {
 async function hot(limit, now = Date.now()) {
   const today = day(now);
   const yesterdayShare = 1 - (now % DAY_MS) / DAY_MS;
-  const bucket = Math.floor(now / (CACHE_SECONDS * 1000));
-  const key = await union(`hot:${bucket}`, [DAILY + today, DAILY + (today - 1)], [1, yesterdayShare]);
-  const ranked = await store.redis("ZREVRANGE", key, 0, 99, "WITHSCORES");
+  let ranked;
+  if (data.enabled) ranked = await data.rankedProblems("hot", today, yesterdayShare, 0, 100);
+  else {
+    const bucket = Math.floor(now / (CACHE_SECONDS * 1000));
+    const key = await union(`hot:${bucket}`, [DAILY + today, DAILY + (today - 1)], [1, yesterdayShare]);
+    ranked = await store.redis("ZREVRANGE", key, 0, 99, "WITHSCORES");
+  }
   const ids = ranked.filter((_, i) => i % 2 === 0);
   const problems = await findByIds(ids);
   const counts = await read(problems.filter(Boolean).map(({ id }) => id), today);

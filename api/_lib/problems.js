@@ -2,6 +2,7 @@
 
 const seedProblems = require("../../seed-problems.json");
 const store = require("./store");
+const data = require("./supabase-data");
 const { ID_PATTERN, clean, dedupeKey, problemId } = require("./problem-identity");
 
 const MIN_LENGTH = 10;
@@ -86,6 +87,7 @@ async function findExisting(text) {
   const seed = seedByKey.get(key) || seedById.get(problemId(text));
   if (seed) return seed;
   if (!store.configured()) return null;
+  if (data.enabled) return data.findProblem(key);
   const row = await store.redis("HGET", INDEX, key);
   return row ? JSON.parse(row) : null;
 }
@@ -100,6 +102,7 @@ function publicProblem({ id, text, source, spottedBy }) {
 }
 
 async function withAttribution(cards) {
+  if (data.enabled) return cards.map(publicProblem);
   const community = cards.filter(({ source }) => source === "community");
   if (!community.length) return cards;
   const rows = await store.redis("HMGET", INDEX, ...community.map(({ text }) => dedupeKey(text)));
@@ -117,12 +120,16 @@ async function findByIds(ids) {
   const missing = ids.filter((id) => !seedById.has(id) && ID_PATTERN.test(id));
   const found = new Map();
   if (store.configured() && missing.length) {
-    const pools = await Promise.all(Object.entries(POOLS).map(async ([source, key]) =>
-      [source, await store.redis("HMGET", key, ...missing)]));
-    for (const [source, texts] of pools) {
-      for (const [index, text] of texts.entries()) {
-        const id = missing[index];
-        if (text && !found.has(id)) found.set(id, { id, text, source });
+    if (data.enabled) {
+      for (const card of await data.findProblems(missing)) found.set(card.id, card);
+    } else {
+      const pools = await Promise.all(Object.entries(POOLS).map(async ([source, key]) =>
+        [source, await store.redis("HMGET", key, ...missing)]));
+      for (const [source, texts] of pools) {
+        for (const [index, text] of texts.entries()) {
+          const id = missing[index];
+          if (text && !found.has(id)) found.set(id, { id, text, source });
+        }
       }
     }
   }
@@ -133,6 +140,7 @@ async function findByIds(ids) {
 
 async function save(problem, extra = {}) {
   const key = dedupeKey(problem.text);
+  if (data.enabled) return data.saveProblem(key, { ...problem, ...extra });
   const added = await store.redis("HSETNX", INDEX, key, JSON.stringify({ ...problem, ...extra }));
   if (added !== 1) return false;
   try {

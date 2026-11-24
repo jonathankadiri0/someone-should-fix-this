@@ -1,15 +1,15 @@
 "use strict";
 
-// Upstash Redis over its REST API, so the functions need no npm dependencies.
+const data = require("./supabase-data");
 const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 
 function configured() {
-  return Boolean(url && token);
+  return Boolean(url && token) && (!data.enabled || data.configured());
 }
 
 async function redis(...command) {
-  if (!configured()) throw new Error("Redis is not configured");
+  if (!url || !token) throw new Error("Redis is not configured");
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
