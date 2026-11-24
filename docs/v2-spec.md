@@ -4,7 +4,7 @@ Product Owner owns this file. v1 still holds: [acceptance-tests.md](acceptance-t
 
 ## 1. What v2 adds
 
-1. **Endless, generated problems.** When the shuffle runs low, the site generates new problems with AI. Every new problem goes through the same check as user submissions. Approved ones join the shared pool for everyone.
+1. **Endless, generated problems.** When the shuffle runs low, the site generates new problems with AI. They lean toward clear business opportunities (see §3). Every new problem goes through the same check as user submissions. Approved ones join the shared pool for everyone.
 2. **Accounts.** Username and password: create an account, sign in, sign out. There is no email, no third-party provider and no password reset in v2.
 3. **Submissions.** A signed-in user writes one problem sentence. An automatic check decides at once whether it is a valid problem. If it is, it goes on the site straight away.
 
@@ -41,7 +41,14 @@ Order: server-side pre-checks first, then the AI check, and accept only when bot
 
 **On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. The username is never shown publicly.
 
-**Generated problems** are asked to follow the copy.md rules for problem lines. They go through the same pre-checks and AI check, and only approved ones are stored, with `source: generated`.
+**Generated problems** follow the copy.md rules for problem lines. They lean toward clear business opportunities: a costly, recurring problem shared by a defined group (businesses, workers, customers) that someone could plausibly build a product or service to fix. They are still one-sentence problem statements, never pitches: they name who has the problem and what it costs them, never a solution. This is the style Jonathan approved:
+- Small restaurants throw away fresh food daily because they can't predict how many customers will come.
+- Landlords lose weeks of rent because finding and vetting tenants takes too long.
+- Freelancers spend hours every month chasing clients for unpaid invoices.
+- Clinics lose money on no-show appointments that they can't refill in time.
+- Small online shops pay for returns they can't resell because items come back damaged.
+
+Generated problems go through the same pre-checks and AI check as submissions, and only approved ones are stored, with `source: generated`. The business lean applies only to generation. Submissions are checked by the rules above, unchanged.
 
 **Limits (env-configurable):** 10 submissions per account per hour (`rate_limited`). AI generation has a daily cap across all users; when it is hit, the API serves existing problems. A submission check that takes longer than 15 s returns `check_unavailable`.
 
@@ -153,7 +160,7 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 - **V2-03 API down:** if the pool API fails, seed problems from `/problems.json` still load and AT-01 to AT-14 pass.
 - **V2-04 History across a batch:** go 5 problems past a point where a batch arrived, press back 5 times, then next 5 times. The same problems show in the same order.
 - **V2-05 Waiting state:** with a slowed network and an empty queue, pressing next shows "Finding another one…". A problem then appears within 5 s, or the v1 fallback kicks in, and the counter rises only when a problem shows.
-- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and shows "AI-generated".
+- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and shows "AI-generated". At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
 - **V2-07 Shared pool:** a problem generated in browser A shows up in browser B after a reload.
 
 **Accounts**
