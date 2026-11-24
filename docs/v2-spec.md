@@ -64,7 +64,7 @@ The session lasts across reloads until "Sign out" or the session expires. It is 
 3. **Checking:** the button reads "Checking…" and is disabled, and the textarea is read-only.
 4. **Approved:** shows the success message plus "See it" and "Add another".
 5. **Rejected:** shows the reason. The text stays in the box for editing, and the button reads "Try again".
-6. **Duplicate:** shows the duplicate message plus "See it", which shows the existing problem as the next card. The API returns `{status:"rejected", reason:"duplicate", problem:{id,text,source}}`.
+6. **Duplicate:** shows the duplicate message plus "See it", which shows the existing problem as the next card. The API returns `200 {submission:{status:"duplicate", reason:"duplicate", problem:{id,text,source}}}`. Approved and rejected results use the same `submission` envelope.
 7. **Limited / unavailable / expired:** shows the matching message, and the text is kept.
 
 **Card:** the counter line gains a source tag. Seed problems have none.
