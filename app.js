@@ -903,6 +903,11 @@ function createProblemDeck(problems, random = Math.random) {
       focusPanel();
       return;
     }
+    const submission = { text };
+    if (!showFirstName.disabled) {
+      submission.showFirstName = showFirstName.checked;
+      dirtyProfileFields.add("showFirstName");
+    }
     submissionState = "checking";
     draftOwner = user.id;
     const version = authVersion;
@@ -911,8 +916,7 @@ function createProblemDeck(problems, random = Math.random) {
     selectedProblem = null;
     updateSubmissionControls();
     try {
-      dirtyProfileFields.add("showFirstName");
-      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify({ text, showFirstName: showFirstName.checked }) });
+      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify(submission) });
       if (version !== authVersion) return;
       if (!["approved", "rejected"].includes(data?.status)) throw new Error("Invalid submission result");
       showSubmissionResult(data);

@@ -796,6 +796,12 @@ async function main() {
   assert.equal((await preferences()).showFirstName, false);
   const noFirstNameId = (await store.redis("LRANGE", `submissions:user:g_${googleSub}`, 0, 0))[0];
   assert.equal(JSON.parse(await store.redis("GET", `submission:${noFirstNameId}`)).showFirstName, false);
+  await store.redis("HSET", `user:g_${googleSub}`, "showFirstName", "1");
+  for (const fields of [{}, { showFirstName: false }]) {
+    const result = (await submission(noFirstNameText, fields)).body;
+    assert.deepEqual(result.problem, toProblem(noFirstNameText, "community"));
+    assert.equal((await preferences()).showFirstName, true);
+  }
   console.log("Spotter attribution passed (first-name eligibility, feed/ranking/share/OG, and private leaderboard).");
   await checkPublicReadGuards(base);
 

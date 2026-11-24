@@ -69,7 +69,7 @@ module.exports = handler(async (req, res) => {
   await store.redis("SET", `submission:${id}`, JSON.stringify(record));
   await store.redis("LPUSH", `submissions:user:${user.id}`, id);
   await store.redis("LTRIM", `submissions:user:${user.id}`, 0, 99);
-  if (body.showFirstName !== undefined && showFirstName !== user.preferences.showFirstName) {
+  if (user.attributionName && body.showFirstName !== undefined && showFirstName !== user.preferences.showFirstName) {
     await auth.savePreference(user.id, "showFirstName", showFirstName);
   }
   send(res, 200, result);
