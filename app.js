@@ -228,7 +228,8 @@ function createProblemDeck(problems, random = Math.random) {
     void statement.offsetWidth;
     statement.classList.add("is-entering");
     const source = state.item.source === "community" ? "Added by a reader" : "";
-    counter.textContent = `No. ${state.number}${source ? ` · ${source}` : ""}`;
+    counter.textContent = source;
+    counter.hidden = !source;
     spokenCounter.textContent = `Problem number ${state.number}.`;
     byId("feed-message").textContent = "";
     nextButton.disabled = false;
