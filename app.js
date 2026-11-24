@@ -276,6 +276,7 @@ function createProblemDeck(problems, random = Math.random) {
     }
   } catch { /* Sign-in still works when session storage is unavailable. */ }
   let submissionState = "writing";
+  let dailyLimitTimer;
   let selectedProblem = null;
   let draftOwner = null;
   let activeAnimation = null;
@@ -646,16 +647,19 @@ function createProblemDeck(problems, random = Math.random) {
   function updateSubmissionControls() {
     const length = submissionText.value.trim().length;
     const checking = submissionState === "checking";
+    const dailyLimited = submissionState === "daily-limit";
     characterCount.textContent = `${submissionText.value.length}/200`;
     submissionText.readOnly = checking;
     showFirstName.disabled = checking;
     submissionForm.setAttribute("aria-busy", String(checking));
-    submissionSubmit.disabled = checking || length < 10 || length > 200;
+    submissionSubmit.disabled = checking || dailyLimited || length < 10 || length > 200;
+    submissionSubmit.hidden = dailyLimited || submissionState === "approved";
     submissionSubmit.textContent = checking ? "Checking…"
       : submissionState === "rejected" || submissionState === "duplicate" ? "Try again" : "Check and add";
   }
 
   function resetSubmission() {
+    clearTimeout(dailyLimitTimer);
     submissionState = "writing";
     selectedProblem = null;
     draftOwner = null;
@@ -884,7 +888,7 @@ function createProblemDeck(problems, random = Math.random) {
   submissionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = submissionText.value.trim();
-    if (submissionState === "checking" || text.length < 10 || text.length > 200) return;
+    if (["checking", "daily-limit"].includes(submissionState) || text.length < 10 || text.length > 200) return;
     if (!user) {
       showPanel();
       focusPanel();
@@ -906,7 +910,19 @@ function createProblemDeck(problems, random = Math.random) {
     } catch (error) {
       if (version !== authVersion) return;
       submissionState = "rejected";
-      if (error.code === "profile_incomplete") {
+      if (error.code === "daily_limit_reached") {
+        submissionState = "daily-limit";
+        submissionMessage.textContent = "Today’s limit for new problems has been reached. Please try again tomorrow.";
+        const retryAfter = Number(error.data?.retryAfter);
+        if (Number.isFinite(retryAfter) && retryAfter > 0 && retryAfter <= 86400) {
+          dailyLimitTimer = setTimeout(() => {
+            if (submissionState !== "daily-limit") return;
+            submissionState = "writing";
+            submissionMessage.textContent = "";
+            updateSubmissionControls();
+          }, retryAfter * 1000);
+        }
+      } else if (error.code === "profile_incomplete") {
         resetProfile();
         setUser({ ...user, profileComplete: false });
         submissionState = "writing";

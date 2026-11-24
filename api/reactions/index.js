@@ -1,6 +1,7 @@
 "use strict";
 
 const { send, fail, allowMethods, checkMutation, readJsonOrFail, clientIp, handler } = require("../_lib/http");
+const { allowPublicRead, RANKINGS_CACHE } = require("../_lib/public-read");
 const store = require("../_lib/store");
 const { ID_PATTERN, findById } = require("../_lib/problems");
 const reactions = require("../_lib/reactions");
@@ -24,7 +25,8 @@ module.exports = handler(async (req, res) => {
       parseOptions(req, ["today", "week", "all"], "all", 20);
     if (error) return fail(res, 400, error);
     if (!store.configured()) return fail(res, 503, "storage_unavailable");
-    return send(res, 200, { items: await (isHot ? reactions.hot(limit) : reactions.board(period, limit)) });
+    if (!await allowPublicRead(req, res, "rankings")) return;
+    return send(res, 200, { items: await (isHot ? reactions.hot(limit) : reactions.board(period, limit)) }, RANKINGS_CACHE);
   }
   if (!allowMethods(req, res, ["GET", "POST"])) return;
   if (req.method === "GET") {

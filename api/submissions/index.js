@@ -6,6 +6,7 @@ const store = require("../_lib/store");
 const auth = require("../_lib/auth");
 const ai = require("../_lib/ai");
 const problems = require("../_lib/problems");
+const { DAY_MS } = require("../_lib/engagement");
 
 const PER_HOUR = Number.parseInt(process.env.SUBMISSIONS_PER_HOUR || "10", 10);
 
@@ -37,8 +38,16 @@ module.exports = handler(async (req, res) => {
     }
   }
   if (!reason) {
-    if (!ai.configured()) return fail(res, 503, "check_unavailable");
+    const dailyCap = Number(process.env.SUBMISSION_CHECK_DAILY_CAP ?? 300);
+    if (!Number.isSafeInteger(dailyCap) || dailyCap < 1 || !ai.configured()) {
+      return fail(res, 503, "check_unavailable");
+    }
     try {
+      if (!(await store.underLimit("submission-checks", dailyCap, DAY_MS / 1000))) {
+        const retryAfter = Math.ceil((DAY_MS - (Date.now() % DAY_MS)) / 1000);
+        res.setHeader("Retry-After", retryAfter);
+        return send(res, 503, { error: "daily_limit_reached", retryAfter });
+      }
       [{ reason }] = await ai.checkProblems([text], 14000);
     } catch (error) {
       console.error(error);

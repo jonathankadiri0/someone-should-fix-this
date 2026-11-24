@@ -1,7 +1,8 @@
 "use strict";
 
 const { allowMethods, handler } = require("./_lib/http");
-const { findById } = require("./_lib/problems");
+const { allowPublicRead } = require("./_lib/public-read");
+const { findById, ID_PATTERN } = require("./_lib/problems");
 
 const SITE = "Someone Should Fix This";
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -26,6 +27,7 @@ function publicOrigin(req) {
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET", "HEAD"])) return;
   const id = new URL(req.url, "http://x").searchParams.get("id");
+  if (id && ID_PATTERN.test(id) && !await allowPublicRead(req, res, "share")) return;
   const problem = await findById(id);
   const title = problem ? SITE : "Problem not found";
   const statement = problem ? escapeHtml(problem.text) : "This problem is no longer available.";
@@ -51,7 +53,7 @@ module.exports = handler(async (req, res) => {
 
   res.statusCode = problem ? 200 : 404;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", problem ? "public, max-age=0, s-maxage=60" : "no-store");
   if (req.method === "HEAD") return res.end();
   res.end(`<!doctype html>
 <html lang="en">
