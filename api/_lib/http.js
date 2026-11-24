@@ -1,8 +1,8 @@
 "use strict";
 
-function send(res, status, body) {
+function send(res, status, body, cacheControl = "no-store") {
   res.statusCode = status;
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", cacheControl);
   if (body === undefined) return res.end();
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.end(JSON.stringify(body));

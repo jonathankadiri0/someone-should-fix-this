@@ -25,8 +25,11 @@ async function redis(...command) {
 async function underLimit(key, limit, windowSeconds) {
   const bucket = Math.floor(Date.now() / 1000 / windowSeconds);
   const fullKey = `rl:${key}:${bucket}`;
-  const count = await redis("INCR", fullKey);
-  if (count === 1) await redis("EXPIRE", fullKey, windowSeconds);
+  const count = await redis("EVAL", `
+    local count = redis.call("INCR", KEYS[1])
+    if count == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end
+    return count
+  `, 1, fullKey, windowSeconds);
   return count <= limit;
 }
 

@@ -19,6 +19,8 @@ process.env.SUBMISSIONS_PER_HOUR = "13";
 process.env.GOOGLE_CLIENT_ID = "client-1";
 process.env.GOOGLE_CLIENT_SECRET = "secret-1";
 delete process.env.SHARE_CARD_DOMAIN;
+delete process.env.GENERATION_DAILY_CAP;
+delete process.env.SUBMISSION_CHECK_DAILY_CAP;
 let googleSub = "";
 let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
@@ -33,6 +35,7 @@ const generatedPool = [
   unfixableProblem
 ];
 let aiDown = false;
+let anthropicCalls = 0;
 globalThis.fetch = async (url, init) => {
   if (String(url) === "https://oauth2.googleapis.com/token") {
     const form = new URLSearchParams(String(init.body));
@@ -43,6 +46,7 @@ globalThis.fetch = async (url, init) => {
     return new Response(JSON.stringify({ id_token: token }), { status: 200 });
   }
   if (!String(url).startsWith("https://api.anthropic.com/")) return realFetch(url, init);
+  anthropicCalls++;
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
   const tool = body.tools[0].name;
@@ -168,6 +172,52 @@ async function checkFlaggedRemoval(call) {
   console.log("Flagged-card removal passed (dry run, apply, repeat, and feed/rankings).");
 }
 
+async function checkPublicReadGuards(base) {
+  const [seed] = seedProblems;
+  const blockedIp = "192.0.2.80";
+  const allowedIp = "192.0.2.81";
+  const openCache = "public, max-age=0, s-maxage=30";
+  const groups = [
+    ["feed", 120, [["/api/problems", "no-store"]]],
+    ["rankings", 180, [
+      ["/api/leaderboard?period=all", openCache], ["/api/hot", openCache],
+      ["/api/reactions/top", openCache], ["/api/spotters", openCache]
+    ]],
+    ["og", 90, [[`/api/og/${seed.id}`, "public, max-age=300, s-maxage=300", "HEAD"]]],
+    ["share", 180, [[`/p/${seed.id}`, "public, max-age=0, s-maxage=60"]]]
+  ];
+  const originalNow = Date.now;
+  const now = originalNow();
+  const request = (path, ip, method) => realFetch(base + path, { method, headers: { "x-forwarded-for": ip } });
+  try {
+    Date.now = () => now;
+    const bucket = Math.floor(now / 60000);
+    for (const [group, limit, paths] of groups) {
+      await store.redis("SET", `rl:read:${group}:${blockedIp}:${bucket}`, limit - 1, "EX", 60);
+      const [firstPath, , firstMethod] = paths[0];
+      assert.equal((await request(firstPath, blockedIp, firstMethod)).status, 200);
+      for (const [path, control, method] of paths) {
+        const denied = await request(path, blockedIp, method);
+        assert.equal(denied.status, 429, path);
+        assert.equal(denied.headers.get("cache-control"), "no-store", path);
+        assert.equal(denied.headers.get("retry-after"), "60", path);
+        const success = await request(path, allowedIp, method);
+        assert.equal(success.status, 200, path);
+        assert.equal(success.headers.get("cache-control"), control, path);
+      }
+      const ttl = await store.redis("TTL", `rl:read:${group}:${allowedIp}:${bucket}`);
+      assert.ok(ttl > 0 && ttl <= 60, group);
+    }
+    for (const path of ["/api/auth/me", `/api/reactions?ids=${seed.id}`, "/api/leaderboard?period=nope",
+      "/p/0000000000000000", "/api/og/0000000000000000"]) {
+      assert.equal((await request(path, allowedIp)).headers.get("cache-control"), "no-store", path);
+    }
+  } finally {
+    Date.now = originalNow;
+  }
+  console.log("Public-read limits and cache headers passed.");
+}
+
 async function main() {
   for (const id of publishedSeedIds) assert.ok(seedProblems.some((seed) => seed.id === id), `Missing published seed ${id}`);
   assert.deepEqual(seedProblems.map(({ text }) => text), require("../problems.json"));
@@ -229,6 +279,13 @@ async function main() {
   }
   const user = `t${Date.now().toString(36)}`;
 
+  const defaultFeed = await call("GET", "/api/problems?count=10");
+  assert.equal(defaultFeed.status, 200);
+  assert.equal(defaultFeed.body.problems.length, 10);
+  assert.ok(defaultFeed.body.problems.every(({ source }) => source === "seed"));
+  assert.equal(anthropicCalls, 0);
+
+  process.env.GENERATION_DAILY_CAP = "200";
   let r = await call("GET", "/api/problems?count=50");
   assert.equal(r.status, 200);
   assert.ok(r.body.problems.length <= 20);
@@ -237,6 +294,11 @@ async function main() {
   assert.ok(generated.length > 0, "generation should serve approved fixture problems");
   for (const p of generated) assert.match(p.text, /^[A-Z].*\.$/);
   assert.ok(!generated.some((p) => /example|app/.test(p.text)), "rejected generations must not be served");
+  assert.equal(anthropicCalls, 2, "Sparse opt-in feed generates and moderates once");
+  const stockedFeed = await call("GET", "/api/problems?count=1");
+  assert.equal(stockedFeed.status, 200);
+  assert.equal(stockedFeed.body.problems[0].source, "generated");
+  assert.equal(anthropicCalls, 2, "A stocked feed must not call Anthropic even with opt-in");
   assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
   assert.deepEqual(await checkProblems([unfixableProblem]), [
     { valid: false, reason: "not_a_problem" }
@@ -447,7 +509,7 @@ async function main() {
   const og = await realFetch(`${base}/api/og/${seed.id}`);
   assert.equal(og.status, 200);
   assert.equal(og.headers.get("content-type"), "image/png");
-  assert.equal(og.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(og.headers.get("cache-control"), "public, max-age=300, s-maxage=300");
   const png = Buffer.from(await og.arrayBuffer());
   assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
@@ -652,6 +714,39 @@ async function main() {
   assert.equal((await react(vote, rateHeaders)).status, 429);
 
   await checkFlaggedRemoval(call);
+  await checkPublicReadGuards(base);
+
+  aiDown = false;
+  const nextDay = (day() + 1) * DAY_MS;
+  const submit = (text) => call("POST", "/api/submissions", { text });
+  const priorChecks = anthropicCalls;
+  try {
+    Date.now = () => nextDay;
+    await store.redis("SET", `rl:submission-checks:${day()}`, 299, "EX", DAY_MS / 1000);
+    assert.equal((await submit("Night shift cashiers miss updates about changes to store policy.")).body.status, "approved");
+    assert.equal(anthropicCalls, priorChecks + 1);
+
+    googleSub = `cap-${user}`;
+    assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+    assert.equal((await call("PUT", "/api/profile", { name: "Sam", gender: "non_binary" })).status, 200);
+    const blockedText = "Small farms struggle to find refrigerated storage during peak harvest.";
+    const blocked = await submit(blockedText);
+    assert.deepEqual([blocked.status, blocked.body.error], [503, "check_unavailable"]);
+    assert.equal((await submit(unique)).body.reason, "duplicate");
+    assert.equal((await submit("Why do rural stations close so early?")).body.reason, "question");
+    assert.equal(anthropicCalls, priorChecks + 1, "Exhausted, duplicate and invalid attempts must not call Anthropic");
+
+    Date.now = () => nextDay + DAY_MS;
+    process.env.SUBMISSION_CHECK_DAILY_CAP = "1";
+    assert.equal((await submit(blockedText)).body.status, "approved", "Quota resets at UTC midnight");
+    const capped = await submit("Market vendors lose money when borrowed stalls arrive damaged.");
+    assert.deepEqual([capped.status, capped.body.error], [503, "check_unavailable"]);
+    assert.equal(anthropicCalls, priorChecks + 2);
+  } finally {
+    Date.now = originalNow;
+    delete process.env.SUBMISSION_CHECK_DAILY_CAP;
+  }
+  console.log("Global submission-check cap passed (shared accounts, UTC reset, opt-in override).");
   console.log("All API checks passed.");
   server.close();
 }
