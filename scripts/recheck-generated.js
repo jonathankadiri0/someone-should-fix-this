@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Re-checks every live generated problem against the current rules and removes the ones that fail.
+// Re-checks every live generated problem: removes deterministic rule failures, lists AI-flagged ones for review.
 // Usage: vercel env pull .env.local && node --env-file=.env.local scripts/recheck-generated.js [--apply]
 "use strict";
 
@@ -24,13 +24,17 @@ async function main(args) {
     if (issue) failing.push([...card, issue]);
     else toCheck.push(card);
   }
+  // Only deterministic failures are removed: batch AI verdicts are noisy and a missing verdict reads as "unclear".
+  const flagged = [];
   for (let i = 0; i < toCheck.length; i += BATCH) {
     const batch = toCheck.slice(i, i + BATCH);
     const verdicts = await ai.checkProblems(batch.map(([, text]) => text), 30000);
-    batch.forEach((card, j) => { if (!verdicts[j].valid) failing.push([...card, verdicts[j].reason]); });
+    batch.forEach((card, j) => { if (!verdicts[j].valid) flagged.push([...card, verdicts[j].reason]); });
   }
-  console.log(`${cards.length} generated problems, ${failing.length} fail the current rules:`);
+  console.log(`${cards.length} generated problems, ${failing.length} fail the deterministic rules (removed with --apply):`);
   for (const [id, text, reason] of failing) console.log(`${reason} ${id} ${text}`);
+  console.log(`${flagged.length} more flagged by the AI check for manual review (never removed here):`);
+  for (const [id, text, reason] of flagged) console.log(`${reason} ${id} ${text}`);
   if (failing.length) await removeCards(failing.map(([id, text]) => [id, text]), apply);
 }
 
