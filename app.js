@@ -135,6 +135,7 @@ function createProblemDeck(problems, random = Math.random) {
   const backButton = byId("back-button");
   const dialog = byId("submission-dialog");
   const addButton = byId("add-problem");
+  const signInButton = byId("sign-in");
   const signOutButton = byId("sign-out");
   const accountPanel = byId("account-panel");
   const accountForm = byId("account-form");
@@ -182,6 +183,7 @@ function createProblemDeck(problems, random = Math.random) {
   let submissionState = "writing";
   let selectedProblem = null;
   let draftOwner = null;
+  let dialogOpener = addButton;
 
   // Measure using the exact typography/width of the visible card.
   function reserveCardSpace() {
@@ -319,6 +321,7 @@ function createProblemDeck(problems, random = Math.random) {
     accountPanel.hidden = Boolean(user);
     writingPanel.hidden = !user;
     signOutButton.hidden = !user;
+    signInButton.hidden = !!user;
     if (dialog.open) focusPanel();
   }
 
@@ -329,7 +332,8 @@ function createProblemDeck(problems, random = Math.random) {
     else submissionText.focus();
   }
 
-  function openDialog() {
+  function openDialog(event) {
+    if (!dialog.open) dialogOpener = event?.currentTarget || addButton;
     showPanel();
     if (!dialog.open) dialog.showModal();
     focusPanel();
@@ -397,11 +401,15 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   addButton.addEventListener("click", openDialog);
+  signInButton.addEventListener("click", (event) => {
+    if (!accountBusy) setAccountMode(false);
+    openDialog(event);
+  });
   byId("dialog-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     password.value = "";
     touchStart = null;
-    addButton.focus();
+    (dialogOpener.hidden ? addButton : dialogOpener).focus();
   });
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
@@ -418,14 +426,18 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  accountSwitch.addEventListener("click", () => {
-    if (accountBusy) return;
-    creatingAccount = !creatingAccount;
+  function setAccountMode(create) {
+    creatingAccount = create;
     clearAccountErrors();
     password.value = "";
     password.autocomplete = creatingAccount ? "new-password" : "current-password";
     accountSubmit.textContent = creatingAccount ? "Create account" : "Sign in";
     accountSwitch.textContent = creatingAccount ? "Sign in instead" : "Create an account";
+  }
+
+  accountSwitch.addEventListener("click", () => {
+    if (accountBusy) return;
+    setAccountMode(!creatingAccount);
     username.focus();
   });
 

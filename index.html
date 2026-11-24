@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f2eee5" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#191917" media="(prefers-color-scheme: dark)">
     <meta name="description" content="One real-world problem worth solving, one at a time.">
     <meta property="og:title" content="Someone Should Fix This">
     <meta property="og:description" content="One real-world problem worth solving, one at a time.">
@@ -17,15 +17,25 @@
   <body>
     <div class="page-shell">
       <header class="site-header">
-        <h1 class="wordmark">Someone Should Fix This</h1>
+        <a class="wordmark" href="/" aria-label="Someone Should Fix This home"><span class="brand-symbol" aria-hidden="true">↗</span> SSFT<span class="wordmark-note">A field guide for the curious.</span></a>
         <div class="header-actions">
+          <button class="text-button" id="sign-in" type="button">Sign in</button>
           <button class="text-button" id="add-problem" type="button">Add a problem</button>
           <button class="text-button" id="sign-out" type="button" hidden>Sign out</button>
         </div>
       </header>
       <main class="main-content">
+        <section class="masthead" aria-labelledby="site-title">
+          <div>
+            <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> The opportunity is in the problem.</p>
+            <h1 id="site-title">Someone should<br><em>fix this.</em><span class="title-period" aria-hidden="true">↗</span></h1>
+          </div>
+          <div class="masthead-note"><span class="note-index">01 / THE STARTING POINT</span><p>Big ideas start with <br>something that doesn’t work.</p><span class="note-detail">Real-world friction.<br>Fresh reasons to build.</span></div>
+        </section>
         <section class="problem-area" aria-label="Problem">
-          <p class="counter" id="counter">No. —</p>
+          <aside class="editorial-margin" aria-label="About the collection"><span class="eyebrow">The problem files</span><p>Less scrolling.<br>More <em>what if.</em></p><svg class="margin-art" viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="58"/><ellipse cx="70" cy="70" rx="25" ry="58" transform="rotate(35 70 70)"/><path d="M20 99 120 41M75 41h45v45"/></svg><span class="margin-caption">A little friction.<br>A lot of possibility.</span></aside>
+          <div class="problem-spread">
+          <div class="file-heading"><span class="file-label"><span aria-hidden="true">↳</span> Open problem</span><p class="counter" id="counter">No. —</p></div>
           <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
           <div class="problem-card" id="problem-card" aria-busy="true">
             <div class="problem-copy" aria-live="polite" aria-atomic="true">
@@ -34,16 +44,18 @@
             </div>
           </div>
           <div class="navigation">
-            <button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button>
-            <button class="next-button" id="next-button" type="button" disabled>Another one</button>
+            <div class="previous-control"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><p class="hint"><span class="desktop-hint"><kbd>Space</kbd> for another<br><kbd>←</kbd> to go back</span><span class="touch-hint">Swipe to explore</span></p></div>
+            <button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">↗</span></button>
+          </div>
           </div>
         </section>
-        <p class="hint"><span class="desktop-hint">Space for another, ← to go back</span><span class="touch-hint">Swipe for another</span></p>
         <noscript><p class="noscript-message">This page needs JavaScript to shuffle problems.</p></noscript>
       </main>
+      <footer class="site-footer"><span>Not a pitch. A starting point.</span><span>For people who notice things. <span class="footer-star" aria-hidden="true">✳</span></span></footer>
     </div>
 
     <dialog class="submission-dialog" id="submission-dialog" aria-labelledby="dialog-title">
+      <p class="eyebrow dialog-eyebrow">A good problem is worth sharing.</p>
       <h2 id="dialog-title">Add a problem</h2>
       <div id="account-panel">
         <p class="panel-description">Sign in to add a problem. Your username is never shown on the site.</p>
