@@ -129,7 +129,6 @@ function createProblemDeck(problems, random = Math.random) {
   const byId = (id) => document.getElementById(id);
   const card = byId("problem-card");
   const statement = byId("problem");
-  const counter = byId("counter");
   const spokenCounter = byId("spoken-counter");
   const nextButton = byId("next-button");
   const backButton = byId("back-button");
@@ -265,9 +264,6 @@ function createProblemDeck(problems, random = Math.random) {
     animateCard(direction);
     statement.textContent = state.problem;
     statement.classList.remove("is-status", "is-entering");
-    const source = state.item.source === "community" ? "Added by a reader"
-      : state.item.source === "generated" ? "AI-generated" : "";
-    counter.textContent = `No. ${state.number}${source ? ` · ${source}` : ""}`;
     spokenCounter.textContent = `Problem number ${state.number}.`;
     byId("feed-message").textContent = "";
     nextButton.disabled = false;
