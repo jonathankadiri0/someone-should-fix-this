@@ -161,7 +161,7 @@ Rejection reasons (`{reason}` above):
 ## 6. Look
 
 - Header links: same size and colour as the wordmark (~0.875rem, muted), with an underline on hover and focus.
-- The panel uses the card's surface, border, radius and shadow in both light and dark mode. "Check and add" is the accent primary button. Cancel and the secondary buttons are outlined like the back arrow, at least 44 px tall.
+- The panel uses the card's surface, border, radius and shadow. The site is light only. "Check and add" is the accent primary button. Cancel and the secondary buttons are outlined like the back arrow, at least 44 px tall.
 - Messages sit under the textarea in the muted colour, and rejected or error messages are not red walls of text. Each message is announced through `aria-live="polite"`.
 - The "Added by a reader" line is small (~0.875rem) and muted, like the wordmark.
 - Contrast is at least 4.5:1 in both modes, and disabled controls are exempt as in AT-25. Reduced motion means no panel slide or fade.
@@ -223,5 +223,5 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 - **V2-22 States announced:** the checking, approved, rejected and error messages are announced by a screen reader (VoiceOver or TalkBack spot-check).
 
 **Look, copy, quality**
-- **V2-23 Copy and look:** every v2 string matches §5 word for word, and the look matches §6 in light and dark mode at 375 px and 1440 px.
+- **V2-23 Copy and look:** every v2 string matches §5 word for word, and the look matches §6 at 375 px and 1440 px, and stays the same light page with the OS set to dark.
 - **V2-24 Lighthouse:** with the panel closed, Lighthouse mobile still scores Accessibility ≥ 95 and Performance ≥ 90.
