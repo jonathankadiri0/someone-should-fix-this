@@ -113,6 +113,20 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 - The page has no categories, filters, sign-in, saving or favourites, share buttons, analytics or tracking scripts, cookies, or AI-generated text.
 - The repo has no framework, no package install step and no build step for deploy: Vercel serves `index.html`, `style.css`, `app.js`, `problems.json` as static files.
 
+## H2. Modes, motion and quality
+
+**AT-25 Light and dark mode**
+- With the OS set to light, then to dark (`prefers-color-scheme`)
+- Then the page follows the OS setting, and every string (card, counter, hint, button, error) is readable with contrast of at least 4.5:1 in both modes.
+
+**AT-26 Reduced motion**
+- With "reduce motion" on in the OS (`prefers-reduced-motion: reduce`)
+- When I go next or back
+- Then the problem swaps instantly, with no fade, slide or other animation.
+
+**AT-27 Lighthouse**
+- Lighthouse (mobile preset, incognito) on the live URL scores Accessibility ≥ 95 and Performance ≥ 90.
+
 ## I. Look and copy sign-off (Product Owner)
 
 **AT-23 Copy matches**
