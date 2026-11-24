@@ -164,13 +164,15 @@ export function makeChecks(config, scorePage) {
     {
       title: 'Keyboard navigation',
       steps: 'Walk forward using ArrowRight and Space, back using ArrowLeft, then press Space on each focused navigation button.',
-      expected: 'All keys work, and focused buttons move exactly one history entry.',
+      expected: 'All keys work; focused Next moves one entry forward and focused Back moves exactly one entry.',
       run: async ({ page }) => {
         const ui = await open(page);
         await page.evaluate(() => document.activeElement?.blur());
         const press = (key) => () => page.keyboard.press(key);
         const second = await move(ui, press('ArrowRight'), ui.initial);
         const third = await move(ui, press('Space'), second);
+        const fourth = await move(ui, () => ui.next.click(), third);
+        await move(ui, press('ArrowLeft'), fourth, third);
         await move(ui, press('ArrowLeft'), third, second);
         await move(ui, press('ArrowLeft'), second, ui.initial);
         for (const [button, name] of [[ui.next, 'Another one'], [ui.back, 'Back']]) {
@@ -179,15 +181,23 @@ export function makeChecks(config, scorePage) {
           await button.focus();
           assert(await button.evaluate((el) => document.activeElement === el), `Could not focus ${name}`);
           await press('Space')();
+          const afterSpace = await displayed(ui.problem);
+          assert(afterSpace === fourth || (button === ui.back && afterSpace === second),
+            `Space on focused ${name} did not immediately display the next expected history problem`);
           await delay(150);
           let current = await displayed(ui.problem);
+          assert.equal(current, afterSpace, `Space on focused ${name} changed the displayed problem again`);
           let rewind = 0;
           while (!await ui.back.isDisabled() && rewind < 4) {
             current = await move(ui, () => ui.back.click(), current);
             rewind++;
           }
-          assert(await ui.back.isDisabled() && current === ui.initial && (rewind === 1 || rewind === 3),
-            `Space on focused ${name} did not move exactly one entry from history position 3 (Back presses: ${rewind})`);
+          const oneEntry = rewind === 3 || (button === ui.back && rewind === 1);
+          const expectedDirection = button === ui.next ? ' forward' : '';
+          assert(await ui.back.isDisabled() && current === ui.initial && oneEntry,
+            `Space on focused ${name} did not move exactly one entry${expectedDirection} from history position 3 (Back presses: ${rewind})`);
+          assert.equal(afterSpace, rewind === 3 ? fourth : second,
+            `Space on focused ${name} displayed the wrong problem for its new history position`);
         }
         return 'Space and both arrows navigated; Space on focused Next and Back moved one entry.';
       },
