@@ -39,7 +39,7 @@ async function generate(count, requested) {
     for (const raw of (await ai.generateProblems(allowed, avoid)).slice(0, allowed)) {
       const text = problems.normalize(raw);
       const key = problems.dedupeKey(text);
-      if (problems.precheck(text) || keys.has(key)) continue;
+      if (problems.precheck(text) || problems.generatedStyleIssue(text) || keys.has(key)) continue;
       keys.add(key);
       if (!(await problems.findExisting(text))) candidates.push(text);
     }

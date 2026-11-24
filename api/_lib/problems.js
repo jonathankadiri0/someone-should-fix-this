@@ -40,6 +40,16 @@ function precheck(text) {
   return null;
 }
 
+// Generated text only: missing-product causes and US spellings that the prompt asks the model to avoid.
+const MISSING_PRODUCT = /\b(lacks?|lacking|without|no|have no|has no)\s+(an?\s+)?(easy\s+|simple\s+|shared\s+|central(ised|ized)?\s+|integrated\s+|automated\s+|efficient\s+|transparent\s+|real-time\s+|reliable\s+)*(system|platform|tool|software|app|way to (remind|track|alert|notify)|reminder|reminders|optimi[sz]ation|visibility into)s?\b/i;
+const US_WORDS = /\b(?:optimiz\w*|organiz\w*|prioritiz\w*|standardiz\w*|centraliz\w*|customiz\w*|minimiz\w*|maximiz\w*|utiliz\w*|recogniz\w*|realiz\w*|analyz\w*|authoriz\w*|unauthoriz\w*|summariz\w*|digitiz\w*|categoriz\w*|specializ\w*|synchroniz\w*|color(?:s|ed|ful|ing|less|ation)?|favor\w*|neighbor\w*|behavior\w*|labor|honor(?:s|ed|ing|able|ably)?|center|centers|centered|catalog|catalogs|traveling|traveled|traveler\w*|canceled|canceling|defense|fulfill|fulfills|gray)\b/i;
+
+function generatedStyleIssue(text) {
+  if (MISSING_PRODUCT.test(text)) return "missing_product";
+  if (US_WORDS.test(text)) return "us_spelling";
+  return null;
+}
+
 async function findExisting(text) {
   const key = dedupeKey(text);
   const seed = seedByKey.get(key) || seedById.get(problemId(text));
@@ -105,5 +115,5 @@ async function save(problem, extra = {}) {
 
 module.exports = {
   MIN_LENGTH, MAX_LENGTH, INDEX, POOLS, ID_PATTERN, clean, dedupeKey, problemId, toProblem, normalize,
-  seedProblems, precheck, findExisting, findById, findByIds, publicProblem, withAttribution, save
+  seedProblems, precheck, generatedStyleIssue, findExisting, findById, findByIds, publicProblem, withAttribution, save
 };
