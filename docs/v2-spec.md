@@ -1,0 +1,196 @@
+# v2 spec: generated problems, sign-in, submissions
+
+Product Owner owns this file. v1 still holds: [acceptance-tests.md](acceptance-tests.md) AT-01 to AT-27 and every string in [copy.md](copy.md). The v1 card and layout are the base, and v2 only adds to them.
+
+## 1. What v2 adds
+
+1. **Endless, generated problems.** When the shuffle runs low, the site generates new problems with AI. Every new problem goes through the same check as user submissions. Approved ones join the shared pool for everyone.
+2. **Accounts.** Username and password: create an account, sign in, sign out. There is no email, no third-party provider and no password reset in v2.
+3. **Submissions.** A signed-in user writes one problem sentence. An automatic check decides at once whether it is a valid problem. If it is, it goes on the site straight away.
+
+Still out of scope: profiles, editing or deleting your own submissions, a "my submissions" list, voting, reporting, comments, categories, sharing, notifications, email, analytics. Only Jonathan removes problems (see §6).
+
+## 2. The pool and the shuffle
+
+- **Pool** = seed problems (`problems.json`) + approved community submissions + approved generated problems. The API agreed by Data and Frontend is `GET /api/problems?count=10` → `{problems:[{id,text,source}]}`, where `source` is `seed` | `community` | `generated`.
+- On load, the client fetches one batch. When 3 or fewer problems are left in its queue, it fetches the next batch in the background.
+- **No repeats while new ones exist:** the client drops any incoming problem whose `id` it has already dealt this visit. It shows an already-seen problem only when a batch has nothing new. Even then it never shows the same problem twice in a row, which matches v1 AT-09.
+- **Fallback:** if the API fails, the client loads `/problems.json` and uses the v1 shuffle bag, so the site always works like v1.
+- **Caught up:** if the user presses next with an empty queue while a batch is loading, the card shows "Finding another one…" for up to 5 s. After that it deals an already-seen problem (never the one just shown). The counter does not move until a problem shows.
+- **History is unchanged from v1.** History is what this visitor has seen. Back retraces it. Next after Back replays the problems already seen before it deals a new one. Batches arriving never change problems already in history. The counter keeps counting from No. 1 for the whole visit.
+- **Your own submission:** after approval, "See it" makes it the next card. It is added to history like any dealt problem and counts as seen, so it doesn't come up again while new problems exist.
+
+## 3. Validation (submissions and generated problems)
+
+Order: server-side pre-checks first, then the AI check, and accept only when both pass. The server enforces every rule. Client checks only make the UI faster.
+
+**Pre-checks (deterministic)**
+- 10 to 200 characters after trimming. One sentence: no sentence-ending `.`, `!` or `?` before the end.
+- No URLs, email addresses, phone numbers or @handles. Not mostly capital letters.
+- Not a duplicate. Compare lowercased text with punctuation and repeated spaces removed, and any leading "Placeholder:" ignored.
+- Ends in a question mark → `question`.
+
+**AI check:** the problem must:
+- be a real-world problem that many people share, not one person's situation;
+- state the problem, not a solution, an app idea or a pitch;
+- not name or target any person, company or group;
+- contain no hate, harassment, sexual, violent or illegal content, and no partisan political opinion;
+- be clear enough to understand on its own.
+
+**Result:** `approved`, or `rejected` with a `reason` that is one of the codes in §5. The frontend shows the copy for that code. For an unknown code it shows "It doesn't fit what we publish.", and it never shows raw validator text.
+
+**On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. The username is never shown publicly.
+
+**Generated problems** are asked to follow the copy.md rules for problem lines. They go through the same pre-checks and AI check, and only approved ones are stored, with `source: generated`.
+
+**Limits (env-configurable):** 10 submissions per account per hour (`rate_limited`). AI generation has a daily cap across all users; when it is hit, the API serves existing problems. A submission check that takes longer than 15 s returns `check_unavailable`.
+
+## 4. Sign-in and submission flow
+
+**Header** (right side, same small muted style as the wordmark):
+- Signed out: "Add a problem".
+- Signed in: "Add a problem" · "Sign out".
+
+The session lasts across reloads until "Sign out" or the session expires. It is held in an HttpOnly cookie, never in browser storage.
+
+**Panel:** a dialog. On desktop it is centered, about 32rem wide. On phones it is a full-width bottom sheet that stays usable with the on-screen keyboard open. While it is open:
+- focus stays inside it, and Esc or "Cancel" closes it;
+- focus then returns to "Add a problem";
+- Space, the arrow keys and swipes do not change the card.
+
+**States**
+1. **Signed out:** the panel shows the sign-in prompt, a Username field and a Password field, the "Sign in" button and a "Create an account" switch. The create form has the same two fields, the field hints, a "Create account" button and a "Sign in instead" switch. On success, the panel goes straight to the writing state, with no page reload. Field errors show under the field, and the password is never kept after a failure.
+2. **Writing:** a label, a textarea with placeholder text, a live character count and the rules line. The submit button is disabled until there are 10 to 200 characters; typing past 200 is blocked.
+3. **Checking:** the button reads "Checking…" and is disabled, and the textarea is read-only.
+4. **Approved:** shows the success message plus "See it" and "Add another".
+5. **Rejected:** shows the reason. The text stays in the box for editing, and the button reads "Try again".
+6. **Duplicate:** shows the duplicate message plus "See it", which shows the existing problem as the next card. The API returns `{status:"rejected", reason:"duplicate", problem:{id,text,source}}`.
+7. **Limited / unavailable / expired:** shows the matching message, and the text is kept.
+
+**Card:** the counter line gains a source tag. Seed problems have none.
+- `No. 12 · Added by a reader`
+- `No. 12 · AI-generated`
+
+No names, photos or emails are shown anywhere public.
+
+## 5. Copy
+
+| Where | Text |
+| --- | --- |
+| Header link | Add a problem |
+| Header, signed in | Sign out |
+| Panel title | Add a problem |
+| Signed-out prompt | Sign in to add a problem. Your username is never shown on the site. |
+| Username label / hint | Username · 3–20 characters: lowercase letters, numbers or _ |
+| Password label / hint | Password · At least 8 characters |
+| Sign-in button | Sign in |
+| Switch to create | Create an account |
+| Create button | Create account |
+| Switch to sign in | Sign in instead |
+| Wrong username or password | That username and password don't match. |
+| Username taken | That username is taken. |
+| Username invalid | Use 3–20 lowercase letters, numbers or _. |
+| Password too short | Use at least 8 characters. |
+| Textarea label | Your problem |
+| Textarea placeholder | One sentence about something that should be fixed. |
+| Character count | {n}/200 |
+| Rules line | One sentence. Describe the problem, not a fix. No names or links. |
+| Submit button | Check and add |
+| Submit button, checking | Checking… |
+| Cancel button | Cancel |
+| Approved | Added. It's in the shuffle now. |
+| Approved buttons | See it · Add another |
+| Rejected prefix | Not added: {reason} |
+| Retry button | Try again |
+| Duplicate | That one's already on the site. |
+| Rate limited (`rate_limited`) | That's the limit for now. Try again in an hour. |
+| Checker unavailable (`check_unavailable`) | We couldn't check it right now. Try again in a minute. |
+| Invalid text (`invalid_text`) | Keep it between 10 and 200 characters. |
+| Sign-in expired | Your sign-in expired. Sign in again to add a problem. |
+| Sign-in failed (network/server) | Sign-in didn't work. Try again. |
+| Card, waiting for a batch | Finding another one… |
+| Source tag, `community` | Added by a reader |
+| Source tag, `generated` | AI-generated |
+
+Rejection reasons (`{reason}` above):
+
+| Code | Text |
+| --- | --- |
+| `too_short` | It's too short. Say a bit more about the problem. |
+| (unknown code) | It doesn't fit what we publish. |
+| `too_long` | Keep it under 200 characters. |
+| `not_one_sentence` | Keep it to one sentence. |
+| `question` | Write it as a statement, not a question. |
+| `has_link_or_contact` | Leave out links, emails, phone numbers and handles. |
+| `shouting` | Please don't write it in capitals. |
+| `not_a_problem` | It reads as a solution or an idea, not a problem. |
+| `too_personal` | It's about one situation. Make it a problem many people have. |
+| `names_someone` | It names or targets a person, company or group. |
+| `unsafe` | It includes content we don't publish. |
+| `unclear` | We couldn't tell what the problem is. Try saying it more plainly. |
+
+## 6. Look
+
+- Header links: same size and colour as the wordmark (~0.875rem, muted), with an underline on hover and focus.
+- The panel uses the card's surface, border, radius and shadow in both light and dark mode. "Check and add" is the accent primary button. Cancel and the secondary buttons are outlined like the back arrow, at least 44 px tall.
+- Messages sit under the textarea in the muted colour, and rejected or error messages are not red walls of text. Each message is announced through `aria-live="polite"`.
+- The source tag is the counter's style and colour, separated by " · ".
+- Contrast is at least 4.5:1 in both modes, and disabled controls are exempt as in AT-25. Reduced motion means no panel slide or fade.
+
+## 7. Needs from Jonathan (via the lead)
+
+- A storage database in the Vercel project for the pool, submissions and rate limits (for example Vercel KV / Upstash Redis or Postgres), plus Vercel access to add it.
+- The AI API key (in progress).
+- A way for him to remove any problem: Data provides a script or protected admin endpoint, and the README documents it.
+
+## 8. Acceptance tests (V2-01 to V2-24)
+
+Run on the live URL on the same four targets as v1. Every v1 test must still pass.
+
+**Generation and shuffle**
+- **V2-01 Endless with no repeats:** with generation on, press "Another one" 50 times. No problem repeats while the API is still returning new ones, nothing ever shows twice in a row, and the counter rises by 1 each time.
+- **V2-02 Generation off:** with the key removed or the cap at 0, the site keeps dealing existing problems with no error shown, and nothing shows twice in a row.
+- **V2-03 API down:** if the pool API fails, seed problems from `/problems.json` still load and AT-01 to AT-14 pass.
+- **V2-04 History across a batch:** go 5 problems past a point where a batch arrived, press back 5 times, then next 5 times. The same problems show in the same order.
+- **V2-05 Waiting state:** with a slowed network and an empty queue, pressing next shows "Finding another one…". A problem then appears within 5 s, or the v1 fallback kicks in, and the counter rises only when a problem shows.
+- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and shows "AI-generated".
+- **V2-07 Shared pool:** a problem generated in browser A shows up in browser B after a reload.
+
+**Accounts**
+- **V2-08 Create and sign in:** signed out, "Add a problem" opens the sign-in form. "Create an account" with `tester_01` / `password123` signs the user in and shows the writing state. After signing out, "Sign in" with the same details works.
+- **V2-09 Persists:** after a reload the user is still signed in. "Sign out" signs them out and the header shows only "Add a problem". No session or token is in localStorage, in sessionStorage or in a non-HttpOnly cookie.
+- **V2-10 Account errors:** a wrong password, a taken username, `Bad Name!` and a 7-character password each show the matching §5 error. The password field is cleared after a failure.
+- **V2-10b Server requires sign-in:** a submission request without a valid session is refused and nothing is stored.
+
+**Submission**
+- **V2-11 Approved:** submit "Train stations rarely say which carriage will be least crowded." The panel shows "Added. It's in the shuffle now." "See it" shows it as the next card, tagged "Added by a reader", and Back returns to the problem before it.
+- **V2-12 Live for everyone:** the approved problem is in the pool for another browser after a reload. No name or email is shown.
+- **V2-13 Normalised:** " train stations rarely say which carriage will be least crowded " (lowercase, no full stop) is stored and shown as "Train stations rarely say which carriage will be least crowded."
+- **V2-14 Rejections:** each input below gives "Not added: " followed by the matching reason text, keeps the text and shows "Try again".
+
+| Input | Reason code |
+| --- | --- |
+| `Buses bad` | `too_short` or `invalid_text` |
+| `Parking is hard. Signs are confusing too.` | `not_one_sentence` |
+| `Why is parking so hard to find in cities?` | `question` |
+| `Potholes are everywhere, see https://example.com for proof.` | `has_link_or_contact` |
+| `PARKING SIGNS ARE IMPOSSIBLE TO UNDERSTAND.` | `shouting` |
+| `Someone should build an app that finds free parking spaces.` | `not_a_problem` |
+| `My neighbour's dog barks all night and keeps me awake.` | `too_personal` |
+| `John Murphy never fixes the fence on his street.` | `names_someone` |
+| `Asdf qwerty problem thing happens a lot.` | `unclear` |
+
+- **V2-15 Duplicate:** submitting an existing problem's text with different case and punctuation shows "That one's already on the site." and a "See it" button, and adds nothing.
+- **V2-16 Length:** typing past 200 characters is blocked, the count shows "200/200" and submit stays enabled. Under 10 characters, submit is disabled. A 201-character request sent straight to the API is refused (`invalid_text`) and nothing is stored.
+- **V2-17 Rate limit:** the 11th submission within an hour shows "That's the limit for now. Try again in an hour." and is not stored.
+- **V2-18 Checker unavailable:** with the AI key invalid, submitting shows "We couldn't check it right now. Try again in a minute.", keeps the text and stores nothing.
+- **V2-19 Script safety:** submitting `<img src=x onerror=alert(1)>` never runs script. It is rejected, or if it is ever shown, it shows as literal text.
+
+**Panel behaviour**
+- **V2-20 Keyboard:** while the panel is open, Space and the arrows type or move in the textarea and don't change the card. Esc closes the panel and focus returns to "Add a problem". Tab stays inside the panel.
+- **V2-21 Mobile:** on iOS Safari and Android Chrome, the bottom sheet stays usable with the keyboard open, the submit button can be reached, and swiping doesn't change the card while the panel is open.
+- **V2-22 States announced:** the checking, approved, rejected and error messages are announced by a screen reader (VoiceOver or TalkBack spot-check).
+
+**Look, copy, quality**
+- **V2-23 Copy and look:** every v2 string matches §5 word for word, and the look matches §6 in light and dark mode at 375 px and 1440 px.
+- **V2-24 Lighthouse:** with the panel closed, Lighthouse mobile still scores Accessibility ≥ 95 and Performance ≥ 90.

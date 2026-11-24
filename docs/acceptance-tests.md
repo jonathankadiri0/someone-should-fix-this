@@ -118,6 +118,7 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 **AT-25 Light and dark mode**
 - With the OS set to light, then to dark (`prefers-color-scheme`)
 - Then the page follows the OS setting, and every string (card, counter, hint, button, error) is readable with contrast of at least 4.5:1 in both modes.
+- Disabled controls (Back at No. 1, "Another one" in the error or empty state) are exempt from the 4.5:1 check, as in WCAG 1.4.3. AT-06 covers how they look: visibly dimmed.
 
 **AT-26 Reduced motion**
 - With "reduce motion" on in the OS (`prefers-reduced-motion: reduce`)
