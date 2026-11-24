@@ -28,12 +28,13 @@ async function generate(count) {
     const day = new Date().toISOString().slice(0, 10);
     const used = await store.redis("INCRBY", `gen:day:${day}`, count);
     if (used === count) await store.redis("EXPIRE", `gen:day:${day}`, 2 * 86400);
-    if (used > DAILY_CAP) return [];
+    const allowed = Math.min(count, DAILY_CAP - (used - count));
+    if (allowed < 1) return [];
 
     const avoid = (await randomFrom("generated", 15)).map((p) => p.text);
     const keys = new Set();
     const candidates = [];
-    for (const raw of await ai.generateProblems(count, avoid)) {
+    for (const raw of (await ai.generateProblems(allowed, avoid)).slice(0, allowed)) {
       const text = problems.normalize(raw);
       const key = problems.dedupeKey(text);
       if (problems.precheck(text) || keys.has(key)) continue;
@@ -108,8 +109,8 @@ module.exports = handler(async (req, res) => {
   fresh.forEach(add);
 
   // Fallbacks keep the feed going when generation is capped, slow or down.
-  if (batch.length < count) (await randomFrom("community", (count - batch.length) * 2)).forEach(add);
   if (batch.length < count) (await randomFrom("generated", (count - batch.length) * 2)).forEach(add);
+  if (batch.length < count) (await randomFrom("community", (count - batch.length) * 2)).forEach(add);
   if (batch.length < count) shuffle([...problems.seedProblems]).forEach(add);
 
   send(res, 200, { problems: shuffle(batch) });
