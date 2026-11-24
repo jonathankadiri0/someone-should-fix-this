@@ -141,7 +141,17 @@ function publicUser(user) {
   return { id, name: user.name, provider: user.provider, profileComplete: user.profileComplete };
 }
 
+async function firstName(id) {
+  const [json, providerName] = await redis("HMGET", `user:${id}`, "profile", "providerName");
+  for (const name of [readProfile(json).name, providerName]) {
+    if (typeof name !== "string") continue;
+    const first = name.trim().split(/\s+/, 1)[0];
+    if (/^\p{L}[\p{L}\p{M}'’-]{0,99}$/u.test(first)) return first;
+  }
+  return null;
+}
+
 module.exports = {
   readCookie, addCookie, startSession, endSession, upsertUser, currentUser,
-  parseProfile, missingFields, saveProfile, publicUser
+  parseProfile, missingFields, saveProfile, publicUser, firstName
 };

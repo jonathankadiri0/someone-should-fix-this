@@ -43,10 +43,25 @@ The `/api` folder holds Vercel functions in plain Node. Only the social card ima
 - `GET /api/auth/google?return=/path` signs in with Google (callback `/api/auth/google/callback`), using an HttpOnly session cookie; `POST /api/auth/logout` and `GET /api/auth/me` (`{user:{name,provider,profileComplete}}`) go with it.
 - `GET`/`PUT /api/profile` read and save the optional profile: `name` and `role` (strings up to 100 chars), `country` (ISO 3166-1 alpha-2 code such as `IE`), `gender` (`female`, `male`, `non_binary` or `prefer_not_to_say`) and `industries` (up to 10 strings of up to 40 chars). `name` and `gender` are required (`400 {error:"profile_required", missing}`), the rest nullable; until both are saved, `profileComplete` is false and `POST /api/submissions` returns `403 profile_incomplete`.
 - `POST /api/submissions {text}` requires sign-in and returns `{status, reason, problem}`. It runs the v2 pre-checks and then the AI check. An approved problem joins the pool straight away.
-- `POST /api/reactions {problemId, reaction, browserId}` returns `{counted, counts}`. Use a UUID persisted per browser. Each browser can count once per problem for each of `haveThisToo` and `wouldPay`. All counts have the shape `{haveThisToo, wouldPay}`.
-- `GET /api/reactions?ids=<comma-separated IDs>` returns `{counts}`, keyed by problem ID. Send 1–20 IDs per request. IDs without votes have zero counts.
-- `GET /api/reactions/top` returns `{problem, counts}`: the current problem with the most combined reactions, or `problem: null` with zero counts if no current problems have votes.
 - Share `/p/<id>` to show a problem with social preview metadata and a PNG served at `/api/og/<id>`.
+
+### Engagement API
+
+Use a stable UUID per browser. All days and streak boundaries use UTC.
+
+| Endpoint | Response |
+| --- | --- |
+| `POST /api/reactions` with `{problemId, reaction, browserId}` | `{counted, counts:{haveThisToo,like,repost}, score}`. Each reaction can count once per problem per browser. `wouldPay` is an input-only alias and uses the same vote as `like`. |
+| `GET /api/reactions?ids=<comma-separated IDs>` | `{counts}` keyed by problem ID, each with `{haveThisToo,like,repost,score}`. Send 1–20 IDs. Unvoted IDs return zeroes. |
+| `GET /api/reactions/top` | `{problem, counts}` for the highest overall score, or `problem:null` with zero counts. Counts include the score. |
+| `GET /api/leaderboard?period=today\|week\|all&limit=20` | `{items:[{problem,counts,score}]}`, ranked by the period score. The `counts` object is the lifetime card snapshot, including its overall score. Default period is `all`. |
+| `GET /api/hot?limit=5` | `{items:[{problem,counts,score}]}`. From up to 100 recent gain leaders, ranks roughly the last 24 hours' weighted gains divided by one plus the overall score. A fraction of yesterday's UTC bucket estimates the rolling window; the returned score is overall. |
+| `GET /api/spotters?period=week\|all` | `{items:[{firstName,points}]}`, up to 20. Each counted like earns the community card's submitter 3 points; seed and generated cards earn none. |
+| `POST /api/activity` with `{browserId, problemId?}` or `GET /api/activity?browserId=<uuid>` | `{streak,best,seenToday,seenTotal}`. A POST records a check-in and optionally a distinct card view; a GET only reads. A repeated view never increases the same day's count or the browser's lifetime distinct count. The same card on a different day counts once on that day. Activity expires after 400 days without a check-in. |
+
+Likes weigh 3, “I have this too” weighs 1, and reposts weigh 2. Raw counts do not fade. Scores halve every seven UTC days; the weekly window is today plus the previous six days. Rankings omit removed cards and may cache aggregates briefly. Legacy reactions have no timestamps; they contribute to overall scores from the scoring cutover (2026-11-24 UTC), not historical daily or weekly boards, and do not retroactively award spotter points.
+
+The API reads old `wouldPay` counts and voter markers before migration. For a dedicated Redis store whose old writers have been retired, `node scripts/migrate-likes.js --apply` moves the old counts to the legacy-like ledger and copies canonical voter markers; reruns do not double count. **Do not run this against production or a preview sharing its store.**
 
 Environment variables are set in Vercel → Project → Settings → Environment Variables:
 

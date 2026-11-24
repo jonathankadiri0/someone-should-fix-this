@@ -8,6 +8,10 @@
     "api/og.js": { "includeFiles": "assets/og/*.{ttf,otf}" }
   },
   "rewrites": [
+    { "source": "/api/leaderboard", "destination": "/api/reactions?_engagement=leaderboard" },
+    { "source": "/api/hot", "destination": "/api/reactions?_engagement=hot" },
+    { "source": "/api/spotters", "destination": "/api/reactions?_engagement=spotters" },
+    { "source": "/api/activity", "destination": "/api/reactions?_engagement=activity" },
     { "source": "/p/:id", "destination": "/api/share?id=:id" },
     { "source": "/api/og/:id", "destination": "/api/og?id=:id" }
   ]
