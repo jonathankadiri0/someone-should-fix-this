@@ -1,7 +1,7 @@
 "use strict";
 
 const { send, fail, allowMethods } = require("./http");
-const { allowPublicRead, RANKINGS_CACHE } = require("./public-read");
+const { allowPublicRead } = require("./public-read");
 const store = require("./store");
 const { spotterIdentity } = require("./auth");
 const { day, parseOptions } = require("./engagement");
@@ -31,5 +31,5 @@ module.exports = async (req, res) => {
     }
     if (ids.length < size) break;
   }
-  send(res, 200, { items }, RANKINGS_CACHE);
+  send(res, 200, { items });
 };

@@ -181,7 +181,8 @@ async function checkPublicReadGuards(base) {
     ["feed", 120, [["/api/problems", "no-store"]]],
     ["rankings", 180, [
       ["/api/leaderboard?period=all", openCache], ["/api/hot", openCache],
-      ["/api/reactions/top", openCache], ["/api/spotters", openCache]
+      ["/api/reactions/top", openCache], ["/api/spotters", "no-store"],
+      ["/api/spotters?period=week", "no-store"]
     ]],
     ["og", 90, [[`/api/og/${seed.id}`, "public, max-age=300, s-maxage=300", "HEAD"]]],
     ["share", 180, [[`/p/${seed.id}`, "public, max-age=0, s-maxage=60"]]]
@@ -762,14 +763,20 @@ async function main() {
     { "x-forwarded-for": "192.0.2.8" })).body.counted, true);
   const ranking = (await call("GET", "/api/leaderboard?period=all")).body.items;
   assert.deepEqual(ranking.find(({ problem }) => problem.id === namedCard.id)?.problem, namedCard);
-  const spotters = async () => (await call("GET", "/api/spotters?period=all")).body.items;
-  assert.ok((await spotters()).some((entry) => entry.firstName === "Aoife" && entry.points === 3));
+  const spotterPeriods = ["all", "week"];
+  const spotters = async (period) => (await call("GET", `/api/spotters?period=${period}`)).body.items;
+  for (const period of spotterPeriods) {
+    assert.ok((await spotters(period)).some((entry) => entry.firstName === "Aoife" && entry.points === 3));
+  }
   assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: true }, { origin: "https://evil.example" })).status, 403);
   assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: "true" })).status, 400);
   assert.deepEqual((await call("PATCH", "/api/profile", { anonymousSpotter: true })).body, { anonymousSpotter: true });
   assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: true });
-  assert.ok((await spotters()).some((entry) => entry.anonymous === true && !("firstName" in entry) && entry.points === 3));
-  assert.ok(!(await spotters()).some((entry) => entry.firstName === "Aoife"));
+  for (const period of spotterPeriods) {
+    const items = await spotters(period);
+    assert.ok(items.some((entry) => entry.anonymous === true && !("firstName" in entry) && entry.points === 3));
+    assert.ok(!items.some((entry) => entry.firstName === "Aoife"));
+  }
   assert.match(await (await realFetch(`${base}/p/${namedCard.id}`)).text(), /Spotted by Aoife<\/p>/);
   console.log("Spotter attribution passed (anonymous default, first name only, feed/ranking/share/OG, and private leaderboard).");
   await checkPublicReadGuards(base);
