@@ -239,7 +239,9 @@ async function main() {
     "Landlords lose weeks of rent because tenant vetting takes too long in their neighbourhood.",
     "Charity organisations struggle to optimise volunteer rotas around colour-coded centre schedules.",
     "Clinics lose money on no-show appointments that they cannot refill in time.",
-    "Bus systems run late when transit systematically skips quiet stops."
+    "Bus systems run late when transit systematically skips quiet stops.",
+    "Lorry drivers crash at rural junctions with no visibility past overgrown hedges.",
+    "Couriers miss slots when the real-time optimisation they already pay for ignores road closures."
   ]) assert.equal(generatedStyleIssue(text), null, text);
   const edited = "Restaurants need to estimate demand before preparing dinner.";
   const added = "New farmers struggle to find affordable refrigerated storage.";
