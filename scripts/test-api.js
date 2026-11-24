@@ -219,6 +219,13 @@ async function main() {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
   if (process.env.OG_SAMPLE_PATH) await writeFile(process.env.OG_SAMPLE_PATH, png);
 
+  const escapedOg = await realFetch(`${base}/api/og/${translated.id}`);
+  assert.equal(escapedOg.status, 200);
+  assert.equal(escapedOg.headers.get("content-type"), "image/png");
+  const escapedPng = Buffer.from(await escapedOg.arrayBuffer());
+  assert.equal(escapedPng.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.deepEqual([escapedPng.readUInt32BE(16), escapedPng.readUInt32BE(20)], [1200, 630]);
+
   await store.redis("HDEL", POOLS.generated, translated.id);
   assert.deepEqual((await top()).body, { problem: seed, counts: { haveThisToo: 2, wouldPay: 1 } });
   const missing = await realFetch(`${base}/p/${translated.id}`);
