@@ -18,6 +18,7 @@ process.env.SUBMISSIONS_PER_HOUR = "13";
 process.env.GOOGLE_CLIENT_ID = "client-1";
 process.env.GOOGLE_CLIENT_SECRET = "secret-1";
 let googleSub = "";
+let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
 const realFetch = globalThis.fetch;
 const generatedPool = [
@@ -32,7 +33,7 @@ globalThis.fetch = async (url, init) => {
   if (String(url) === "https://oauth2.googleapis.com/token") {
     const form = new URLSearchParams(String(init.body));
     if (form.get("code") !== "good-code" || !form.get("code_verifier")) return new Response("{}", { status: 400 });
-    const claims = { iss: "https://accounts.google.com", aud: "client-1", sub: googleSub, given_name: "Ada",
+    const claims = { iss: "https://accounts.google.com", aud: "client-1", sub: googleSub, ...googleNameClaims,
       exp: Math.floor(Date.now() / 1000) + 600 };
     const token = googleIdToken || `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
     return new Response(JSON.stringify({ id_token: token }), { status: 200 });
@@ -433,6 +434,29 @@ async function main() {
       { items: [{ firstName: "Ada", points: 3 }] });
   }
   assert.equal((await call("GET", "/api/spotters?period=today")).body.error, "invalid_period");
+  const spotterKey = `user:g_${googleSub}`;
+  const assertSpotter = async (firstName) => {
+    for (const period of ["week", "all"]) {
+      assert.deepEqual((await call("GET", `/api/spotters?period=${period}`)).body,
+        { items: [{ firstName, points: 3 }] });
+    }
+  };
+  await store.redis("HDEL", spotterKey, "providerGivenName");
+  await store.redis("HSET", spotterKey, "providerName", "JonathanKadiri");
+  assert.equal((await call("PUT", "/api/profile", { name: "张伟", gender: "non_binary" })).status, 200);
+  await assertSpotter("Spotter");
+  for (const [claims, firstName] of [
+    [{ given_name: "J.", name: "JonathanKadiri" }, "Spotter"],
+    [{ given_name: "Wei", name: "张伟" }, "Wei"],
+    [{ name: "JonathanKadiri" }, "Spotter"]
+  ]) {
+    googleNameClaims = claims;
+    assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+    await assertSpotter(firstName);
+    assert.deepEqual((await call("GET", "/api/auth/me")).body.user,
+      { ...me, name: "张伟", profileComplete: true });
+  }
+  googleNameClaims = { given_name: "Ada" };
 
   const originalNow = Date.now;
   const now = originalNow();

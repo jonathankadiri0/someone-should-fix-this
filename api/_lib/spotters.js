@@ -24,7 +24,7 @@ module.exports = async (req, res) => {
     const ids = rows.filter((_, i) => i % 2 === 0);
     const names = await Promise.all(ids.map(firstName));
     for (const [i, name] of names.entries()) {
-      if (name) items.push({ firstName: name, points: Number(rows[i * 2 + 1]) });
+      items.push({ firstName: name, points: Number(rows[i * 2 + 1]) });
       if (items.length === limit) break;
     }
     if (ids.length < size) break;

@@ -50,11 +50,14 @@ async function endSession(req, res) {
 }
 
 // Creates the account on first sign-in; keeps an existing account's profile untouched.
-async function upsertUser({ provider, subject, name }) {
+async function upsertUser({ provider, subject, name, givenName }) {
   const id = `${provider[0]}_${subject}`;
   const created = await redis("HSETNX", `user:${id}`, "provider", provider);
   if (created === 1) {
     await redis("HSET", `user:${id}`, "providerName", name || "", "createdAt", new Date().toISOString());
+  }
+  if (provider === "google") {
+    await redis("HSET", `user:${id}`, "providerGivenName", givenName || "");
   }
   return id;
 }
@@ -142,13 +145,10 @@ function publicUser(user) {
 }
 
 async function firstName(id) {
-  const [json, providerName] = await redis("HMGET", `user:${id}`, "profile", "providerName");
-  for (const name of [readProfile(json).name, providerName]) {
-    if (typeof name !== "string") continue;
-    const first = name.trim().split(/\s+/, 1)[0];
-    if (/^\p{L}[\p{L}\p{M}'’-]{0,99}$/u.test(first)) return first;
-  }
-  return null;
+  const givenName = await redis("HGET", `user:${id}`, "providerGivenName");
+  if (typeof givenName !== "string" || !/^\p{L}[\p{L}\p{M}'’-]{0,99}$/u.test(givenName) ||
+      /^\p{Script=Latin}\p{M}*$/u.test(givenName)) return "Spotter";
+  return givenName;
 }
 
 module.exports = {

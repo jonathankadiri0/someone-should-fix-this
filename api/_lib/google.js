@@ -81,7 +81,8 @@ async function exchangeCode(req, code, verifier) {
       !(claims.exp * 1000 > Date.now()) || !claims.sub) {
     throw new Error("Google ID token rejected");
   }
-  return { subject: String(claims.sub), name: claims.given_name || claims.name || null };
+  const givenName = typeof claims.given_name === "string" ? claims.given_name.trim() : "";
+  return { subject: String(claims.sub), name: givenName || claims.name || null, givenName };
 }
 
 module.exports = { STATE_COOKIE, STATE_PATH, configured, safeReturn, withAuthError, b64url, authorizeUrl, exchangeCode };
