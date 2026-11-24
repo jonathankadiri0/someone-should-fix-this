@@ -54,10 +54,10 @@ button:disabled { cursor: default; }
 .panel-description, .panel-message { font-size: 14px; line-height: 1.6; }
 .panel-description { margin: 0 0 24px; color: var(--muted); }
 .submission-dialog label { display: block; margin: 20px 0 8px; font-size: 14px; font-weight: 550; }
-.submission-dialog input, .submission-dialog textarea { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--back-border); border-radius: 7px; color: var(--ink); background: var(--paper); font: inherit; font-size: 16px; line-height: 1.5; }
+.submission-dialog input, .submission-dialog textarea, .submission-dialog select { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--back-border); border-radius: 7px; color: var(--ink); background: var(--paper); font: inherit; font-size: 16px; line-height: 1.5; }
 .submission-dialog textarea { display: block; min-height: 132px; resize: vertical; }
 .submission-dialog textarea::placeholder { color: var(--muted); opacity: 1; }
-.submission-dialog input:focus-visible, .submission-dialog textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.submission-dialog input:focus-visible, .submission-dialog textarea:focus-visible, .submission-dialog select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .field-hint, .character-count { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .character-count { text-align: right; font-variant-numeric: tabular-nums; }
 .field-error { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
@@ -72,7 +72,11 @@ button:disabled { cursor: default; }
 #account-message:empty { display: none; }
 .profile-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .profile-intro .panel-description { margin: 0; }
-.profile-intro .secondary-button { flex-shrink: 0; }
+.profile-gender { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+.profile-gender legend { padding: 0; font-size: 14px; font-weight: 550; }
+.gender-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin-top: 8px; }
+.gender-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; }
+.gender-options input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 #profile-industries { min-height: 80px; }
 @keyframes appear { from { opacity: .3; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @media (hover: hover) {
