@@ -321,6 +321,7 @@ function createProblemDeck(problems, random = Math.random) {
     }
     prefetch();
     const version = ++navigationVersion;
+    let restoreNextFocus = false;
     if (!deck.remaining && prefetchPromise) {
       navigating = true;
       resetDrag();
@@ -329,6 +330,7 @@ function createProblemDeck(problems, random = Math.random) {
       statement.classList.add("is-status");
       problemSource.hidden = true;
       card.setAttribute("aria-busy", "true");
+      restoreNextFocus = document.activeElement === nextButton;
       nextButton.disabled = true;
       backButton.disabled = true;
       engagement.pause();
@@ -343,6 +345,11 @@ function createProblemDeck(problems, random = Math.random) {
     }
     const refilling = !deck.remaining;
     render(deck.next(), 1);
+    // Disabling a focused button can move focus to body. Don't strand Enter
+    // navigation, or steal focus if the reader moved to another control.
+    if (restoreNextFocus && document.activeElement === document.body && !dialog.open) {
+      nextButton.focus({ preventScroll: true });
+    }
     if (refilling) prefetchAttempted = false;
     prefetch();
   }
