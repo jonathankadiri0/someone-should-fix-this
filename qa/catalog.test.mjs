@@ -33,6 +33,8 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
     '/favicon.ico': ['image/x-icon', await asset('favicon.ico')],
     '/problems.json': ['application/json', seed],
     '/style.css': ['text/css', await asset('style.css')],
+    '/assets/fonts/bricolage-grotesque-latin.woff2': ['font/woff2', await asset('assets/fonts/bricolage-grotesque-latin.woff2')],
+    '/assets/fonts/dm-sans-latin.woff2': ['font/woff2', await asset('assets/fonts/dm-sans-latin.woff2')],
     '/api/auth/me': ['application/json', '{"user":null}'],
   };
   let upstream = 0;
