@@ -74,6 +74,7 @@ Environment variables are set in Vercel → Project → Settings → Environment
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-haiku-4-5`. |
 | `GENERATION_DAILY_CAP` | Optional. The number of problems generated per day across all users, default 200. Set it to 0 to turn generation off. |
 | `SUBMISSIONS_PER_HOUR` | Optional. The limit per account, default 10. |
+| `SHARE_CARD_DOMAIN` | Optional custom hostname printed on share cards, without a scheme or path. If unset, no domain is printed. Vercel hostnames are not printed. |
 
 ### Remove a problem
 
