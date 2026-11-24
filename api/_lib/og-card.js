@@ -9,9 +9,11 @@ const TEXT_WIDTH = 968;
 const DISPLAY = "Bricolage Grotesque";
 const BODY = "DM Sans";
 const CJK = "Noto Sans CJK JP";
+const NOTO = "Noto Sans";
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60\uffe0-\uffe6]/u;
+const GREEK_CYRILLIC = /[\p{Script=Greek}\p{Script=Cyrillic}]/u;
 const FONT = {
-  fontFiles: ["BricolageGrotesque-Bold.ttf", "DMSans-SemiBold.ttf", "NotoSansCJKjp-Regular.otf"]
+  fontFiles: ["BricolageGrotesque-Bold.ttf", "DMSans-SemiBold.ttf", "NotoSans-GreekCyrillic-Bold.ttf", "NotoSansCJKjp-Regular.otf"]
     .map((name) => join(__dirname, "..", "..", "assets", "og", name)),
   loadSystemFonts: false,
   defaultFontFamily: DISPLAY
@@ -27,6 +29,7 @@ function escapeXml(text) {
 
 function advance(glyph) {
   if (WIDE.test(glyph)) return 1.05;
+  if (GREEK_CYRILLIC.test(glyph)) return /[\p{Lu}\p{Lt}жшщюмыω]/u.test(glyph) ? 1.35 : 0.89;
   const [base] = glyph.normalize("NFD");
   if (/[ ijlI.,:;!'|]/u.test(base)) return 0.33;
   if (/[frtJ1?–-]/u.test(base)) return 0.52;
@@ -82,13 +85,20 @@ function wrap(parts, limit) {
   return lines;
 }
 
+function fontFor(glyph) {
+  if (WIDE.test(glyph)) return CJK;
+  if (GREEK_CYRILLIC.test(glyph)) return NOTO;
+  return DISPLAY;
+}
+
 function fontRuns(line) {
   let start = 0;
   let spans = "";
   for (let end = 1; end <= line.length; end += 1) {
-    const wide = WIDE.test(line[start]);
-    if (end < line.length && WIDE.test(line[end]) === wide) continue;
-    const attrs = wide ? ` font-family="${CJK}" font-weight="400"` : "";
+    const family = fontFor(line[start]);
+    if (end < line.length && fontFor(line[end]) === family) continue;
+    const attrs = family === CJK ? ` font-family="${CJK}" font-weight="400"` :
+      family === NOTO ? ` font-family="${NOTO}"` : "";
     spans += `<tspan${attrs}>${escapeXml(line.slice(start, end).join(""))}</tspan>`;
     start = end;
   }

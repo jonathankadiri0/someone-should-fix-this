@@ -423,6 +423,13 @@ async function main() {
   assert.equal(escapedPng.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([escapedPng.readUInt32BE(16), escapedPng.readUInt32BE(20)], [1200, 630]);
 
+  for (const letters of ["іїєґ", "άέήώ"]) {
+    const glyphs = Array.from(letters, (letter) => renderPng(letter));
+    for (const [i, png] of glyphs.entries()) {
+      assert.ok(glyphs.slice(0, i).every((other) => !other.equals(png)), `Missing glyph in ${letters}`);
+    }
+  }
+
   const cjk = {
     "zh-hans": "小餐馆每天晚上都会浪费食物因为他们无法预测接下来会有多少顾客进门也很难及时调整厨房准备的食材数量。",
     "zh-hant": "小餐館每天晚上都會浪費食物因為他們無法預測接下來會有多少顧客進門也很難及時調整廚房準備的食材數量。",
