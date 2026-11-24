@@ -233,7 +233,12 @@ async function main() {
     "Renters struggle to find flats in their preferred neighborhoods.",
     "Charities lose donors because organizations rarely report how gifts were used.",
     "Paint shops lose sales on colorless primers that customers cannot tell apart.",
-    "Veterans who served honorably wait months for pension decisions."
+    "Veterans who served honorably wait months for pension decisions.",
+    "Fabricators lose revenue when aluminum panels scratch during transport and customers refuse delivery.",
+    "Auto shops lose time because replacement tire sizes on supplier invoices do not match deliveries.",
+    "Small theaters lose bookings when fiber broadband drops during ticket sales.",
+    "Bakeries throw away flour that turns moldy in damp storerooms.",
+    "Accountants waste hours modeling cash flow for firms that reorganize every quarter."
   ]) assert.equal(generatedStyleIssue(text), "us_spelling", text);
   for (const text of [
     "Small restaurants throw away fresh food daily because they cannot predict how many customers will come.",
@@ -243,6 +248,9 @@ async function main() {
     "Clinics lose money on no-show appointments that they cannot refill in time.",
     "Bus systems run late when transit systematically skips quiet stops.",
     "Charities lose honorary trustees because honorarium payments arrive months late.",
+    "Garages lose time because tyre sizes on supplier invoices do not match deliveries.",
+    "Fabricators lose money when aluminium sheets buckle and a prize-winning order misses its size limits.",
+    "Accountants waste hours modelling fuel costs for vans fuelled at the wrong depot.",
     "Lorry drivers crash at rural junctions with no visibility past overgrown hedges.",
     "Couriers miss slots when the real-time optimisation they already pay for ignores road closures."
   ]) assert.equal(generatedStyleIssue(text), null, text);
