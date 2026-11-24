@@ -227,8 +227,7 @@ function createProblemDeck(problems, random = Math.random) {
     statement.classList.remove("is-status", "is-entering");
     void statement.offsetWidth;
     statement.classList.add("is-entering");
-    const source = state.item.source === "community" ? "Added by a reader"
-      : state.item.source === "generated" ? "AI-generated" : "";
+    const source = state.item.source === "community" ? "Added by a reader" : "";
     counter.textContent = `No. ${state.number}${source ? ` · ${source}` : ""}`;
     spokenCounter.textContent = `Problem number ${state.number}.`;
     byId("feed-message").textContent = "";
