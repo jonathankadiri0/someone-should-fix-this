@@ -5,10 +5,10 @@ Product Owner owns this file. v1 still holds: [acceptance-tests.md](acceptance-t
 ## 1. What v2 adds
 
 1. **Endless, generated problems.** When the shuffle runs low, the site generates new problems with AI. They lean toward clear business opportunities (see §3). Every new problem goes through the same check as user submissions. Approved ones join the shared pool for everyone.
-2. **Accounts.** Google sign-in only (no username/password, no Apple). After the first sign-in there is a short profile step, which is optional and can be skipped.
+2. **Accounts.** Google sign-in only (no username/password, no Apple). After sign-in there is a short profile step. Name and gender are required, and the other fields are optional.
 3. **Submissions.** A signed-in user writes one problem sentence. An automatic check decides at once whether it is a valid problem. If it is, it goes on the site straight away.
 
-Still out of scope: profiles, editing or deleting your own submissions, a "my submissions" list, voting, reporting, comments, categories, sharing, notifications, email, analytics. Only Jonathan removes problems (see §6).
+Still out of scope: public profiles, editing or deleting your own submissions, a "my submissions" list, voting, reporting, comments, categories, sharing, notifications, email, analytics. Only Jonathan removes problems (see §6).
 
 ## 2. The pool and the shuffle
 
@@ -67,7 +67,12 @@ The session lasts across reloads until "Sign out" or the session expires. It is 
 
 **States**
 1. **Signed out:** the panel shows the sign-in prompt and "Continue with Google". An `auth_error` on return shows the matching error above the button.
-1b. **Profile (first sign-in only):** title, intro, four optional fields, the privacy note, and "Save and continue" with "Skip for now". "Skip for now" sits at the top, so it stays reachable with the phone keyboard open. Skip sends `PUT {}` and the step never shows again. Save also goes to writing. "Industries you care about" is one comma-separated input, with up to 10 entries. Field errors show under the field. If saving fails, the field values stay in place and Skip still works.
+1b. **Profile (until complete):** title, intro, the fields in this order: name (required, text), gender (required), country (optional), what you do (optional), industries (optional). Then the privacy note and "Save and continue". There is no skip. The step shows after every sign-in until name and gender are saved, including for accounts that skipped before. Users can still close the panel, but they can't reach writing without a complete profile. Optional fields have "(optional)" after the label.
+   - **Gender** is a single choice: Woman, Man, Non-binary, Prefer not to say. Show it as radio buttons, or a select on narrow screens.
+   - **Country** is a select of the ISO 3166-1 countries by English short name, A–Z, with the first option "Choose a country" (empty). Show Ireland and the United Kingdom first, then a divider. Free text isn't allowed.
+   - **Industries you care about** is one comma-separated input, with up to 10 entries.
+   - Field errors show under the field. On save, missing name or gender shows its error, and focus moves to the first field with an error. If saving fails, the field values stay in place.
+   - **Server:** `PUT /api/profile` refuses a missing or blank `name` or `gender`, a `gender` not in the four values, or a `country` not in the list, with `400 invalid_profile` and nothing is saved. `profileComplete` is true only when `name` and `gender` are saved.
 2. **Writing:** a label, a textarea with placeholder text, a live character count and the rules line. The submit button is disabled until there are 10 to 200 characters; typing past 200 is blocked.
 3. **Checking:** the button reads "Checking…" and is disabled, and the textarea is read-only.
 4. **Approved:** shows the success message plus "See it" and "Add another".
@@ -91,17 +96,19 @@ No names, photos or emails are shown anywhere public.
 | `auth_error=cancelled` | Sign-in was cancelled. Try again when you're ready. |
 | `auth_error=failed` | Sign-in didn't work. Try again. |
 | Profile title | A bit about you |
-| Profile intro | All optional. It helps us see who's spotting problems. |
+| Profile intro | Your name and gender are required. The rest is optional. It helps us see who's spotting problems. |
 | Name label / placeholder | Name · e.g. Aoife |
-| Country label / placeholder | Country · e.g. Ireland |
-| What you do label / placeholder | What you do · e.g. nurse, founder, student |
-| Industries label / hint | Industries you care about · Separate with commas, up to 10. |
+| Gender label / options | Gender · Woman, Man, Non-binary, Prefer not to say |
+| Country label / first option | Country (optional) · Choose a country |
+| What you do label / placeholder | What you do (optional) · e.g. nurse, founder, student |
+| Industries label / hint | Industries you care about (optional) · Separate with commas, up to 10. |
 | Profile privacy note | We never show your profile on the site or share it. |
 | Profile primary button | Save and continue |
-| Profile skip | Skip for now |
+| Name missing | Add your name. |
+| Gender missing | Choose an option. |
 | Too many industries | Keep it to 10 industries or fewer. |
-| Field too long (name, country, what you do ≤ 100; each industry ≤ 40) | Keep this under {n} characters. |
-| Profile save failed | We couldn't save that. Try again, or skip for now. |
+| Field too long (name, what you do ≤ 100; each industry ≤ 40) | Keep this under {n} characters. |
+| Profile save failed | We couldn't save that. Try again. |
 | Sign-out failed | Sign-out didn't work. Try again. |
 | Textarea label | Your problem |
 | Textarea placeholder | One sentence about something that should be fixed. |
@@ -171,7 +178,7 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 - **V2-08 Google sign-in:** signed out, "Add a problem" shows "Continue with Google". After Google, the page returns with the panel open: on the profile step for a first sign-in, otherwise on writing.
 - **V2-09 Persists:** after a reload the user is still signed in. "Sign out" signs them out and the header shows only "Add a problem". No session or token is in localStorage, in sessionStorage or in a non-HttpOnly cookie.
 - **V2-10 Sign-in errors:** cancelling at Google shows "Sign-in was cancelled. Try again when you're ready." A failed sign-in shows "Sign-in didn't work. Try again." No raw error text is shown.
-- **V2-10a Profile:** on a 375 px phone with the keyboard open, "Skip for now" is visible and goes to writing, and the profile step never shows again. "Save and continue" with all fields empty also works. With 11 industries, or a field over its limit, the matching §5 error shows. A failed save keeps the field values and still allows Skip. The profile appears nowhere on the public site.
+- **V2-10a Profile:** there is no skip. "Save and continue" with name or gender empty shows "Add your name." or "Choose an option." and saves nothing. With only name and gender filled, it saves and goes to writing, and the step doesn't show again. Signing out and back in before completing shows the step again. Country is a list starting with "Choose a country", with Ireland and the United Kingdom first. Gender offers exactly Woman, Man, Non-binary and Prefer not to say. A direct `PUT /api/profile` without name or gender, or with a country not in the list, gets `400 invalid_profile`. With 11 industries, or a field over its limit, the matching §5 error shows. A failed save keeps the field values. On a 375 px phone with the keyboard open, the focused field and "Save and continue" can be scrolled into view. The profile appears nowhere on the public site.
 - **V2-10b Server requires sign-in:** a submission request without a valid session is refused and nothing is stored.
 
 **Submission**
