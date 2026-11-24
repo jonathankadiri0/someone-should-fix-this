@@ -74,6 +74,7 @@ const routes = {
 };
 const { rewrites } = require("../vercel.json");
 const { POOLS, seedProblems, toProblem, problemId } = require("../api/_lib/problems");
+const { renderPng, renderSvg } = require("../api/_lib/og-card");
 const { parse } = require("./build-problems");
 const store = require("../api/_lib/store");
 const { migrateLikes } = require("./migrate-likes");
@@ -376,10 +377,24 @@ async function main() {
   const og = await realFetch(`${base}/api/og/${seed.id}`);
   assert.equal(og.status, 200);
   assert.equal(og.headers.get("content-type"), "image/png");
+  assert.equal(og.headers.get("cache-control"), "public, max-age=300");
   const png = Buffer.from(await og.arrayBuffer());
   assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  assert.ok(png.equals(renderPng(seed.text, { counts: counts(2, 1), hot: true })));
   if (process.env.OG_SAMPLE_PATH) await writeFile(process.env.OG_SAMPLE_PATH, png);
+
+  const head = await realFetch(`${base}/api/og/${seed.id}`, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-type"), "image/png");
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+
+  const zeroOg = await realFetch(`${base}/api/og/${unvoted.id}`);
+  assert.equal(zeroOg.status, 200);
+  assert.ok(Buffer.from(await zeroOg.arrayBuffer()).equals(renderPng(unvoted.text)));
+  assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|same here|reposts?|Gaining momentum/);
+  assert.match(renderSvg(seed.text, { counts: counts(1, 3, 2), hot: true }),
+    /3 would pay for a fix · 1 same here · 2 reposts/);
 
   const escapedOg = await realFetch(`${base}/api/og/${translated.id}`);
   assert.equal(escapedOg.status, 200);
@@ -393,8 +408,13 @@ async function main() {
     "zh-hant": "小餐館每天晚上都會浪費食物因為他們無法預測接下來會有多少顧客進門也很難及時調整廚房準備的食材數量。",
     ja: "小さなレストランは、何人のお客さんが来るか分からず、毎晩食材を無駄にしてしまいます。",
     ko: "작은 식당은 손님이 몇 명이나 올지 예측하기 어려워 매일 밤 음식을 버립니다.",
-    mixed: `Order estimates: 餐館備貨 / レストランの仕込み / 식당 재료 준비 / restaurantstoragerequirementschangefrequently 漢${"W".repeat(34)}`
+    mixed: `Order estimates: 餐館備貨 / レストランの仕込み / 식당 재료 준비 / restaurantstoragerequirementschangefrequently 漢${"W".repeat(34)}`,
+    "full-length": "餐館備貨難".repeat(40)
   };
+  const longSvg = renderSvg(cjk["full-length"], { counts: counts(1, 3, 2), hot: true });
+  const fullText = [...longSvg.matchAll(/<tspan font-family="Noto Sans CJK JP" font-weight="400">([^<]+)<\/tspan>/g)];
+  assert.ok(fullText.length > 1);
+  assert.equal(fullText.map(([, text]) => text).join(""), cjk["full-length"]);
   const images = [];
   for (const [locale, text] of [...Object.entries(cjk), ["glyph-meal", "餐"], ["glyph-food", "食"]]) {
     const problem = toProblem(text, "generated");
@@ -475,6 +495,9 @@ async function main() {
       assert.equal(items.find(({ problem }) => problem.id === laterCard.id)?.score,
         period === "all" ? 1.5 : undefined);
     }
+    // OG requests above may have warmed this bucket before the approved card received votes.
+    const hotCache = `engagement:cache:hot:${Math.floor(now / 30_000)}`;
+    await store.redis("DEL", hotCache, hotCache + ":ready");
     const { items: hot } = (await call("GET", "/api/hot?limit=2")).body;
     assert.equal(hot[0].problem.id, approved.id);
     assert.ok(!hot.some(({ problem }) => [translated.id, laterCard.id].includes(problem.id)));
