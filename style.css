@@ -195,7 +195,9 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
   .brand-mark svg { width: 22px; height: 22px; }
   .header-actions { flex-wrap: nowrap; max-width: none; gap: 14px; }
   .main-content { padding-top: 14px; }
-  .intro, .site-footer, .hint { display: none; }
+  .intro, .hint { display: none; }
+  .site-footer { margin-top: 14px; padding: 10px 0; }
+  .site-footer p { display: none; }
   .workspace { margin: 0; }
 
   .section-heading { margin-bottom: 9px; }
