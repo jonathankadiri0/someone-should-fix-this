@@ -240,6 +240,7 @@ async function main() {
     "Charity organisations struggle to optimise volunteer rotas around colour-coded centre schedules.",
     "Clinics lose money on no-show appointments that they cannot refill in time.",
     "Bus systems run late when transit systematically skips quiet stops.",
+    "Charities lose honorary trustees because honorarium payments arrive months late.",
     "Lorry drivers crash at rural junctions with no visibility past overgrown hedges.",
     "Couriers miss slots when the real-time optimisation they already pay for ignores road closures."
   ]) assert.equal(generatedStyleIssue(text), null, text);
