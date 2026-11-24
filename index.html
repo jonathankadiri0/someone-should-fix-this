@@ -56,7 +56,7 @@
                 <div class="problem-copy" aria-live="polite" aria-atomic="true">
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
-                <div class="card-bottom"><span class="problem-score" id="problem-score" title="Likes × 3 + same here × 1 + reposts × 2. Each vote's weight halves every 7 days.">Score —</span><a href="#top-problems" class="card-ranking-link">See what's rising <span aria-hidden="true">↗</span></a></div>
+                <div class="card-bottom"><span class="problem-score" id="problem-score">Score —</span><a href="#top-problems" class="card-ranking-link">See what's rising <span aria-hidden="true">↗</span></a></div>
               </div>
             </div>
             <div class="engagement-actions" role="group" aria-label="React to this problem">
@@ -101,7 +101,6 @@
           <div class="ranking-filters" role="group" aria-label="Rank problems by time">
             <button type="button" data-period="today" aria-pressed="true">Today</button><button type="button" data-period="week" aria-pressed="false">This week</button><button type="button" data-period="all" aria-pressed="false">All time</button>
           </div>
-          <p class="ranking-note">Likes × 3 · Same here × 1 · Reposts × 2. Vote weight halves every 7 days. Today and week use UTC; counts are lifetime totals.</p>
           <p id="problem-rank-status" class="ranking-status" role="status"></p>
           <ol class="ranking-list" id="problem-ranking" aria-label="Top problems"></ol>
           <button class="secondary-button" id="retry-problems" type="button" hidden>Try again</button>
@@ -112,9 +111,8 @@
           <p class="eyebrow">GOOD EYES. BETTER QUESTIONS.</p>
           <h1 id="top-spotters-title" class="board-title" tabindex="-1">Meet the<br><span>problem spotters.</span></h1>
           <p class="board-description">Spot a real problem. Help someone see a possibility.</p>
-          <div class="spotter-invite"><p>Every like on a problem you add earns you <strong>3 spotter points.</strong> Only first names appear here.</p><button class="secondary-button" id="spotter-submit" type="button">Add your problem <span aria-hidden="true">↗</span></button></div>
+          <div class="spotter-invite"><p>Add a problem people connect with and earn spotter points. Only first names appear here.</p><button class="secondary-button" id="spotter-submit" type="button">Add your problem <span aria-hidden="true">↗</span></button></div>
           <div class="ranking-filters" role="group" aria-label="Rank spotters by time"><button type="button" data-spotter-period="week" aria-pressed="true">This week</button><button type="button" data-spotter-period="all" aria-pressed="false">All time</button></div>
-          <p class="ranking-note">This week includes today and the previous 6 UTC days.</p>
           <p id="spotter-rank-status" class="ranking-status" role="status"></p>
           <ol class="ranking-list" id="spotter-ranking" aria-label="Top spotters"></ol>
           <button class="secondary-button" id="retry-spotters" type="button" hidden>Try again</button>
