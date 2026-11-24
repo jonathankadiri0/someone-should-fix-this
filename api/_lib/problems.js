@@ -51,7 +51,7 @@ const US_WORDS = new RegExp(`\\b(?:${[
   "familiariz", "hospitaliz", "incentiviz", "itemiz", "memoriz", "jeopardiz", "legaliz", "localiz", "penaliz",
   "privatiz", "capitaliz", "characteriz", "computeriz", "fertiliz", "globaliz", "harmoniz", "immuniz",
   "industrializ", "initializ", "marginaliz", "materializ", "neutraliz", "patroniz", "polariz", "populariz",
-  "rationaliz", "revitaliz", "socializ", "synthesiz", "terroriz", "urbaniz", "victimiz", "winteriz", "energiz"
+  "rationaliz", "revitaliz", "vaporiz", "socializ", "synthesiz", "terroriz", "urbaniz", "victimiz", "winteriz", "energiz"
 ].map((stem) => `${stem}\\w*`).concat([
   // -or (UK -our)
   "color(?:s|ed|ful|ing|less|ation)?", "favor\\w*", "neighbor\\w*", "behavior\\w*", "labor(?:s|ed|ing|er|ers)?",
@@ -68,8 +68,8 @@ const US_WORDS = new RegExp(`\\b(?:${[
   // other spellings
   "catalog", "catalogs", "cataloged", "cataloging", "defense", "offense", "pretense", "gray", "aluminum",
   // "tire" only as the noun, so the verb ("staff tire") passes
-  "(?:car|van|lorry|truck|bike|bicycle|spare|flat|replacement|winter|summer|new|worn|used|front|rear)\\s+tires?",
-  "tires?\\s+(?:size|sizes|pressure|pressures|shop|shops|fitter|fitters|fitting|repair|repairs|tread|wear|change|changes|stock|supplier|suppliers|dealer|dealers)",
+  "(?:a|the|their|its|our|your|car|van|lorry|truck|bike|bicycle|spare|flat|replacement|winter|summer|new|worn|used|front|rear)\\s+tires?",
+  "tires?\\s+(?:burst|bursts|blow|blows|blowouts?|size|sizes|pressure|pressures|shop|shops|fitter|fitters|fitting|repair|repairs|tread|wear|change|changes|stock|supplier|suppliers|dealer|dealers)",
   "sulfur\\w*", "pajamas?", "mold(?:s|y|ed|ing)?", "plow\\w*", "cozy", "mustache", "smolder\\w*", "skeptic\\w*",
   "pediatric\\w*", "anesthe\\w*", "esthetic\\w*", "hemorrh\\w*", "diarrhea", "fetus\\w*", "estrogen",
   "paycheck\\w*", "airplane\\w*", "check(?:book|books)", "draft beer"

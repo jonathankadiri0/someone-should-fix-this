@@ -245,7 +245,9 @@ async function main() {
     "Auto shops lose time because replacement tire sizes on supplier invoices do not match deliveries.",
     "Small theaters lose bookings when fiber broadband drops during ticket sales.",
     "Bakeries throw away flour that turns moldy in damp storerooms.",
-    "Accountants waste hours modeling cash flow for firms that reorganize every quarter."
+    "Accountants waste hours modeling cash flow for firms that reorganize every quarter.",
+    "Couriers lose a day of deliveries when a tire bursts and drivers replace their tires at the roadside.",
+    "Cafés throw away milk when vaporized steam wands and a broken vaporizer leave drinks lukewarm."
   ]) assert.equal(generatedStyleIssue(text), "us_spelling", text);
   for (const text of [
     "Small restaurants throw away fresh food daily because they cannot predict how many customers will come.",
