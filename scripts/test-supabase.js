@@ -82,7 +82,8 @@ test("Supabase preserves imported identities, moderation, rankings and reaction 
     const record = { id: submission, text: card.text, status: "approved", reason: null, problem: cardWithAttribution,
       userId: user, createdAt: "2026-11-24T00:00:00Z", showFirstName: true };
     await redis("HSET", `user:${user}`, "provider", "google", "providerName", "Ada Example",
-      "providerGivenName", "Ada", "profile", JSON.stringify({ name: "Ada", gender: "prefer_not_to_say" }),
+      "providerGivenName", "Ada", "profile", JSON.stringify({ name: "Ada", gender: "prefer_not_to_say",
+        role: "Own\u0000er \uD800", industries: ["Retail 🧾", "\uDC00Logistics"] }),
       "showFirstName", "1");
     await redis("SET", `session:${token}`, user, "EX", 60);
     for (const problem of [card, generated]) {
@@ -90,24 +91,35 @@ test("Supabase preserves imported identities, moderation, rankings and reaction 
       await redis("HSET", problems.INDEX, problems.dedupeKey(problem.text), JSON.stringify(row));
       await redis("HSET", problems.POOLS[problem.source], problem.id, problem.text);
     }
-    await redis("SET", `submission:${submission}`, JSON.stringify(record));
+    await redis("SET", `submission:${submission}`, JSON.stringify({ ...record, text: card.text + "\u0000",
+      problem: { ...cardWithAttribution, text: card.text + "\u0000" } }));
     await redis("HSET", "reactions:wouldPay", card.id, 1);
     await redis("ZADD", "reactions:rank", 1, card.id);
     await redis("SADD", voteKey, `wouldPay:${browser}`);
     await redis("ZADD", `engagement:score:day:${day() - 1}`, 2, generated.id);
 
-    assert.match(await runMigration(), /Dry run only/);
+    const dryRun = await runMigration();
+    assert.match(dryRun, /Dry run only/);
+    assert.match(dryRun, /^Sanitized string values: 4$/m);
     assert.equal(await data.countProblems(), 0);
     const apply = ["--apply", "--target", process.env.SUPABASE_URL];
-    assert.match(await runMigration(...apply), /Snapshot imported/);
+    const applied = await runMigration(...apply);
+    assert.match(applied, /Snapshot imported/);
+    assert.equal(dryRun.match(/^Snapshot digest: .+$/m)[0], applied.match(/^Snapshot digest: .+$/m)[0]);
     assert.match(await runMigration(...apply), /already imported/);
     assert.equal(await data.countProblems(), 2);
     assert.deepEqual(await problems.findById(card.id), cardWithAttribution);
     assert.deepEqual(await data.sampleProblems("generated", 5), [generated]);
     assert.equal((await data.result(data.table("submissions").select().eq("id", submission)))[0].problem.spottedBy, "Ada");
+    const [importedSubmission] = await data.result(data.table("submissions").select().eq("id", submission));
+    assert.equal(importedSubmission.text, card.text);
+    assert.equal(importedSubmission.problem.text, card.text);
 
     const req = { headers: { cookie: `ssft_session=${token}` } };
     assert.equal((await auth.currentUser(req)).attributionName, "Ada");
+    const { profile } = await auth.currentUser(req);
+    assert.equal(profile.role, "Owner \uFFFD");
+    assert.deepEqual(profile.industries, ["Retail 🧾", "\uFFFDLogistics"]);
     await auth.upsertUser({ provider: "google", subject: "storage-test", name: "New provider name", givenName: "Ada" });
     assert.equal((await auth.currentUser(req)).name, "Ada");
     await auth.savePreference(user, "anonymousSpotter", true);

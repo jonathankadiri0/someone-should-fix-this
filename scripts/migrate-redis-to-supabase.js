@@ -129,14 +129,40 @@ async function readSnapshot() {
     spotter_daily_scores: sortRows(spotter_daily_scores) };
 }
 
+function sanitizeSnapshot(snapshot) {
+  const clean = (text) => text.replace(/[\u0000\uD800-\uDFFF]/gu, (char) => char === "\u0000" ? "" : "\uFFFD");
+  let changedValues = 0;
+  let changedKeys = 0;
+  function visit(value) {
+    if (typeof value === "string") {
+      const cleaned = clean(value);
+      if (cleaned !== value) changedValues++;
+      return cleaned;
+    }
+    if (Array.isArray(value)) return value.map(visit);
+    if (value === null || typeof value !== "object") return value;
+    const entries = new Map();
+    for (const [key, child] of Object.entries(value)) {
+      const cleaned = clean(key);
+      if (entries.has(cleaned)) throw new Error("Sanitization produced a duplicate object key");
+      if (cleaned !== key) changedKeys++;
+      entries.set(cleaned, visit(child));
+    }
+    return Object.fromEntries(entries);
+  }
+  return { snapshot: visit(snapshot), changedValues, changedKeys };
+}
+
 async function main(args) {
   const apply = args[0] === "--apply" && args[1] === "--target" && args.length === 3;
   if (args.length && !apply) throw new Error("Usage: node scripts/migrate-redis-to-supabase.js [--apply --target <Supabase origin>]");
   if (apply && (!process.env.SUPABASE_URL || new URL(process.env.SUPABASE_URL).origin !== args[2] ||
     !process.env.SUPABASE_SERVICE_ROLE_KEY)) throw new Error("Explicit target must match SUPABASE_URL and have a service-role key");
-  const snapshot = await readSnapshot();
+  const { snapshot, changedValues, changedKeys } = sanitizeSnapshot(await readSnapshot());
   const digest = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
   console.log("Snapshot rows:", JSON.stringify(Object.fromEntries(Object.entries(snapshot).map(([name, rows]) => [name, rows.length]))));
+  console.log("Sanitized string values:", changedValues);
+  if (changedKeys) console.log("Sanitized object keys:", changedKeys);
   console.log("Snapshot digest:", digest);
   if (!apply) return console.log("Dry run only. Supabase was not contacted.");
   const copied = await rpc("import_redis_snapshot", { snapshot, digest });
