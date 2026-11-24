@@ -18,15 +18,16 @@ function parse(text, pinnedSeeds = []) {
   const problems = [];
 
   for (const [index, raw] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
-    const row = raw.trim();
+    const row = raw.trimStart();
     if (!row) continue;
-    const separator = row.indexOf('\t');
-    const prefix = separator < 0 ? '' : row.slice(0, separator);
-    const hasId = ID_PATTERN.test(prefix);
-    const statement = clean(hasId ? row.slice(separator + 1) : row);
-    const id = hasId ? prefix : problemId(statement);
-    const key = dedupeKey(statement);
     const line = index + 1;
+    const pinned = /^([0-9a-f]{16})\t(.*)$/s.exec(row);
+    const statement = clean(pinned?.[2] ?? row);
+    if (pinned ? !statement : ID_PATTERN.test(statement)) {
+      throw new Error(`Line ${line}: missing seed text for ID ${pinned?.[1] ?? statement}`);
+    }
+    const id = pinned?.[1] ?? problemId(statement);
+    const key = dedupeKey(statement);
     if (!key) throw new Error(`Line ${line}: missing seed text`);
     if (seenIds.has(id)) throw new Error(`Line ${line}: duplicate seed ID ${id}`);
     if (seenTexts.has(key)) throw new Error(`Line ${line}: duplicate seed text`);

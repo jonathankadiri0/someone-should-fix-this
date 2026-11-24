@@ -95,6 +95,10 @@ async function main() {
   }]);
   assert.throws(() => parse(edited, [oldId]), /seed text already has pinned ID/);
   assert.throws(() => parse(`${newId.id}\t${edited}`, [oldId]), /seed text already has pinned ID/);
+  for (const row of [`${oldId.id}\t`, ` \t ${oldId.id}\t  \t `, ` ${oldId.id} `]) {
+    assert.throws(() => parse(`\n${row}\r\n`, [oldId]),
+      { message: `Line 2: missing seed text for ID ${oldId.id}` });
+  }
   assert.equal(newId.id, problemId(added));
   const [tabbed] = parse(added.replace("struggle to", "struggle\tto"));
   assert.deepEqual(tabbed, newId);
