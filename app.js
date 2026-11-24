@@ -118,7 +118,7 @@ function createProblemDeck(problems, random = Math.random) {
       if (history[position] === index) return current();
       dealt.add(index);
       bag = bag.filter((entry) => entry !== index);
-      history.splice(position + 1, 0, index);
+      if (history[position + 1] !== index) history.splice(position + 1, 0, index);
       position += 1;
       return current();
     }

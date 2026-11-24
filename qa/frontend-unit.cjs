@@ -94,6 +94,19 @@ test('See it does not create an adjacent duplicate of the current problem', () =
   assert.notEqual(deck.next().problem, first.problem);
 });
 
+test('See it reuses the next history visit instead of duplicating it', () => {
+  const deck = load().createProblemDeck([problem('a'), problem('b'), problem('c'), problem('d')]);
+  deck.next();
+  const second = deck.next();
+  const third = deck.next();
+  deck.back();
+  deck.back();
+  assert.equal(deck.show(second.item).number, 2);
+  const following = deck.next();
+  assert.equal(following.problem, third.problem);
+  assert.equal(following.number, 3);
+});
+
 test('API requests use same-origin cookies and JSON bodies; 204 has no JSON', async () => {
   let received;
   const { apiRequest } = load(async (url, options) => {
