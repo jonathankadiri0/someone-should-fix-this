@@ -113,3 +113,10 @@ test('two already-open tabs preserve each other’s markers', async () => {
     assert(client.voted('b', 'wouldPay'));
   }
 });
+
+test('count preloads respect the 20-id API limit', async () => {
+  let requested;
+  const client = createReactionClient(async (url) => { requested = url; return { counts: {} }; }, storage(), () => uuid);
+  await client.preload(Array.from({ length: 30 }, (_, id) => ({ id: String(id) })));
+  assert.equal(new URL(requested, 'https://example.test').searchParams.get('ids').split(',').length, 20);
+});

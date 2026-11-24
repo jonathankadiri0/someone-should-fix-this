@@ -54,7 +54,7 @@ function createReactionClient(request, storage, makeId) {
     voted,
     pending: (id, reaction) => pending.has(key(id, reaction)),
     async preload(problems) {
-      const ids = [...new Set(problems.map((problem) => problem.id))].filter((id) => !counts.has(id)).slice(0, 50);
+      const ids = [...new Set(problems.map((problem) => problem.id))].filter((id) => !counts.has(id)).slice(0, 20);
       if (!ids.length) return;
       const versions = new Map(ids.map((id) => [id, revisions.get(id)]));
       const data = await request(`/api/reactions?ids=${encodeURIComponent(ids.join(","))}`, {}, 5000);
