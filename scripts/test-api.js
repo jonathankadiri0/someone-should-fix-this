@@ -754,6 +754,12 @@ async function main() {
   assert.equal(namedOg.headers.get("content-type"), "image/png");
   assert.match(renderSvg(namedText, namedCard), /Spotted by Aoife/);
   assert.doesNotMatch(renderSvg(anonymousText, anonymousCard), /Spotted by/);
+  for (const spottedBy of ["مريم", "יעל", "Aoifeि"]) {
+    assert.equal(renderSvg(namedText, { spottedBy }), renderSvg(namedText));
+  }
+  for (const spottedBy of ["Anaïs", "Ελένη", "Мария", "明子"]) {
+    assert.ok(renderSvg(namedText, { spottedBy }).includes(`Spotted by ${spottedBy}`));
+  }
   const attributedPng = Buffer.from(await namedOg.arrayBuffer());
   assert.ok(attributedPng.equals(renderPng(namedText, namedCard)));
   assert.ok(!attributedPng.equals(renderPng(namedText)));
