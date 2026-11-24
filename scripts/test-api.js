@@ -36,6 +36,7 @@ const generatedPool = [
 ];
 let aiDown = false;
 let anthropicCalls = 0;
+let aiDelayMs = 0;
 globalThis.fetch = async (url, init) => {
   if (String(url) === "https://oauth2.googleapis.com/token") {
     const form = new URLSearchParams(String(init.body));
@@ -47,6 +48,12 @@ globalThis.fetch = async (url, init) => {
   }
   if (!String(url).startsWith("https://api.anthropic.com/")) return realFetch(url, init);
   anthropicCalls++;
+  if (aiDelayMs) {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, aiDelayMs);
+      init.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(init.signal.reason); });
+    });
+  }
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
   const tool = body.tools[0].name;
@@ -86,6 +93,7 @@ const routes = {
 };
 const { rewrites } = require("../vercel.json");
 const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save, generatedStyleIssue } = require("../api/_lib/problems");
+const problemsLib = require("../api/_lib/problems");
 const { renderPng, renderSvg } = require("../api/_lib/og-card");
 const { checkProblems } = require("../api/_lib/ai");
 const { parse } = require("./build-problems");
@@ -233,7 +241,14 @@ async function main() {
     "Renters struggle to find flats in their preferred neighborhoods.",
     "Charities lose donors because organizations rarely report how gifts were used.",
     "Paint shops lose sales on colorless primers that customers cannot tell apart.",
-    "Veterans who served honorably wait months for pension decisions."
+    "Veterans who served honorably wait months for pension decisions.",
+    "Fabricators lose revenue when aluminum panels scratch during transport and customers refuse delivery.",
+    "Auto shops lose time because replacement tire sizes on supplier invoices do not match deliveries.",
+    "Small theaters lose bookings when fiber broadband drops during ticket sales.",
+    "Bakeries throw away flour that turns moldy in damp storerooms.",
+    "Accountants waste hours modeling cash flow for firms that reorganize every quarter.",
+    "Couriers lose a day of deliveries when a tire bursts and drivers replace their tires at the roadside.",
+    "Cafés throw away milk when vaporized steam wands and a broken vaporizer leave drinks lukewarm."
   ]) assert.equal(generatedStyleIssue(text), "us_spelling", text);
   for (const text of [
     "Small restaurants throw away fresh food daily because they cannot predict how many customers will come.",
@@ -243,6 +258,11 @@ async function main() {
     "Clinics lose money on no-show appointments that they cannot refill in time.",
     "Bus systems run late when transit systematically skips quiet stops.",
     "Charities lose honorary trustees because honorarium payments arrive months late.",
+    "Garages lose time because tyre sizes on supplier invoices do not match deliveries.",
+    "Fabricators lose money when aluminium sheets buckle and a prize-winning order misses its size limits.",
+    "Accountants waste hours modelling fuel costs for vans fuelled at the wrong depot.",
+    "Comedy clubs lose humorous acts because staff tire of late bookings that instilled bad habits.",
+    "Spas lose clients to odorous drains and steam rooms that vaporise cleaning products.",
     "Lorry drivers crash at rural junctions with no visibility past overgrown hedges.",
     "Couriers miss slots when the real-time optimisation they already pay for ignores road closures."
   ]) assert.equal(generatedStyleIssue(text), null, text);
@@ -320,10 +340,78 @@ async function main() {
   for (const p of generated) assert.match(p.text, /^[A-Z].*\.$/);
   assert.ok(!generated.some((p) => /example|app/.test(p.text)), "rejected generations must not be served");
   assert.equal(anthropicCalls, 2, "Sparse opt-in feed generates and moderates once");
+  const stocked = Number(await store.redis("HLEN", POOLS.generated));
+  process.env.GENERATION_POOL_TARGET = String(stocked);
   const stockedFeed = await call("GET", "/api/problems?count=1");
   assert.equal(stockedFeed.status, 200);
   assert.equal(stockedFeed.body.problems[0].source, "generated");
-  assert.equal(anthropicCalls, 2, "A stocked feed must not call Anthropic even with opt-in");
+  assert.equal(anthropicCalls, 2, "A pool at its target must not call Anthropic even with opt-in");
+  process.env.GENERATION_POOL_TARGET = String(stocked + 5);
+  assert.equal((await call("GET", "/api/problems?count=1")).status, 200);
+  assert.equal(anthropicCalls, 3, "A pool below its target tries to top up even when it covers the batch");
+  process.env.GENERATION_DAILY_CAP = "0";
+  assert.equal((await call("GET", "/api/problems?count=1")).status, 200);
+  assert.equal(anthropicCalls, 3, "No cap means no generation, whatever the target");
+  const genDay = `gen:day:${new Date().toISOString().slice(0, 10)}`;
+  const dayUsed = async () => Number(await store.redis("GET", genDay) || 0);
+  process.env.GENERATION_DAILY_CAP = "200";
+  process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 1);
+  let usedBefore = await dayUsed();
+  aiDelayMs = 100;
+  await Promise.all([call("GET", "/api/problems?count=20"), call("GET", "/api/problems?count=20")]);
+  aiDelayMs = 0;
+  assert.equal(await dayUsed(), usedBefore + 1, "Concurrent top-ups share the one free slot");
+  assert.ok(Number(await store.redis("HLEN", POOLS.generated)) <= Number(process.env.GENERATION_POOL_TARGET));
+  assert.equal(Number(await store.redis("ZCARD", "gen:leases")), 0, "Reservations are released");
+  await store.redis("SET", "gen:inflight", "-3");
+  process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 1);
+  usedBefore = await dayUsed();
+  aiDelayMs = 100;
+  await Promise.all(Array.from({ length: 8 }, () => call("GET", "/api/problems?count=20")));
+  aiDelayMs = 0;
+  assert.equal(await dayUsed(), usedBefore + 1, "Eight concurrent top-ups share the one free slot");
+  assert.equal(Number(await store.redis("ZCARD", "gen:leases")), 0, "Leases are released");
+  process.env.GENERATION_DEADLINE_MS = "65000";
+  aiDelayMs = 300;
+  const leased = call("GET", "/api/problems?count=20");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(Number(await store.redis("PTTL", "gen:leases")) > 65000, "A lease outlives the deadline");
+  await leased;
+  aiDelayMs = 0;
+  delete process.env.GENERATION_DEADLINE_MS;
+  process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 10);
+  usedBefore = await dayUsed();
+  process.env.GENERATION_DAILY_CAP = String(usedBefore + 2);
+  await call("GET", "/api/problems?count=20");
+  assert.equal(await dayUsed(), usedBefore + 2, "Only candidates the cap allows are counted");
+  const callsAtCap = anthropicCalls;
+  await call("GET", "/api/problems?count=20");
+  await call("GET", "/api/problems?count=20");
+  assert.equal(await dayUsed(), usedBefore + 2, "An exhausted cap leaves the counter unchanged");
+  assert.equal(anthropicCalls, callsAtCap, "An exhausted cap makes no AI calls");
+  process.env.GENERATION_DAILY_CAP = "200";
+  process.env.GENERATION_DEADLINE_MS = "300";
+  aiDelayMs = 5000;
+  const slowStart = Date.now();
+  const slowFeed = await call("GET", "/api/problems?count=20");
+  aiDelayMs = 0;
+  delete process.env.GENERATION_DEADLINE_MS;
+  assert.equal(slowFeed.status, 200);
+  assert.ok(slowFeed.body.problems.length > 0);
+  assert.ok(Date.now() - slowStart < 2000, "A stalled generation is cut off at the deadline");
+  const realFindExisting = problemsLib.findExisting;
+  problemsLib.findExisting = async (text) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return realFindExisting(text);
+  };
+  process.env.GENERATION_DEADLINE_MS = "300";
+  const lookupStart = Date.now();
+  const slowLookups = await call("GET", "/api/problems?count=20");
+  problemsLib.findExisting = realFindExisting;
+  delete process.env.GENERATION_DEADLINE_MS;
+  assert.equal(slowLookups.status, 200);
+  assert.ok(Date.now() - lookupStart < 1000, "Slow duplicate lookups are cut off at the deadline");
+  delete process.env.GENERATION_POOL_TARGET;
   assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
   assert.deepEqual(await checkProblems([unfixableProblem]), [
     { valid: false, reason: "not_a_problem" }

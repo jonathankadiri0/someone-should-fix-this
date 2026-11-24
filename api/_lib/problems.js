@@ -42,7 +42,38 @@ function precheck(text) {
 
 // Generated text only: missing-product causes and US spellings that the prompt asks the model to avoid.
 const MISSING_PRODUCT = /\b(lacks?|lacking|without|no|have no|has no)\s+(an?\s+)?(easy\s+|simple\s+|shared\s+|central(ised|ized)?\s+|integrated\s+|automated\s+|efficient\s+|transparent\s+|real-time\s+|reliable\s+)*(system|platform|tool|software|app|way to (remind|track|alert|notify)|reminder|reminders|optimi[sz]ation|visibility into)s?\b/i;
-const US_WORDS = /\b(?:optimiz\w*|organiz\w*|prioritiz\w*|standardiz\w*|centraliz\w*|customiz\w*|minimiz\w*|maximiz\w*|utiliz\w*|recogniz\w*|realiz\w*|analyz\w*|authoriz\w*|unauthoriz\w*|summariz\w*|digitiz\w*|categoriz\w*|specializ\w*|synchroniz\w*|color(?:s|ed|ful|ing|less|ation)?|favor\w*|neighbor\w*|behavior\w*|labor|honor(?:s|ed|ing|able|ably)?|center|centers|centered|catalog|catalogs|traveling|traveled|traveler\w*|canceled|canceling|defense|fulfill|fulfills|gray)\b/i;
+const US_WORDS = new RegExp(`\\b(?:${[
+  // -ize/-yze stems (UK -ise/-yse); "size", "prize" and "seize" are not stems here.
+  "optimiz", "organiz", "reorganiz", "prioritiz", "standardiz", "centraliz", "customiz", "minimiz", "maximiz",
+  "utiliz", "recogniz", "realiz", "analyz", "paralyz", "catalyz", "authoriz", "unauthoriz", "summariz", "digitiz",
+  "categoriz", "specializ", "synchroniz", "apologiz", "emphasiz", "criticiz", "finaliz", "moderniz", "monetiz",
+  "mobiliz", "normaliz", "personaliz", "sanitiz", "scrutiniz", "stabiliz", "steriliz", "subsidiz", "visualiz",
+  "familiariz", "hospitaliz", "incentiviz", "itemiz", "memoriz", "jeopardiz", "legaliz", "localiz", "penaliz",
+  "privatiz", "capitaliz", "characteriz", "computeriz", "fertiliz", "globaliz", "harmoniz", "immuniz",
+  "industrializ", "initializ", "marginaliz", "materializ", "neutraliz", "patroniz", "polariz", "populariz",
+  "rationaliz", "revitaliz", "vaporiz", "socializ", "synthesiz", "terroriz", "urbaniz", "victimiz", "winteriz", "energiz"
+].map((stem) => `${stem}\\w*`).concat([
+  // -or (UK -our)
+  "color(?:s|ed|ful|ing|less|ation)?", "favor\\w*", "neighbor\\w*", "behavior\\w*", "labor(?:s|ed|ing|er|ers)?",
+  "honor(?:s|ed|ing|able|ably)?", "flavor\\w*", "humor(?:s|ed)?", "rumor\\w*", "vapor(?:s)?", "harbor\\w*",
+  "endeavor\\w*", "armor\\w*", "odor(?:s|less)?", "parlor\\w*", "tumor\\w*", "savior\\w*", "vigor",
+  // -er (UK -re)
+  "center(?:s|ed|ing)?", "theater\\w*", "liter(?:s)?", "fiber\\w*", "caliber", "somber", "specter", "luster",
+  "meager", "maneuver\\w*",
+  // single l (UK -ll-) and -ll (UK -l)
+  "traveling", "traveled", "traveler\\w*", "canceled", "canceling", "labeled", "labeling", "modeled", "modeling",
+  "fueled", "fueling", "signaled", "signaling", "totaled", "totaling", "leveled", "leveling", "counselor\\w*",
+  "jeweler\\w*", "jewelry", "woolen", "fulfill", "fulfills", "fulfillment", "enroll", "enrolls", "enrollment\\w*",
+  "installment\\w*", "skillful\\w*", "willful\\w*", "instill", "instills",
+  // other spellings
+  "catalog", "catalogs", "cataloged", "cataloging", "defense", "offense", "pretense", "gray", "aluminum",
+  // "tire" only as the noun, so the verb ("staff tire") passes
+  "(?:a|the|their|its|our|your|car|van|lorry|truck|bike|bicycle|spare|flat|replacement|winter|summer|new|worn|used|front|rear)\\s+tires?",
+  "tires?\\s+(?:burst|bursts|blow|blows|blowouts?|size|sizes|pressure|pressures|shop|shops|fitter|fitters|fitting|repair|repairs|tread|wear|change|changes|stock|supplier|suppliers|dealer|dealers)",
+  "sulfur\\w*", "pajamas?", "mold(?:s|y|ed|ing)?", "plow\\w*", "cozy", "mustache", "smolder\\w*", "skeptic\\w*",
+  "pediatric\\w*", "anesthe\\w*", "esthetic\\w*", "hemorrh\\w*", "diarrhea", "fetus\\w*", "estrogen",
+  "paycheck\\w*", "airplane\\w*", "check(?:book|books)", "draft beer"
+]).join("|")})\\b`, "i");
 
 function generatedStyleIssue(text) {
   if (MISSING_PRODUCT.test(text)) return "missing_product";
