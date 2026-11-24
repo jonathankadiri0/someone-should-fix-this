@@ -81,8 +81,10 @@ Public read limits at the origin, per IP per minute: 120 feed, 180 rankings
 (including hot, top and spotters), 90 OG images, and 180 share pages. For
 protection before Functions or Redis, configure Vercel Firewall rate limits
 for these routes as well, including their direct API aliases. Public
-rankings, share pages and OG images have CDN TTLs of 30, 60 and 300 seconds,
-respectively; card removals may take that long to disappear from the CDN.
+problem rankings, share pages and OG images have CDN TTLs of 30, 60 and 300
+seconds, respectively; card removals may take that long to disappear from the CDN.
+Top spotters responses aren’t cached, so a new request reflects changes to
+leaderboard anonymity.
 
 ### Remove a problem
 
@@ -107,3 +109,8 @@ KV_REST_API_URL=http://localhost:8079 KV_REST_API_TOKEN=localtoken node scripts/
 ```
 
 The test stubs Anthropic, so it costs nothing. Set `OG_SAMPLE_PATH` to save the preview PNG.
+
+## Known issues
+
+- Share card images use bundled fonts. If a first name contains a character those fonts don’t support, the image omits the byline.
+- Chinese, Japanese, and Korean first names in “Spotted by” may appear as boxes on devices without a font for those characters. The API and share card image are unaffected.
