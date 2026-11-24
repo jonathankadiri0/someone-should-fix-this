@@ -176,16 +176,25 @@ async function main() {
   assert.match(me.id, /^[0-9a-f]{16}$/);
   assert.ok(!me.id.includes(googleSub));
   assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false });
-  assert.deepEqual((await call("GET", "/api/profile")).body.profile, { name: null, country: null, role: null, industries: null });
+  assert.deepEqual((await call("GET", "/api/profile")).body.profile, { name: null, country: null, gender: null, role: null, industries: null });
   assert.equal((await call("PUT", "/api/profile", { age: 3 })).body.error, "invalid_profile");
   assert.equal((await call("PUT", "/api/profile", { name: "x".repeat(101) })).body.error, "invalid_profile");
   assert.equal((await call("PUT", "/api/profile", { industries: "retail" })).body.error, "invalid_profile");
+  for (const bad of [{ country: "Ireland" }, { country: "XX" }, { country: 353 }, { gender: "other" }, { gender: true }]) {
+    assert.equal((await call("PUT", "/api/profile", bad)).body.error, "invalid_profile", JSON.stringify(bad));
+  }
   assert.equal((await call("PUT", "/api/profile", {}, { origin: "https://evil.example" })).status, 403);
-  assert.equal((await call("PUT", "/api/profile", {})).status, 200);
-  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, true);
-  r = await call("PUT", "/api/profile", { name: "  Ada  L ", country: "Ireland", industries: ["Retail", " retail ", "", "Health"] });
-  assert.deepEqual(r.body.profile, { name: "Ada L", country: "Ireland", role: null, industries: ["Retail", "retail", "Health"] });
+  r = await call("PUT", "/api/profile", {});
+  assert.deepEqual([r.status, r.body], [400, { error: "profile_required", missing: ["name", "gender"] }]);
+  r = await call("PUT", "/api/profile", { name: "Ada", gender: "" });
+  assert.deepEqual(r.body, { error: "profile_required", missing: ["gender"] });
+  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, false);
+  assert.equal((await call("POST", "/api/submissions", { text: "Train stations rarely say which carriage is quiet." })).body.error, "profile_incomplete");
+  r = await call("PUT", "/api/profile", { name: "  Ada  L ", country: " ie", gender: "non_binary", industries: ["Retail", " retail ", "", "Health"] });
+  assert.deepEqual(r.body.profile, { name: "Ada L", country: "IE", gender: "non_binary", role: null, industries: ["Retail", "retail", "Health"] });
+  assert.deepEqual((await call("GET", "/api/profile")).body.profile, r.body.profile);
   assert.equal((await call("GET", "/api/auth/me")).body.user.name, "Ada L");
+  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, true);
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
   assert.equal((await call("POST", "/api/submissions", { text: "Train stations rarely say which carriage is quiet." })).status, 401);
@@ -212,6 +221,7 @@ async function main() {
   assert.equal(qaUser.provider, "test");
   assert.match(qaUser.id, /^[0-9a-f]{16}$/);
   assert.notEqual(qaUser.id, me.id);
+  assert.equal(qaUser.profileComplete, false);
   delete process.env.VERCEL_ENV;
   delete process.env.TEST_SIGNIN_SECRET;
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
