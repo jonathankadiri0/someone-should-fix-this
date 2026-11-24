@@ -16,10 +16,17 @@
   </head>
   <body>
     <div class="page-shell">
-      <header class="site-header"><h1 class="wordmark">Someone Should Fix This</h1></header>
+      <header class="site-header">
+        <h1 class="wordmark">Someone Should Fix This</h1>
+        <div class="header-actions">
+          <button class="text-button" id="add-problem" type="button">Add a problem</button>
+          <button class="text-button" id="sign-out" type="button" hidden>Sign out</button>
+        </div>
+      </header>
       <main class="main-content">
         <section class="problem-area" aria-label="Problem">
           <p class="counter" id="counter">No. —</p>
+          <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
           <div class="problem-card" id="problem-card" aria-busy="true">
             <div class="problem-copy" aria-live="polite" aria-atomic="true">
               <p class="problem-statement is-status" id="problem">Loading…</p>
@@ -35,5 +42,44 @@
         <noscript><p class="noscript-message">This page needs JavaScript to shuffle problems.</p></noscript>
       </main>
     </div>
+
+    <dialog class="submission-dialog" id="submission-dialog" aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Add a problem</h2>
+      <div id="account-panel">
+        <p class="panel-description">Sign in to add a problem. Your username is never shown on the site.</p>
+        <form id="account-form" novalidate>
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="username-hint username-error" required>
+          <p class="field-hint" id="username-hint">3–20 characters: lowercase letters, numbers or _</p>
+          <p class="field-error" id="username-error" aria-live="polite"></p>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" aria-describedby="password-hint password-error" required>
+          <p class="field-hint" id="password-hint">At least 8 characters</p>
+          <p class="field-error" id="password-error" aria-live="polite"></p>
+          <p class="panel-message" id="account-message" aria-live="polite"></p>
+          <div class="panel-actions">
+            <button class="next-button" id="account-submit" type="submit">Sign in</button>
+            <button class="secondary-button" id="account-switch" type="button">Create an account</button>
+          </div>
+        </form>
+      </div>
+      <div id="writing-panel" hidden>
+        <form id="submission-form" novalidate>
+          <div id="writing-fields">
+            <label for="submission-text">Your problem</label>
+            <textarea id="submission-text" name="text" rows="4" maxlength="200" placeholder="One sentence about something that should be fixed." aria-describedby="character-count submission-rules"></textarea>
+            <p class="character-count" id="character-count">0/200</p>
+            <p class="field-hint" id="submission-rules">One sentence. Describe the problem, not a fix. No names or links.</p>
+          </div>
+          <p class="panel-message" id="submission-message" role="status" aria-live="polite" aria-atomic="true"></p>
+          <div class="panel-actions">
+            <button class="next-button" id="submission-submit" type="submit" disabled>Check and add</button>
+            <button class="next-button" id="see-problem" type="button" hidden>See it</button>
+            <button class="secondary-button" id="add-another" type="button" hidden>Add another</button>
+          </div>
+        </form>
+      </div>
+      <button class="secondary-button cancel-button" id="dialog-cancel" type="button">Cancel</button>
+    </dialog>
   </body>
 </html>

@@ -1,34 +1,109 @@
 "use strict";
 
-// History is separate from the bag: going back never consumes a fresh problem.
+async function apiRequest(path, options = {}, timeoutMs = 30000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(path, {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...options,
+      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+      signal: controller.signal
+    });
+    const data = response.status === 204 ? null : await response.json();
+    if (!response.ok) {
+      const error = new Error(data?.error || "request_failed");
+      error.code = data?.error || "request_failed";
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeProblem(problem) {
+  const item = typeof problem === "string" ? { text: problem, source: "seed" } : problem;
+  if (!item || typeof item.text !== "string" || !item.text.trim()) return null;
+  const text = item.text.trim();
+  return {
+    id: typeof item.id === "string" ? item.id : text,
+    text,
+    source: ["community", "generated"].includes(item.source) ? item.source : "seed"
+  };
+}
+
+// A growing bag and immutable visit history are intentionally separate.
 function createProblemDeck(problems, random = Math.random) {
-  let bag = [];
+  const catalog = [];
+  const byId = new Map();
+  const byText = new Map();
   const history = [];
+  const dealt = new Set();
+  let bag = [];
   let position = -1;
 
-  function refill() {
-    bag = problems.map((_, index) => index);
-    for (let i = bag.length - 1; i > 0; i -= 1) {
+  function shuffle(values) {
+    for (let i = values.length - 1; i > 0; i -= 1) {
       const j = Math.floor(random() * (i + 1));
-      [bag[i], bag[j]] = [bag[j], bag[i]];
+      [values[i], values[j]] = [values[j], values[i]];
     }
-    // pop() deals from the end. Swap its first draw to avoid a boundary repeat.
+    return values;
+  }
+
+  function indexOf(problem) {
+    const item = normalizeProblem(problem);
+    if (!item) return -1;
+    const known = byId.get(item.id) ?? byText.get(item.text.toLowerCase());
+    if (known !== undefined) return known;
+    const index = catalog.length;
+    byId.set(item.id, index);
+    byText.set(item.text.toLowerCase(), index);
+    catalog.push(item);
+    return index;
+  }
+
+  function add(incoming) {
+    const added = [];
+    for (const problem of incoming) {
+      const before = catalog.length;
+      const index = indexOf(problem);
+      if (catalog.length > before) added.push(index);
+    }
+    if (added.length) bag = shuffle([...bag.filter((index) => !dealt.has(index)), ...added]);
+    return added.length;
+  }
+
+  function refill() {
+    bag = shuffle(catalog.map((_, index) => index));
     const last = bag.length - 1;
-    if (bag.length > 1 && bag[last] === history[history.length - 1]) {
+    if (bag.length > 1 && bag[last] === history[position]) {
       const other = Math.floor(random() * last);
       [bag[last], bag[other]] = [bag[other], bag[last]];
     }
   }
 
   function current() {
-    return { problem: problems[history[position]], number: position + 1, canGoBack: position > 0 };
+    const item = catalog[history[position]];
+    return { item, problem: item?.text, number: position + 1, canGoBack: position > 0 };
   }
 
+  add(problems);
   return {
+    add,
+    get remaining() { return bag.length; },
+    get hasForward() { return position < history.length - 1; },
+    get texts() { return catalog.map((item) => item.text); },
     next() {
       if (position === history.length - 1) {
         if (!bag.length) refill();
-        history.push(bag.pop());
+        if (!bag.length) return null;
+        const index = bag.pop();
+        dealt.add(index);
+        history.push(index);
       }
       position += 1;
       return current();
@@ -36,23 +111,80 @@ function createProblemDeck(problems, random = Math.random) {
     back() {
       if (position > 0) position -= 1;
       return current();
+    },
+    show(problem) {
+      const index = indexOf(problem);
+      if (index < 0) return null;
+      if (history[position] === index) return current();
+      dealt.add(index);
+      bag = bag.filter((entry) => entry !== index);
+      history.splice(position + 1, 0, index);
+      position += 1;
+      return current();
     }
   };
 }
 
 (() => {
-  const card = document.getElementById("problem-card");
-  const statement = document.getElementById("problem");
-  const counter = document.getElementById("counter");
-  const spokenCounter = document.getElementById("spoken-counter");
-  const nextButton = document.getElementById("next-button");
-  const backButton = document.getElementById("back-button");
+  const byId = (id) => document.getElementById(id);
+  const card = byId("problem-card");
+  const statement = byId("problem");
+  const counter = byId("counter");
+  const spokenCounter = byId("spoken-counter");
+  const nextButton = byId("next-button");
+  const backButton = byId("back-button");
+  const dialog = byId("submission-dialog");
+  const addButton = byId("add-problem");
+  const signOutButton = byId("sign-out");
+  const accountPanel = byId("account-panel");
+  const accountForm = byId("account-form");
+  const username = byId("username");
+  const password = byId("password");
+  const usernameError = byId("username-error");
+  const passwordError = byId("password-error");
+  const accountMessage = byId("account-message");
+  const accountSubmit = byId("account-submit");
+  const accountSwitch = byId("account-switch");
+  const writingPanel = byId("writing-panel");
+  const submissionForm = byId("submission-form");
+  const writingFields = byId("writing-fields");
+  const submissionText = byId("submission-text");
+  const characterCount = byId("character-count");
+  const submissionMessage = byId("submission-message");
+  const submissionSubmit = byId("submission-submit");
+  const seeButton = byId("see-problem");
+  const addAnotherButton = byId("add-another");
+  const reasons = {
+    too_short: "It's too short. Say a bit more about the problem.",
+    too_long: "Keep it under 200 characters.",
+    not_one_sentence: "Keep it to one sentence.",
+    question: "Write it as a statement, not a question.",
+    has_link_or_contact: "Leave out links, emails, phone numbers and handles.",
+    shouting: "Please don't write it in capitals.",
+    not_a_problem: "It reads as a solution or an idea, not a problem.",
+    too_personal: "It's about one situation. Make it a problem many people have.",
+    names_someone: "It names or targets a person, company or group.",
+    unsafe: "It includes content we don't publish.",
+    unclear: "We couldn't tell what the problem is. Try saying it more plainly."
+  };
+  const unavailable = "We couldn't check it right now. Try again in a minute.";
   let deck = null;
-  let loading = false;
+  let useApi = false;
+  let prefetchPromise = null;
+  let prefetchAttempted = false;
+  let navigating = false;
+  let navigationVersion = 0;
   let touchStart = null;
+  let user = null;
+  let authVersion = 0;
+  let creatingAccount = false;
+  let accountBusy = false;
+  let submissionState = "writing";
+  let selectedProblem = null;
 
-  // Reserve the tallest statement at this width so controls never jump.
-  function reserveCardSpace(problems) {
+  // Measure using the exact typography/width of the visible card.
+  function reserveCardSpace() {
+    if (!deck) return;
     const measure = document.createElement("p");
     const cardStyle = getComputedStyle(card);
     measure.className = "problem-statement";
@@ -63,8 +195,8 @@ function createProblemDeck(problems, random = Math.random) {
     });
     document.body.append(measure);
     let height = 0;
-    for (const problem of problems) {
-      measure.textContent = problem;
+    for (const text of deck.texts) {
+      measure.textContent = text;
       height = Math.max(height, measure.getBoundingClientRect().height);
     }
     measure.remove();
@@ -72,71 +204,371 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function render(state) {
+    if (!state) return;
     statement.textContent = state.problem;
     statement.classList.remove("is-status", "is-entering");
-    // Restart the small entrance animation even when navigating quickly.
     void statement.offsetWidth;
     statement.classList.add("is-entering");
-    counter.textContent = `No. ${state.number}`;
+    const source = state.item.source === "community" ? "Added by a reader"
+      : state.item.source === "generated" ? "AI-generated" : "";
+    counter.textContent = `No. ${state.number}${source ? ` · ${source}` : ""}`;
     spokenCounter.textContent = `Problem number ${state.number}.`;
+    byId("feed-message").textContent = "";
+    nextButton.disabled = false;
     backButton.disabled = !state.canGoBack;
+    card.setAttribute("aria-busy", "false");
   }
 
-  function next() {
-    if (deck) render(deck.next());
+  function readBatch(data) {
+    if (!Array.isArray(data?.problems)) throw new Error("Invalid problem batch");
+    const problems = data.problems.map(normalizeProblem).filter(Boolean);
+    if (!problems.length) throw new Error("Empty problem batch");
+    return problems;
+  }
+
+  async function loadSeeds() {
+    const data = await apiRequest("/problems.json", {}, 5000);
+    if (!Array.isArray(data) || data.some((line) => typeof line !== "string")) throw new Error("Invalid problems");
+    return data.map(normalizeProblem).filter(Boolean);
+  }
+
+  function prefetch() {
+    if (!useApi || !deck || deck.remaining > 3 || prefetchAttempted || prefetchPromise) return prefetchPromise;
+    prefetchAttempted = true;
+    prefetchPromise = apiRequest("/api/problems?count=10")
+      .then(readBatch)
+      .then((problems) => {
+        if (deck.add(problems)) {
+          prefetchAttempted = false;
+          reserveCardSpace();
+        }
+      })
+      .catch(async () => {
+        useApi = false;
+        try {
+          deck.add(await loadSeeds());
+          reserveCardSpace();
+        } catch { /* Keep already-loaded problems if both sources are down. */ }
+      })
+      .finally(() => { prefetchPromise = null; });
+    return prefetchPromise;
+  }
+
+  async function next() {
+    if (!deck || navigating || dialog.open) return;
+    if (deck.hasForward) {
+      render(deck.next());
+      return;
+    }
+    prefetch();
+    const version = ++navigationVersion;
+    if (!deck.remaining && prefetchPromise) {
+      navigating = true;
+      statement.textContent = "Finding another one…";
+      byId("feed-message").textContent = "Finding another one…";
+      statement.classList.add("is-status");
+      card.setAttribute("aria-busy", "true");
+      nextButton.disabled = true;
+      backButton.disabled = true;
+      let timer;
+      await Promise.race([
+        prefetchPromise,
+        new Promise((resolve) => { timer = setTimeout(resolve, 5000); })
+      ]);
+      clearTimeout(timer);
+      if (version !== navigationVersion) return;
+      navigating = false;
+    }
+    const refilling = !deck.remaining;
+    render(deck.next());
+    if (refilling) prefetchAttempted = false;
+    prefetch();
   }
 
   function back() {
-    if (deck) render(deck.back());
+    if (deck && !navigating && !dialog.open) render(deck.back());
   }
 
   async function loadProblems() {
-    if (loading) return;
-    loading = true;
-    nextButton.disabled = true;
-    card.setAttribute("aria-busy", "true");
-    statement.textContent = "Loading…";
+    let problems;
     try {
-      const response = await fetch("/problems.json");
-      if (!response.ok) throw new Error("Problems could not be loaded.");
-      const data = await response.json();
-      if (!Array.isArray(data) || data.some((line) => typeof line !== "string")) {
-        throw new Error("Problems must be an array of strings.");
+      try {
+        problems = readBatch(await apiRequest("/api/problems?count=10", {}, 5000));
+        useApi = true;
+      } catch {
+        problems = await loadSeeds();
       }
-      const problems = [...new Set(data.map((line) => line.trim()).filter(Boolean))];
       if (!problems.length) {
         statement.textContent = "No problems yet. Which is its own kind of problem.";
         return;
       }
       deck = createProblemDeck(problems);
-      reserveCardSpace(problems);
-      let width = window.innerWidth;
-      window.addEventListener("resize", () => {
-        if (width === window.innerWidth) return;
-        width = window.innerWidth;
-        reserveCardSpace(problems);
-      });
+      reserveCardSpace();
       render(deck.next());
+      prefetch();
     } catch {
-      deck = null;
       statement.textContent = "Couldn't load the problems. Refresh to try again.";
       statement.classList.add("is-status");
     } finally {
-      loading = false;
-      nextButton.disabled = !deck;
       card.setAttribute("aria-busy", "false");
     }
   }
 
+  function showPanel() {
+    accountPanel.hidden = Boolean(user);
+    writingPanel.hidden = !user;
+    signOutButton.hidden = !user;
+    if (dialog.open) focusPanel();
+  }
+
+  function focusPanel() {
+    if (!dialog.open) return;
+    if (!user) username.focus();
+    else if (submissionState === "approved") seeButton.focus();
+    else submissionText.focus();
+  }
+
+  function openDialog() {
+    showPanel();
+    if (!dialog.open) dialog.showModal();
+    focusPanel();
+  }
+
+  function clearAccountErrors() {
+    usernameError.textContent = "";
+    passwordError.textContent = "";
+    accountMessage.textContent = "";
+    username.removeAttribute("aria-invalid");
+    password.removeAttribute("aria-invalid");
+  }
+
+  function updateSubmissionControls() {
+    const length = submissionText.value.trim().length;
+    const checking = submissionState === "checking";
+    characterCount.textContent = `${submissionText.value.length}/200`;
+    submissionText.readOnly = checking;
+    submissionForm.setAttribute("aria-busy", String(checking));
+    submissionSubmit.disabled = checking || length < 10 || length > 200;
+    submissionSubmit.textContent = checking ? "Checking…"
+      : submissionState === "rejected" || submissionState === "duplicate" ? "Try again" : "Check and add";
+  }
+
+  function resetSubmission() {
+    submissionState = "writing";
+    selectedProblem = null;
+    submissionText.value = "";
+    submissionMessage.textContent = "";
+    writingFields.hidden = false;
+    submissionSubmit.hidden = false;
+    seeButton.hidden = true;
+    addAnotherButton.hidden = true;
+    updateSubmissionControls();
+    if (dialog.open) submissionText.focus();
+  }
+
+  function showSubmissionResult(result) {
+    selectedProblem = normalizeProblem(result.problem);
+    if (result.status === "approved" && selectedProblem) {
+      submissionState = "approved";
+      submissionMessage.textContent = "Added. It's in the shuffle now.";
+      writingFields.hidden = true;
+      submissionSubmit.hidden = true;
+      seeButton.hidden = false;
+      addAnotherButton.hidden = false;
+      if (deck) {
+        deck.add([selectedProblem]);
+        reserveCardSpace();
+      }
+      if (dialog.open && user) seeButton.focus();
+    } else if (result.reason === "duplicate" && selectedProblem) {
+      submissionState = "duplicate";
+      submissionMessage.textContent = "That one's already on the site.";
+      seeButton.hidden = false;
+    } else {
+      submissionState = "rejected";
+      selectedProblem = null;
+      const reason = Object.prototype.hasOwnProperty.call(reasons, result.reason)
+        ? reasons[result.reason] : "It doesn't fit what we publish.";
+      submissionMessage.textContent = `Not added: ${reason}`;
+    }
+    updateSubmissionControls();
+  }
+
+  addButton.addEventListener("click", openDialog);
+  byId("dialog-cancel").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    password.value = "";
+    touchStart = null;
+    addButton.focus();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const controls = [...dialog.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)")]
+      .filter((control) => control.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  accountSwitch.addEventListener("click", () => {
+    if (accountBusy) return;
+    creatingAccount = !creatingAccount;
+    clearAccountErrors();
+    password.value = "";
+    password.autocomplete = creatingAccount ? "new-password" : "current-password";
+    accountSubmit.textContent = creatingAccount ? "Create account" : "Sign in";
+    accountSwitch.textContent = creatingAccount ? "Sign in instead" : "Create an account";
+    username.focus();
+  });
+
+  accountForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (accountBusy) return;
+    clearAccountErrors();
+    const name = username.value.trim();
+    if (!/^[a-z0-9_]{3,20}$/.test(name)) {
+      usernameError.textContent = "Use 3–20 lowercase letters, numbers or _.";
+      username.setAttribute("aria-invalid", "true");
+      password.value = "";
+      username.focus();
+      return;
+    }
+    if (password.value.length < 8) {
+      passwordError.textContent = "Use at least 8 characters.";
+      password.setAttribute("aria-invalid", "true");
+      password.value = "";
+      password.focus();
+      return;
+    }
+    accountBusy = true;
+    const version = ++authVersion;
+    accountForm.setAttribute("aria-busy", "true");
+    accountSubmit.disabled = accountSwitch.disabled = username.disabled = password.disabled = true;
+    try {
+      const data = await apiRequest(`/api/auth/${creatingAccount ? "signup" : "login"}`, {
+        method: "POST", body: JSON.stringify({ username: name, password: password.value })
+      });
+      if (!data?.user) throw new Error("Invalid session");
+      if (version !== authVersion) return;
+      user = data.user;
+      showPanel();
+      focusPanel();
+    } catch (error) {
+      if (error.code === "username_taken" || error.code === "invalid_username") {
+        usernameError.textContent = error.code === "username_taken"
+          ? "That username is taken." : "Use 3–20 lowercase letters, numbers or _.";
+        username.setAttribute("aria-invalid", "true");
+      } else if (error.code === "invalid_password") {
+        passwordError.textContent = "Use at least 8 characters.";
+        password.setAttribute("aria-invalid", "true");
+      } else {
+        accountMessage.textContent = error.code === "invalid_credentials"
+          ? "That username and password don't match." : "Sign-in didn't work. Try again.";
+      }
+    } finally {
+      password.value = "";
+      accountBusy = false;
+      accountForm.setAttribute("aria-busy", "false");
+      accountSubmit.disabled = accountSwitch.disabled = username.disabled = password.disabled = false;
+    }
+  });
+
+  signOutButton.addEventListener("click", async () => {
+    signOutButton.disabled = true;
+    ++authVersion;
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
+      user = null;
+      showPanel();
+      clearAccountErrors();
+      const version = authVersion;
+      apiRequest("/api/auth/me").then((data) => {
+        if (version !== authVersion) return;
+        user = data?.user || null;
+        showPanel();
+      }).catch(() => { /* Logout already cleared the server session. */ });
+    } catch {
+      openDialog();
+      submissionMessage.textContent = "Sign-out didn't work. Try again.";
+    } finally {
+      signOutButton.disabled = false;
+    }
+  });
+
+  submissionText.addEventListener("input", () => {
+    if (submissionText.value.length > 200) submissionText.value = submissionText.value.slice(0, 200);
+    if (submissionState === "duplicate") {
+      submissionState = "writing";
+      selectedProblem = null;
+      seeButton.hidden = true;
+      submissionMessage.textContent = "";
+    }
+    updateSubmissionControls();
+  });
+
+  submissionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = submissionText.value.trim();
+    if (submissionState === "checking" || text.length < 10 || text.length > 200) return;
+    if (!user) {
+      showPanel();
+      focusPanel();
+      return;
+    }
+    submissionState = "checking";
+    submissionMessage.textContent = "Checking…";
+    seeButton.hidden = true;
+    selectedProblem = null;
+    updateSubmissionControls();
+    try {
+      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify({ text }) });
+      if (!["approved", "rejected"].includes(data?.status)) throw new Error("Invalid submission result");
+      showSubmissionResult(data);
+    } catch (error) {
+      submissionState = "rejected";
+      if (error.status === 401 || error.code === "not_signed_in") {
+        ++authVersion;
+        user = null;
+        submissionMessage.textContent = "";
+        accountMessage.textContent = "Your sign-in expired. Sign in again to add a problem.";
+        showPanel();
+        focusPanel();
+      } else {
+        submissionMessage.textContent = error.code === "rate_limited"
+          ? "That's the limit for now. Try again in an hour."
+          : error.code === "invalid_text" ? "Keep it between 10 and 200 characters." : unavailable;
+      }
+      updateSubmissionControls();
+    }
+  });
+
+  seeButton.addEventListener("click", () => {
+    if (!selectedProblem) return;
+    ++navigationVersion;
+    navigating = false;
+    if (!deck) deck = createProblemDeck([selectedProblem]);
+    render(deck.show(selectedProblem));
+    reserveCardSpace();
+    dialog.close();
+    prefetch();
+  });
+  addAnotherButton.addEventListener("click", resetSubmission);
+
   nextButton.addEventListener("click", next);
   backButton.addEventListener("click", back);
-
   document.addEventListener("keydown", (event) => {
-    if (!deck || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
-    // Suppress native Space activation too: the shortcut always deals once,
-    // including when the previous-problem button has focus.
+    if (dialog.open || !deck || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+    if (event.target instanceof Element) {
+      const button = event.target.closest("button");
+      if (button && button !== nextButton && button !== backButton) return;
+    }
     if (event.code === "Space" || event.key === "ArrowRight") {
       event.preventDefault();
       if (!event.repeat) next();
@@ -147,13 +579,11 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   card.addEventListener("touchstart", (event) => {
-    touchStart = event.touches.length === 1
-      ? { x: event.touches[0].clientX, y: event.touches[0].clientY }
-      : null;
+    touchStart = !dialog.open && event.touches.length === 1
+      ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
   }, { passive: true });
-
   card.addEventListener("touchend", (event) => {
-    if (!touchStart || event.changedTouches.length !== 1) return;
+    if (dialog.open || !touchStart || event.changedTouches.length !== 1) return;
     const dx = event.changedTouches[0].clientX - touchStart.x;
     const dy = event.changedTouches[0].clientY - touchStart.y;
     touchStart = null;
@@ -161,7 +591,29 @@ function createProblemDeck(problems, random = Math.random) {
     if (dx < 0) next();
     else back();
   }, { passive: true });
-
   card.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
+
+  let width = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (width === window.innerWidth) return;
+    width = window.innerWidth;
+    reserveCardSpace();
+  });
+  function fitDialog() {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    dialog.style.setProperty("--dialog-height", `${Math.max(200, viewport.height - 24)}px`);
+    dialog.style.setProperty("--keyboard-offset", `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+  }
+  window.visualViewport?.addEventListener("resize", fitDialog);
+  window.visualViewport?.addEventListener("scroll", fitDialog);
+  fitDialog();
+
+  const initialAuthVersion = authVersion;
+  apiRequest("/api/auth/me").then((data) => {
+    if (initialAuthVersion !== authVersion) return;
+    user = data?.user || null;
+    showPanel();
+  }).catch(() => { /* Browsing still works without the account service. */ });
   loadProblems();
 })();
