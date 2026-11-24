@@ -223,6 +223,8 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 .card-label { color: #696344; font-size: 8px; font-weight: 600; letter-spacing: 1px; }
 .provider-button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 18px; border: 1px solid var(--back-border); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; }
 .provider-button:hover { background: var(--paper); }
+#account-message { margin: 0 0 20px; }
+#account-message:empty { display: none; }
 .profile-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }
 .profile-intro .panel-description { flex: 1; min-width: 180px; margin: 0; font-size: 12px; }
 .profile-intro .secondary-button { flex-shrink: 0; }
