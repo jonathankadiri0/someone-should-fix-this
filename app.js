@@ -315,7 +315,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function back() {
-    if (deck && !dialog.open) render(deck.back(), -1);
+    if (deck && !dialog.open && !backButton.disabled) render(deck.back(), -1);
   }
 
   async function loadProblems() {
