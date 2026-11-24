@@ -28,7 +28,7 @@ test('bundled seed records stay in sync with backend IDs and source statements',
   assert.deepEqual(records, require('../problems.json').map((text) => toProblem(text, 'seed')));
 });
 
-test("heart accessible name says I'd pay for a fix with singular and plural counts", async () => {
+test("reaction accessible names describe singular and plural counts", async () => {
   const elements = new Map();
   const document = { getElementById(id) {
     if (!elements.has(id)) {
@@ -49,13 +49,17 @@ test("heart accessible name says I'd pay for a fix with singular and plural coun
     async request(url) {
       assert.match(url, /^\/api\/reactions\?ids=/);
       const id = url.split('=')[1];
-      return { counts: { [id]: { like: id === 'single' ? 1 : 2 } } };
+      const count = id === 'single' ? 1 : 2;
+      return { counts: { [id]: { like: count, haveThisToo: count, repost: count, score: 9 } } };
     }
   });
   for (const [id, count] of [['single', 1], ['plural', 2]]) {
     engagement.show({ item: { id }, number: 1 });
     await new Promise(setImmediate);
-    assert.equal(elements.get('would-pay').attributes.get('aria-label'), `I'd pay for a fix, ${count} would pay for a fix`);
+    assert.equal(elements.get('would-pay').attributes.get('aria-label'), `I’d pay for a fix, ${count} would pay for a fix`);
+    assert.equal(elements.get('have-this-too').attributes.get('aria-label'), `Same here — I have this problem too, ${count} ${count === 1 ? 'has' : 'have'} this problem too`);
+    assert.equal(elements.get('share-problem').attributes.get('aria-label'), `Repost this problem, ${count} ${count === 1 ? 'repost' : 'reposts'}`);
+    assert.equal(elements.get('problem-score').textContent, 'Score: 9');
   }
 });
 

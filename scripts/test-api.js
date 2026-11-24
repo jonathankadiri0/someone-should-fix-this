@@ -443,6 +443,7 @@ async function main() {
   assert.ok(html.includes(`<meta property="og:image" content="${base}/api/og/${translated.id}">`));
   assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'));
   assert.ok(html.includes('<a href="/">Browse more problems</a>'));
+  assert.ok(html.includes('<h1 class="wordmark" aria-label="Someone Should Fix This"><span>someone should fix this<span class="brand-period">.</span></span></h1>'));
 
   const og = await realFetch(`${base}/api/og/${seed.id}`);
   assert.equal(og.status, 200);
