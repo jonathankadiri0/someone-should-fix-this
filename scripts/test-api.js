@@ -8,6 +8,10 @@ const assert = require("node:assert/strict");
 
 process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.SUBMISSIONS_PER_HOUR = "13";
+process.env.GOOGLE_CLIENT_ID = "client-1";
+process.env.GOOGLE_CLIENT_SECRET = "secret-1";
+let googleSub = "";
+let googleIdToken = null;
 const realFetch = globalThis.fetch;
 const generatedPool = [
   "bus timetables at rural stops are rarely updated when routes change",
@@ -18,6 +22,14 @@ const generatedPool = [
 ];
 let aiDown = false;
 globalThis.fetch = async (url, init) => {
+  if (String(url) === "https://oauth2.googleapis.com/token") {
+    const form = new URLSearchParams(String(init.body));
+    if (form.get("code") !== "good-code" || !form.get("code_verifier")) return new Response("{}", { status: 400 });
+    const claims = { iss: "https://accounts.google.com", aud: "client-1", sub: googleSub, given_name: "Ada",
+      exp: Math.floor(Date.now() / 1000) + 600 };
+    const token = googleIdToken || `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
+    return new Response(JSON.stringify({ id_token: token }), { status: 200 });
+  }
   if (!String(url).startsWith("https://api.anthropic.com/")) return realFetch(url, init);
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
@@ -40,8 +52,9 @@ globalThis.fetch = async (url, init) => {
 
 const routes = {
   "/api/problems": require("../api/problems"),
-  "/api/auth/signup": require("../api/auth/signup"),
-  "/api/auth/login": require("../api/auth/login"),
+  "/api/auth/google": require("../api/auth/google/index"),
+  "/api/auth/google/callback": require("../api/auth/google/callback"),
+  "/api/profile": require("../api/profile"),
   "/api/auth/logout": require("../api/auth/logout"),
   "/api/auth/me": require("../api/auth/me"),
   "/api/submissions": require("../api/submissions/index")
@@ -60,12 +73,30 @@ async function main() {
     const res = await realFetch(base + path, {
       method,
       headers: { origin: base, "content-type": "application/json", cookie, ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "manual"
     });
-    const set = res.headers.get("set-cookie");
-    if (set) cookie = set.split(";")[0];
+    const cookies = res.headers.getSetCookie();
+    const session = cookies.find((c) => c.startsWith("ssft_session="));
+    if (session) cookie = session.split(";")[0];
     const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null, setCookie: set };
+    return { status: res.status, body: text && res.status !== 302 ? JSON.parse(text) : null, setCookie: session,
+      cookies, location: res.headers.get("location") };
+  }
+  async function googleSignIn(returnTo, code = "good-code") {
+    const start = await call("GET", `/api/auth/google?return=${encodeURIComponent(returnTo)}`);
+    assert.equal(start.status, 302);
+    const authorize = new URL(start.location);
+    assert.equal(authorize.origin + authorize.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+    assert.equal(authorize.searchParams.get("redirect_uri"), `${base}/api/auth/google/callback`);
+    assert.equal(authorize.searchParams.get("code_challenge_method"), "S256");
+    const stateCookie = start.cookies.find((c) => c.startsWith("ssft_oauth="));
+    assert.match(stateCookie, /HttpOnly/);
+    assert.match(stateCookie, /Path=\/api\/auth\/google/);
+    const state = authorize.searchParams.get("state");
+    return { state, stateCookie: stateCookie.split(";")[0], finish: (overrides = {}) => call("GET",
+      `/api/auth/google/callback?code=${code}&state=${overrides.state ?? state}${overrides.error ? `&error=${overrides.error}` : ""}`,
+      undefined, { cookie: [cookie, overrides.noCookie ? "" : stateCookie.split(";")[0]].filter(Boolean).join("; ") }) };
   }
   const user = `t${Date.now().toString(36)}`;
 
@@ -79,21 +110,56 @@ async function main() {
   assert.ok(r.body.problems.every((p) => ["seed", "community", "generated"].includes(p.source)));
 
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
-  assert.equal((await call("POST", "/api/auth/signup", { username: "Bad Name!", password: "password123" })).body.error, "invalid_username");
-  assert.equal((await call("POST", "/api/auth/signup", { username: user, password: "1234567" })).body.error, "invalid_password");
-  assert.equal((await call("POST", "/api/auth/signup", { username: user, password: "password123" }, { origin: "https://evil.example" })).status, 403);
-  r = await call("POST", "/api/auth/signup", { username: user, password: "password123" });
-  assert.equal(r.status, 201);
+  assert.equal((await call("GET", "/api/profile")).status, 401);
+  googleSub = `sub-${user}`;
+
+  let flow = await googleSignIn("//evil.example/path");
+  r = await flow.finish();
+  assert.equal(r.location, "/", "open redirects must collapse to /");
+  assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish({ state: "forged" })).location, "/x?auth_error=failed");
+  assert.equal((await call("GET", "/api/auth/me")).body.user, null);
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish({ noCookie: true })).location, "/?auth_error=failed");
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish({ error: "access_denied" })).location, "/x?auth_error=cancelled");
+  flow = await googleSignIn("/x", "bad-code");
+  assert.equal((await flow.finish()).location, "/x?auth_error=failed");
+  googleIdToken = `x.${Buffer.from(JSON.stringify({ iss: "https://accounts.google.com", aud: "other", sub: "s",
+    exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url")}.y`;
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish()).location, "/x?auth_error=failed", "wrong audience must be rejected");
+  googleIdToken = null;
+
+  flow = await googleSignIn("/?add=1");
+  r = await flow.finish();
+  assert.equal(r.location, "/?add=1");
   assert.match(r.setCookie, /HttpOnly/i);
   assert.match(r.setCookie, /Secure/i);
   assert.match(r.setCookie, /SameSite=Lax/i);
-  assert.equal((await call("POST", "/api/auth/signup", { username: user, password: "password123" })).body.error, "username_taken");
-  assert.equal((await call("GET", "/api/auth/me")).body.user.username, user);
+  assert.ok(r.cookies.some((c) => c.startsWith("ssft_oauth=;") && /Max-Age=0/.test(c)), "state cookie is cleared");
+  const me = (await call("GET", "/api/auth/me")).body.user;
+  assert.match(me.id, /^[0-9a-f]{16}$/);
+  assert.ok(!me.id.includes(googleSub));
+  assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false });
+  assert.deepEqual((await call("GET", "/api/profile")).body.profile, { name: null, country: null, role: null, industries: null });
+  assert.equal((await call("PUT", "/api/profile", { age: 3 })).body.error, "invalid_profile");
+  assert.equal((await call("PUT", "/api/profile", { name: "x".repeat(101) })).body.error, "invalid_profile");
+  assert.equal((await call("PUT", "/api/profile", { industries: "retail" })).body.error, "invalid_profile");
+  assert.equal((await call("PUT", "/api/profile", {}, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await call("PUT", "/api/profile", {})).status, 200);
+  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, true);
+  r = await call("PUT", "/api/profile", { name: "  Ada  L ", country: "Ireland", industries: ["Retail", " retail ", "", "Health"] });
+  assert.deepEqual(r.body.profile, { name: "Ada L", country: "Ireland", role: null, industries: ["Retail", "retail", "Health"] });
+  assert.equal((await call("GET", "/api/auth/me")).body.user.name, "Ada L");
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
   assert.equal((await call("POST", "/api/submissions", { text: "Train stations rarely say which carriage is quiet." })).status, 401);
-  assert.equal((await call("POST", "/api/auth/login", { username: user, password: "wrongpass1" })).status, 401);
-  assert.equal((await call("POST", "/api/auth/login", { username: user, password: "password123" })).status, 200);
+  r = await (await googleSignIn("/")).finish();
+  assert.deepEqual((await call("GET", "/api/auth/me")).body.user, { ...me, name: "Ada L", profileComplete: true },
+    "returning users keep their id and profile");
 
   const unique = `train stations in ${user} rarely say which carriage will be least crowded `;
   r = await call("POST", "/api/submissions", { text: unique });

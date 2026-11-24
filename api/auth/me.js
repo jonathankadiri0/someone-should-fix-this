@@ -7,5 +7,5 @@ const auth = require("../_lib/auth");
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET"])) return;
   const user = store.configured() ? await auth.currentUser(req) : null;
-  send(res, 200, { user });
+  send(res, 200, { user: auth.publicUser(user) });
 });
