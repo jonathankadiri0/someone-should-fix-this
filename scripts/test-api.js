@@ -722,11 +722,13 @@ async function main() {
   googleNameClaims = { name: "Aoife Example", given_name: "Aoife", email: "fixture@example.test" };
   assert.equal((await (await googleSignIn("/")).finish()).location, "/");
   assert.equal((await call("PUT", "/api/profile", { name: "Aoife Example", gender: "prefer_not_to_say" })).status, 200);
+  const displayedAccount = (await call("GET", "/api/auth/me")).body.user.id;
+  let accountId = displayedAccount;
   const preferences = async () => (await call("GET", "/api/profile")).body.preferences;
   assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: false });
   const anonymousText = "Small bakeries waste bread when event orders change at short notice.";
   const namedText = "Workshop owners lose time when customers miss their scheduled repair pickups.";
-  const submission = (text, fields) => call("POST", "/api/submissions", { text, ...fields });
+  const submission = (text, fields) => call("POST", "/api/submissions", { text, accountId, ...fields });
   assert.equal((await submission(namedText, { showFirstName: "true" })).status, 400);
   const anonymousCard = (await submission(anonymousText, { spottedBy: "Untrusted Name" })).body.problem;
   assert.deepEqual(anonymousCard, toProblem(anonymousText, "community"));
@@ -789,7 +791,9 @@ async function main() {
   googleNameClaims = { name: "Display Name", given_name: "A." };
   assert.equal((await (await googleSignIn("/")).finish()).location, "/");
   assert.equal((await call("PUT", "/api/profile", { name: "Display Name", gender: "prefer_not_to_say" })).status, 200);
-  assert.equal((await call("GET", "/api/auth/me")).body.user.canShowFirstName, false);
+  const unattributableAccount = (await call("GET", "/api/auth/me")).body.user;
+  assert.equal(unattributableAccount.canShowFirstName, false);
+  accountId = unattributableAccount.id;
   const noFirstNameText = "Repair cafés run out of common parts because volunteers cannot see what is in stock.";
   assert.deepEqual((await submission(noFirstNameText, { showFirstName: true })).body.problem,
     toProblem(noFirstNameText, "community"));
@@ -802,6 +806,21 @@ async function main() {
     assert.deepEqual(result.problem, toProblem(noFirstNameText, "community"));
     assert.equal((await preferences()).showFirstName, true);
   }
+  googleSub = `replacement-${user}`;
+  googleNameClaims = { name: "Nora Example", given_name: "Nora" };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Nora Example", gender: "prefer_not_to_say" })).status, 200);
+  const staleText = "Small hotels lose bookings when front desks miss room availability updates.";
+  const beforeStaleChecks = anthropicCalls;
+  const stale = await submission(staleText, { accountId: displayedAccount, showFirstName: true });
+  assert.deepEqual([stale.status, stale.body], [409, { error: "account_changed" }]);
+  assert.equal((await submission(staleText, { accountId: undefined, showFirstName: true })).status, 409);
+  assert.equal(anthropicCalls, beforeStaleChecks);
+  assert.equal((await preferences()).showFirstName, false);
+  assert.equal(await store.redis("LLEN", `submissions:user:g_${googleSub}`), 0);
+  assert.equal(await store.redis("GET", `rl:submit:g_${googleSub}:${Math.floor(Date.now() / 3600000)}`), null);
+  assert.equal(await store.redis("HGET", INDEX, problemId(staleText)), null);
+  console.log("Stale account consent rejected before quota use, AI checks or writes.");
   console.log("Spotter attribution passed (first-name eligibility, feed/ranking/share/OG, and private leaderboard).");
   await checkPublicReadGuards(base);
 
@@ -821,7 +840,9 @@ async function main() {
     const blockedText = "Small farms struggle to find refrigerated storage during peak harvest.";
     const blocked = await submit(blockedText);
     assert.deepEqual([blocked.status, blocked.body], [503, { error: "daily_limit_reached", retryAfter: 86400 }]);
-    assert.equal((await submit(unique)).body.reason, "duplicate");
+    const duplicate = (await submit(unique)).body;
+    assert.equal(duplicate.reason, "duplicate");
+    assert.equal(duplicate.problem.id, approved.id);
     assert.equal((await submit("Why do rural stations close so early?")).body.reason, "question");
     assert.equal(anthropicCalls, priorChecks + 1, "Exhausted, duplicate and invalid attempts must not call Anthropic");
 
