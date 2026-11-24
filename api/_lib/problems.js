@@ -65,8 +65,14 @@ async function findExisting(text) {
 async function save(problem, extra = {}) {
   const key = dedupeKey(problem.text);
   const added = await store.redis("HSETNX", INDEX, key, JSON.stringify({ ...problem, ...extra }));
-  if (added === 1) await store.redis("HSET", POOLS[problem.source], problem.id, problem.text);
-  return added === 1;
+  if (added !== 1) return false;
+  try {
+    await store.redis("HSET", POOLS[problem.source], problem.id, problem.text);
+  } catch (error) {
+    await store.redis("HDEL", INDEX, key).catch(() => {});
+    throw error;
+  }
+  return true;
 }
 
 module.exports = {
