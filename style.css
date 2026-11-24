@@ -63,8 +63,8 @@ button:disabled { cursor: default; }
 .field-error:empty, .panel-message:empty { display: none; }
 .panel-message { margin: 20px 0 0; }
 .panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
-.secondary-button { min-height: 44px; padding: 10px 4px; border: 0; color: var(--muted); background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
-.secondary-button:hover { color: var(--ink); text-decoration: underline; }
+.secondary-button { min-height: 44px; padding: 10px 16px; border: 1px solid var(--back-border); border-radius: 7px; color: var(--ink); background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
+.secondary-button:hover { background: var(--back-hover); }
 .cancel-button { display: block; margin: 20px 0 0 auto; }
 @keyframes appear { from { opacity: .3; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @media (hover: hover) {
