@@ -39,7 +39,7 @@ project, then run `vercel --prod` from the repository root.
 
 The `/api` folder holds Vercel functions in plain Node. Only the social card image requires an npm dependency.
 
-- `GET /api/problems?count=10` returns `{problems:[{id,text,source}]}`, where `source` is `seed`, `community` or `generated`. It serves stored and seed cards by default. If generation is explicitly enabled, Anthropic can fill a shortfall in the stored pool.
+- `GET /api/problems?count=10` returns `{problems:[{id,text,source}]}`, where `source` is `seed`, `community` or `generated`. It serves stored and seed cards by default. If generation is enabled (`GENERATION_DAILY_CAP`), requests top the generated pool up to `GENERATION_POOL_TARGET`.
 - `GET /api/auth/google?return=/path` signs in with Google (callback `/api/auth/google/callback`), using an HttpOnly session cookie; `POST /api/auth/logout` and `GET /api/auth/me` (`{user:{name,provider,profileComplete}}`) go with it.
 - `GET`/`PUT /api/profile` read and save the optional profile: `name` and `role` (strings up to 100 chars), `country` (ISO 3166-1 alpha-2 code such as `IE`), `gender` (`female`, `male`, `non_binary` or `prefer_not_to_say`) and `industries` (up to 10 strings of up to 40 chars). `name` and `gender` are required (`400 {error:"profile_required", missing}`), the rest nullable; until both are saved, `profileComplete` is false and `POST /api/submissions` returns `403 profile_incomplete`.
 - `POST /api/submissions {text, accountId, showFirstName?}` requires sign-in and returns `{status, reason, problem}`. Send the `user.id` from `GET /api/auth/me` as `accountId`; anonymous-only callers may omit both attribution fields. A mismatched account returns `409 account_changed` before checks or writes. The AI check runs after pre-checks and duplicate lookup. An approved problem joins the pool straight away.
@@ -72,7 +72,8 @@ Environment variables are set in Vercel → Project → Settings → Environment
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in (OAuth Web client). Register `https://<host>/api/auth/google/callback` for each host that signs people in. |
 | `TEST_SIGNIN_SECRET` | Preview only, never Production. Turns on `POST /api/auth/test-signin {secret}`, which signs in a fixed QA test user on Preview deploys. |
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-haiku-4-5`. |
-| `GENERATION_DAILY_CAP` | Optional. Defaults to 0 (off). Set a positive integer to allow up to that many generation candidates per UTC day across all users, only when the stored pool is smaller than the requested batch. |
+| `GENERATION_DAILY_CAP` | Optional. Defaults to 0 (off). Set a positive integer to allow up to that many generation candidates per UTC day across all users. |
+| `GENERATION_POOL_TARGET` | Optional. Defaults to 180. While the generated pool holds fewer problems than this and the daily cap allows, feed requests generate new ones to top it up. |
 | `SUBMISSIONS_PER_HOUR` | Optional. The limit per account, default 10. |
 | `SUBMISSION_CHECK_DAILY_CAP` | Optional. Maximum Anthropic submission checks across all accounts each UTC day, default 300. Set to 0 to turn off paid submission checks. |
 | `SHARE_CARD_DOMAIN` | Optional custom hostname printed on share cards, without a scheme or path. If unset, no domain is printed. Vercel hostnames are not printed. |

@@ -318,10 +318,20 @@ async function main() {
   for (const p of generated) assert.match(p.text, /^[A-Z].*\.$/);
   assert.ok(!generated.some((p) => /example|app/.test(p.text)), "rejected generations must not be served");
   assert.equal(anthropicCalls, 2, "Sparse opt-in feed generates and moderates once");
+  const stocked = Number(await store.redis("HLEN", POOLS.generated));
+  process.env.GENERATION_POOL_TARGET = String(stocked);
   const stockedFeed = await call("GET", "/api/problems?count=1");
   assert.equal(stockedFeed.status, 200);
   assert.equal(stockedFeed.body.problems[0].source, "generated");
-  assert.equal(anthropicCalls, 2, "A stocked feed must not call Anthropic even with opt-in");
+  assert.equal(anthropicCalls, 2, "A pool at its target must not call Anthropic even with opt-in");
+  process.env.GENERATION_POOL_TARGET = String(stocked + 5);
+  assert.equal((await call("GET", "/api/problems?count=1")).status, 200);
+  assert.equal(anthropicCalls, 3, "A pool below its target tries to top up even when it covers the batch");
+  process.env.GENERATION_DAILY_CAP = "0";
+  assert.equal((await call("GET", "/api/problems?count=1")).status, 200);
+  assert.equal(anthropicCalls, 3, "No cap means no generation, whatever the target");
+  delete process.env.GENERATION_POOL_TARGET;
+  process.env.GENERATION_DAILY_CAP = "200";
   assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
   assert.deepEqual(await checkProblems([unfixableProblem]), [
     { valid: false, reason: "not_a_problem" }

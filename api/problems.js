@@ -7,6 +7,7 @@ const ai = require("./_lib/ai");
 const problems = require("./_lib/problems");
 
 const COMMUNITY_SHARE = 0.3;
+const DEFAULT_POOL_TARGET = 180;
 
 async function randomFrom(source, count) {
   if (!store.configured() || count < 1) return [];
@@ -22,11 +23,15 @@ async function randomFrom(source, count) {
 }
 
 // Generated problems pass the same pre-checks and AI check as submissions; only approved ones are kept.
-async function generate(count, requested) {
+// Tops the generated pool up to GENERATION_POOL_TARGET, at most GENERATION_DAILY_CAP candidates per UTC day.
+async function generate(wanted) {
   const dailyCap = Number(process.env.GENERATION_DAILY_CAP || 0);
-  if (!Number.isSafeInteger(dailyCap) || dailyCap < 1 || !ai.configured() || !store.configured() || count < 1) return [];
+  const target = Number(process.env.GENERATION_POOL_TARGET || DEFAULT_POOL_TARGET);
+  if (!Number.isSafeInteger(dailyCap) || dailyCap < 1 || !Number.isSafeInteger(target) || target < 1) return [];
+  if (!ai.configured() || !store.configured() || wanted < 1) return [];
   try {
-    if (await poolSize() >= requested) return [];
+    const count = Math.min(wanted, target - Number(await store.redis("HLEN", problems.POOLS.generated) || 0));
+    if (count < 1) return [];
     const day = new Date().toISOString().slice(0, 10);
     const used = await store.redis("INCRBY", `gen:day:${day}`, count);
     if (used === count) await store.redis("EXPIRE", `gen:day:${day}`, 2 * 86400);
@@ -66,10 +71,6 @@ function shuffle(list) {
   return list;
 }
 
-async function poolSize() {
-  const sizes = await Promise.all(Object.values(problems.POOLS).map((key) => store.redis("HLEN", key)));
-  return sizes.reduce((sum, n) => sum + Number(n || 0), 0);
-}
 
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET"])) return;
@@ -80,7 +81,7 @@ module.exports = handler(async (req, res) => {
   const communityTarget = Math.round(count * COMMUNITY_SHARE);
   const [community, fresh] = await Promise.all([
     randomFrom("community", communityTarget),
-    generate(count - communityTarget, count)
+    generate(count - communityTarget)
   ]);
 
   const batch = [];
