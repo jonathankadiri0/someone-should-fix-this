@@ -1,5 +1,15 @@
 "use strict";
 
+function createBrowserId(random = globalThis.crypto) {
+  if (random.randomUUID) return random.randomUUID();
+  // getRandomValues is also available on non-secure LAN development origins.
+  const bytes = random.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 // Storage is best-effort: browsing and the server's duplicate protection still
 // work when a browser blocks localStorage. No account or personal data needed.
 function createReactionClient(request, storage, makeId) {
@@ -71,7 +81,7 @@ function createEngagement({ request, showProblem }) {
   const byId = (id) => document.getElementById(id);
   let storage;
   try { storage = window.localStorage; } catch { storage = { getItem() {}, setItem() {} }; }
-  const client = createReactionClient(request, storage, () => crypto.randomUUID());
+  const client = createReactionClient(request, storage, createBrowserId);
   const reactions = { haveThisToo: byId("have-this-too"), wouldPay: byId("would-pay") };
   const countNodes = { haveThisToo: byId("have-this-too-count"), wouldPay: byId("would-pay-count") };
   const message = byId("engagement-message");

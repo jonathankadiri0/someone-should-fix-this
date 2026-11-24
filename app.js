@@ -271,16 +271,9 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   async function loadSeeds() {
-    const data = await apiRequest("/problems.json", {}, 5000);
-    if (!Array.isArray(data) || data.some((line) => typeof line !== "string")) throw new Error("Invalid problems");
-    // Match the backend's seed IDs so offline/fallback votes and share links agree.
-    return Promise.all(data.map(async (text) => {
-      const key = text.replace(/\s+/g, " ").trim().toLowerCase().replace(/^placeholder:\s*/, "")
-        .replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-      const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 16);
-      return normalizeProblem({ id, text, source: "seed" });
-    }));
+    // IDs are generated with the backend helper at build time, not Web Crypto.
+    // That keeps the bundled feed usable on non-secure local/LAN HTTP origins.
+    return readBatch({ problems: await apiRequest("/seed-problems.json", {}, 5000) });
   }
 
   function prefetch() {

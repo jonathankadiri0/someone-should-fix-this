@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../engagement.js'), 'utf8');
-const { createReactionClient } = vm.runInNewContext(`${source}\n({ createReactionClient })`);
+const { createReactionClient, createBrowserId } = vm.runInNewContext(`${source}\n({ createReactionClient, createBrowserId })`);
 const uuid = '12345678-1234-4234-8234-123456789012';
 function storage() {
   const values = new Map();
@@ -16,6 +16,17 @@ function deferred() {
   return { promise, resolve, reject };
 }
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
+
+test('LAN HTTP identity needs no secure-context-only randomUUID', () => {
+  const id = createBrowserId({ getRandomValues: (bytes) => bytes.fill(17) });
+  assert.equal(id, '11111111-1111-4111-9111-111111111111');
+});
+
+test('bundled seed records stay in sync with backend IDs and source statements', () => {
+  const records = require('../seed-problems.json');
+  const { toProblem } = require('../api/_lib/problems');
+  assert.deepEqual(records, require('../problems.json').map((text) => toProblem(text, 'seed')));
+});
 
 test('anonymous votes keep problem IDs and identity, dedupe double taps and survive reload', async () => {
   const disk = storage();

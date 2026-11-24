@@ -5,6 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { toProblem } = require('../api/_lib/problems');
 
 const root = path.resolve(__dirname, '..');
 const inputPath = path.join(root, 'content', 'problems.txt');
@@ -45,6 +46,7 @@ function main() {
   }
 
   fs.writeFileSync(outputPath, JSON.stringify(problems, null, 2) + '\n');
+  fs.writeFileSync(path.join(root, 'seed-problems.json'), JSON.stringify(problems.map((text) => toProblem(text, 'seed')), null, 2) + '\n');
   console.log(`Wrote ${problems.length} problems to ${path.relative(root, outputPath)}`);
 }
 

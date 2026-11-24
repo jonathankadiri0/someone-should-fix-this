@@ -11,8 +11,8 @@ From the repository root, run `python3 -m http.server` and open
 
 1. Edit `content/problems.txt` with one problem statement per line.
 2. From the repository root, run `node scripts/build-problems.js` to regenerate
-   `problems.json`. The script trims whitespace and removes blank and duplicate lines.
-3. Commit both `content/problems.txt` and `problems.json`. Push your branch and
+   `problems.json` and `seed-problems.json` (the same statements with canonical IDs for the browser fallback). The script trims whitespace and removes blank and duplicate lines.
+3. Commit `content/problems.txt`, `problems.json`, and `seed-problems.json`. Push your branch and
    open a pull request to `main`.
 4. Merge the pull request into `main`. Vercel deploys it to production
    automatically, with no build step. In the Vercel project's **Deployments**
