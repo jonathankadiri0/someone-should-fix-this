@@ -100,3 +100,16 @@ test('blocked browser storage still supports in-memory deduplication', async () 
   await client.react('private', 'haveThisToo');
   assert(client.voted('private', 'haveThisToo'));
 });
+
+test('two already-open tabs preserve each other’s markers', async () => {
+  const disk = storage();
+  const request = async () => ({ counted: true, counts: { haveThisToo: 1, wouldPay: 1 } });
+  const a = createReactionClient(request, disk, () => uuid);
+  const b = createReactionClient(request, disk, () => uuid);
+  await Promise.all([a.react('a', 'haveThisToo'), b.react('b', 'wouldPay')]);
+  const reloaded = createReactionClient(request, disk, () => uuid);
+  for (const client of [a, b, reloaded]) {
+    assert(client.voted('a', 'haveThisToo'));
+    assert(client.voted('b', 'wouldPay'));
+  }
+});

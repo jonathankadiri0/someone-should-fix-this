@@ -28,6 +28,13 @@ function createReactionClient(request, storage, makeId) {
   const pending = new Set();
   const revisions = new Map();
   const key = (id, reaction) => `${id}:${reaction}`;
+  function voted(id, reaction) {
+    const voteKey = key(id, reaction);
+    try {
+      if (storage.getItem(`ssft:reaction:${voteKey}`) === "1") votes.add(voteKey);
+    } catch { /* Keep in-memory markers when storage is blocked. */ }
+    return votes.has(voteKey);
+  }
   function clean(value) {
     return {
       haveThisToo: Math.max(0, Number(value?.haveThisToo) || 0),
@@ -44,7 +51,7 @@ function createReactionClient(request, storage, makeId) {
   }
   return {
     counts,
-    voted: (id, reaction) => votes.has(key(id, reaction)),
+    voted,
     pending: (id, reaction) => pending.has(key(id, reaction)),
     async preload(problems) {
       const ids = [...new Set(problems.map((problem) => problem.id))].filter((id) => !counts.has(id)).slice(0, 50);
@@ -57,7 +64,7 @@ function createReactionClient(request, storage, makeId) {
     },
     async react(id, reaction) {
       const voteKey = key(id, reaction);
-      if (votes.has(voteKey) || pending.has(voteKey)) return;
+      if (voted(id, reaction) || pending.has(voteKey)) return;
       pending.add(voteKey);
       revisions.set(id, (revisions.get(id) || 0) + 1);
       try {
@@ -68,7 +75,8 @@ function createReactionClient(request, storage, makeId) {
         saveCounts(id, data.counts);
         votes.add(voteKey); // counted:false means this browser already voted.
         revisions.set(id, (revisions.get(id) || 0) + 1);
-        try { storage.setItem("ssft:reactions", JSON.stringify([...votes])); } catch { /* Keep in memory. */ }
+        // Independent keys avoid two tabs overwriting one another's markers.
+        try { storage.setItem(`ssft:reaction:${voteKey}`, "1"); } catch { /* Keep in memory. */ }
         return data;
       } finally {
         pending.delete(voteKey);
@@ -108,6 +116,7 @@ function createEngagement({ request, showProblem }) {
     }
     shareButton.disabled = false;
   }
+  window.addEventListener("storage", render);
 
   async function preload(problems) {
     try { await client.preload(problems); render(); }
