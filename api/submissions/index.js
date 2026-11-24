@@ -15,9 +15,12 @@ module.exports = handler(async (req, res) => {
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
   const user = await auth.currentUser(req);
   if (!user) return fail(res, 401, "not_signed_in");
-  if (!user.profileComplete) return fail(res, 403, "profile_incomplete");
   const body = await readJsonOrFail(req, res);
   if (!body) return;
+  if ((body.accountId !== undefined || body.showFirstName !== undefined) && body.accountId !== auth.publicUser(user).id) {
+    return fail(res, 409, "account_changed");
+  }
+  if (!user.profileComplete) return fail(res, 403, "profile_incomplete");
   if (body.showFirstName !== undefined && typeof body.showFirstName !== "boolean") {
     return fail(res, 400, "invalid_attribution");
   }

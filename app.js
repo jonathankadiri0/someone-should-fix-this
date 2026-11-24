@@ -864,7 +864,8 @@ function createProblemDeck(problems, random = Math.random) {
   submissionText.addEventListener("input", () => {
     draftOwner = user?.id || null;
     if (submissionText.value.length > 200) submissionText.value = submissionText.value.slice(0, 200);
-    if (submissionState === "duplicate") {
+    if (submissionState === "duplicate" || submissionState === "daily-limit") {
+      clearTimeout(dailyLimitTimer);
       submissionState = "writing";
       selectedProblem = null;
       seeButton.hidden = true;
@@ -903,7 +904,7 @@ function createProblemDeck(problems, random = Math.random) {
       focusPanel();
       return;
     }
-    const submission = { text };
+    const submission = { text, accountId: user.id };
     if (!showFirstName.disabled) {
       submission.showFirstName = showFirstName.checked;
       dirtyProfileFields.add("showFirstName");
@@ -935,6 +936,23 @@ function createProblemDeck(problems, random = Math.random) {
             updateSubmissionControls();
           }, retryAfter * 1000);
         }
+      } else if (error.code === "account_changed") {
+        submissionState = "checking";
+        const refreshVersion = ++authVersion;
+        const session = await apiRequest("/api/auth/me", {}, 5000).catch(() => null);
+        if (refreshVersion !== authVersion) return;
+        if (user?.id === session?.user?.id) resetProfile();
+        setUser(session?.user);
+        resetSubmission();
+        showFirstName.checked = false;
+        dirtyProfileFields.add("showFirstName");
+        if (user) {
+          const message = needsProfile() ? profileMessage : submissionMessage;
+          message.textContent = "Your account changed. Review your details before submitting.";
+        } else {
+          accountMessage.textContent = "Your account changed. Sign in again to add a problem.";
+        }
+        showPanel();
       } else if (error.code === "profile_incomplete") {
         resetProfile();
         setUser({ ...user, profileComplete: false });
