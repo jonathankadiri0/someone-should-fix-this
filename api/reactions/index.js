@@ -4,16 +4,31 @@ const { send, fail, allowMethods, checkMutation, readJsonOrFail, clientIp, handl
 const store = require("../_lib/store");
 const { ID_PATTERN, findById } = require("../_lib/problems");
 const reactions = require("../_lib/reactions");
+const { BROWSER_ID, WEIGHTS, parseOptions } = require("../_lib/engagement");
+const activity = require("../_lib/activity");
+const spotters = require("../_lib/spotters");
 
-const BROWSER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BATCH = 20;
 const PER_WINDOW = 60;
 const WINDOW_SECONDS = 600;
 
 module.exports = handler(async (req, res) => {
+  const query = new URL(req.url, "http://x").searchParams;
+  const view = query.get("_engagement");
+  if (view === "activity") return activity(req, res);
+  if (view === "spotters") return spotters(req, res);
+  if (view === "leaderboard" || view === "hot") {
+    if (!allowMethods(req, res, ["GET"])) return;
+    const isHot = view === "hot";
+    const { period, limit, error } = isHot ? parseOptions(req, null, undefined, 5) :
+      parseOptions(req, ["today", "week", "all"], "all", 20);
+    if (error) return fail(res, 400, error);
+    if (!store.configured()) return fail(res, 503, "storage_unavailable");
+    return send(res, 200, { items: await (isHot ? reactions.hot(limit) : reactions.board(period, limit)) });
+  }
   if (!allowMethods(req, res, ["GET", "POST"])) return;
   if (req.method === "GET") {
-    const ids = new URL(req.url, "http://x").searchParams.get("ids")?.split(",");
+    const ids = query.get("ids")?.split(",");
     if (!ids || ids.length > MAX_BATCH || ids.some((id) => !ID_PATTERN.test(id))) {
       return fail(res, 400, "invalid_ids");
     }
@@ -25,13 +40,15 @@ module.exports = handler(async (req, res) => {
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
   const body = await readJsonOrFail(req, res);
   if (!body) return;
-  const { problemId, reaction, browserId } = body;
+  const { problemId, browserId } = body;
+  const reaction = body.reaction === "wouldPay" ? "like" : body.reaction;
   if (typeof problemId !== "string" || !ID_PATTERN.test(problemId)) return fail(res, 400, "invalid_problem_id");
-  if (reaction !== "haveThisToo" && reaction !== "wouldPay") return fail(res, 400, "invalid_reaction");
+  if (typeof reaction !== "string" || !Object.hasOwn(WEIGHTS, reaction)) return fail(res, 400, "invalid_reaction");
   if (typeof browserId !== "string" || !BROWSER_ID.test(browserId)) return fail(res, 400, "invalid_browser_id");
   if (!(await store.underLimit(`reactions:${clientIp(req)}`, PER_WINDOW, WINDOW_SECONDS))) {
     return fail(res, 429, "rate_limited");
   }
-  if (!(await findById(problemId))) return fail(res, 404, "problem_not_found");
-  send(res, 200, await reactions.record(problemId, reaction, browserId.toLowerCase()));
+  const problem = await findById(problemId);
+  if (!problem) return fail(res, 404, "problem_not_found");
+  send(res, 200, await reactions.record(problem, reaction, browserId.toLowerCase()));
 });

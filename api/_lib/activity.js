@@ -1,0 +1,70 @@
+"use strict";
+
+const { send, fail, allowMethods, checkMutation, readJsonOrFail, clientIp } = require("./http");
+const store = require("./store");
+const { ID_PATTERN, findById } = require("./problems");
+const { day, BROWSER_ID } = require("./engagement");
+
+const WINDOW_SECONDS = 600;
+const PER_WINDOW = 180;
+const RETENTION = 400 * 86400;
+const DAILY_RETENTION = 2 * 86400;
+
+const CHECK_IN = `
+local today = tonumber(ARGV[1])
+local history = redis.call("HMGET", KEYS[1], "day", "streak", "best")
+local last = tonumber(history[1] or -2)
+local streak = tonumber(history[2] or 0)
+local best = tonumber(history[3] or 0)
+if today > last then
+  streak = (today == last + 1) and streak + 1 or 1
+  best = math.max(best, streak)
+  redis.call("HSET", KEYS[1], "day", today, "streak", streak, "best", best)
+end
+redis.call("EXPIRE", KEYS[1], ARGV[3])
+if ARGV[2] ~= "" then
+  redis.call("SADD", KEYS[2], ARGV[2])
+  redis.call("SADD", KEYS[3], ARGV[2])
+  redis.call("EXPIRE", KEYS[2], ARGV[4])
+end
+redis.call("EXPIRE", KEYS[3], ARGV[3])
+return {streak, best, redis.call("SCARD", KEYS[2]), redis.call("SCARD", KEYS[3])}
+`;
+
+function activity([streak, best, seenToday, seenTotal]) {
+  return { streak, best, seenToday, seenTotal };
+}
+
+module.exports = async (req, res) => {
+  if (!allowMethods(req, res, ["GET", "POST"])) return;
+  const post = req.method === "POST";
+  if (post && !checkMutation(req, res)) return;
+  const body = post ? await readJsonOrFail(req, res) : null;
+  if (post && !body) return;
+  const browserId = post ? body.browserId : new URL(req.url, "http://x").searchParams.get("browserId");
+  if (typeof browserId !== "string" || !BROWSER_ID.test(browserId)) return fail(res, 400, "invalid_browser_id");
+  if (!store.configured()) return fail(res, 503, "storage_unavailable");
+  const today = day();
+  const key = `engagement:activity:${browserId.toLowerCase()}`;
+  const daily = `${key}:seen:${today}`;
+  const total = `${key}:seen:all`;
+  if (!post) {
+    const [[last, streak, best], seenToday, seenTotal] = await Promise.all([
+      store.redis("HMGET", key, "day", "streak", "best"),
+      store.redis("SCARD", daily),
+      store.redis("SCARD", total)
+    ]);
+    return send(res, 200, activity([last !== null && Number(last) >= today - 1 ? Number(streak) : 0,
+      Number(best || 0), seenToday, seenTotal]));
+  }
+  const { problemId } = body;
+  if (problemId !== undefined && (typeof problemId !== "string" || !ID_PATTERN.test(problemId))) {
+    return fail(res, 400, "invalid_problem_id");
+  }
+  if (!(await store.underLimit(`activity:${clientIp(req)}`, PER_WINDOW, WINDOW_SECONDS))) {
+    return fail(res, 429, "rate_limited");
+  }
+  if (problemId && !await findById(problemId)) return fail(res, 404, "problem_not_found");
+  const result = await store.redis("EVAL", CHECK_IN, 3, key, daily, total, today, problemId || "", RETENTION, DAILY_RETENTION);
+  send(res, 200, activity(result));
+};

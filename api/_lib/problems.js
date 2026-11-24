@@ -51,13 +51,23 @@ async function findExisting(text) {
 
 async function findById(id) {
   if (typeof id !== "string" || !ID_PATTERN.test(id)) return null;
-  if (seedById.has(id)) return seedById.get(id);
-  if (!store.configured()) return null;
-  const rows = await Promise.all(Object.entries(POOLS).map(async ([source, key]) => {
-    const text = await store.redis("HGET", key, id);
-    return text ? { id, text, source } : null;
-  }));
-  return rows.find(Boolean) || null;
+  return (await findByIds([id]))[0];
+}
+
+async function findByIds(ids) {
+  const missing = ids.filter((id) => !seedById.has(id) && ID_PATTERN.test(id));
+  const found = new Map();
+  if (store.configured() && missing.length) {
+    const pools = await Promise.all(Object.entries(POOLS).map(async ([source, key]) =>
+      [source, await store.redis("HMGET", key, ...missing)]));
+    for (const [source, texts] of pools) {
+      for (const [index, text] of texts.entries()) {
+        const id = missing[index];
+        if (text && !found.has(id)) found.set(id, { id, text, source });
+      }
+    }
+  }
+  return ids.map((id) => seedById.get(id) || found.get(id) || null);
 }
 
 async function save(problem, extra = {}) {
@@ -75,5 +85,5 @@ async function save(problem, extra = {}) {
 
 module.exports = {
   MIN_LENGTH, MAX_LENGTH, INDEX, POOLS, ID_PATTERN, clean, dedupeKey, problemId, toProblem, normalize,
-  seedProblems, precheck, findExisting, findById, save
+  seedProblems, precheck, findExisting, findById, findByIds, save
 };

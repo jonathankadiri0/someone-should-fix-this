@@ -75,6 +75,8 @@ const { rewrites } = require("../vercel.json");
 const { POOLS, seedProblems, toProblem, problemId } = require("../api/_lib/problems");
 const { parse } = require("./build-problems");
 const store = require("../api/_lib/store");
+const { migrateLikes } = require("./migrate-likes");
+const { DAY_MS } = require("../api/_lib/engagement");
 const publishedSeedIds = [
   "503738ea9f741d87", "13ddf3425e7248ec", "abacc2d3fbc61642", "50552681f3208e2e",
   "28a9621abf253b03", "f1a95e8a1e792e86", "b9ac608c33805c76", "9d69e6a62b4cf087",
@@ -86,7 +88,11 @@ const server = http.createServer((req, res) => {
   for (const { source, destination } of rewrites) {
     const match = url.pathname.match(new RegExp(`^${source.replace(":id", "([^/]+)")}$`));
     if (match) {
-      req.url = destination.replace(":id", match[1]);
+      const rewritten = new URL(destination.replace(":id", match[1]), url);
+      for (const [key, value] of url.searchParams) {
+        if (!rewritten.searchParams.has(key)) rewritten.searchParams.append(key, value);
+      }
+      req.url = rewritten.pathname + rewritten.search;
       break;
     }
   }
@@ -307,7 +313,11 @@ async function main() {
   const browserId = randomUUID();
   const vote = { problemId: seed.id, reaction: "haveThisToo", browserId };
   const react = (body, headers) => call("POST", "/api/reactions", body, { cookie: "", ...headers });
-  const zero = { haveThisToo: 0, wouldPay: 0 };
+  const counts = (haveThisToo, like, repost = 0) => ({ haveThisToo, like, repost });
+  const scored = (haveThisToo, like, repost = 0) => ({
+    ...counts(haveThisToo, like, repost), score: haveThisToo + 3 * like + 2 * repost
+  });
+  const zero = scored(0, 0);
   const top = () => call("GET", "/api/reactions/top");
   assert.deepEqual((await top()).body, { problem: null, counts: zero });
   assert.equal((await react(vote, { origin: "https://example.org" })).status, 403);
@@ -321,16 +331,19 @@ async function main() {
   assert.deepEqual(duplicates.map(({ body }) => body.counted).sort(), [false, false, true]);
   for (const { status, body } of duplicates) {
     assert.equal(status, 200);
-    assert.deepEqual(body.counts, { haveThisToo: 1, wouldPay: 0 });
+    assert.deepEqual(body.counts, counts(1, 0));
+    assert.equal(body.score, 1);
   }
   assert.deepEqual((await react({ ...vote, reaction: "wouldPay" })).body,
-    { counted: true, counts: { haveThisToo: 1, wouldPay: 1 } });
+    { counted: true, counts: counts(1, 1), score: 4 });
+  assert.deepEqual((await react({ ...vote, reaction: "like" })).body,
+    { counted: false, counts: counts(1, 1), score: 4 });
   assert.deepEqual((await react({ ...vote, browserId: randomUUID() })).body,
-    { counted: true, counts: { haveThisToo: 2, wouldPay: 1 } });
+    { counted: true, counts: counts(2, 1), score: 5 });
 
   r = await call("GET", `/api/reactions?ids=${seed.id},${unvoted.id}`);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { counts: { [seed.id]: { haveThisToo: 2, wouldPay: 1 }, [unvoted.id]: zero } });
+  assert.deepEqual(r.body, { counts: { [seed.id]: scored(2, 1), [unvoted.id]: zero } });
   assert.equal((await call("GET", "/api/reactions?ids=bad")).status, 400);
   assert.equal((await call("GET", `/api/reactions?ids=${Array(21).fill(seed.id).join(",")}`)).status, 400);
 
@@ -340,7 +353,10 @@ async function main() {
     const result = await react({ ...vote, problemId: translated.id, browserId: randomUUID() });
     assert.equal(result.body.counted, true);
   }
-  assert.deepEqual((await top()).body, { problem: translated, counts: { haveThisToo: 4, wouldPay: 0 } });
+  const repost = { ...vote, problemId: translated.id, reaction: "repost" };
+  assert.deepEqual((await react(repost)).body, { counted: true, counts: counts(4, 0, 1), score: 6 });
+  assert.equal((await react(repost)).body.counted, false);
+  assert.deepEqual((await top()).body, { problem: translated, counts: scored(4, 0, 1) });
 
   const share = await realFetch(`${base}/p/${translated.id}`);
   assert.equal(share.status, 200);
@@ -400,11 +416,93 @@ async function main() {
   }
 
   await store.redis("HDEL", POOLS.generated, translated.id);
-  assert.deepEqual((await top()).body, { problem: seed, counts: { haveThisToo: 2, wouldPay: 1 } });
+  assert.deepEqual((await top()).body, { problem: seed, counts: scored(2, 1) });
   const missing = await realFetch(`${base}/p/${translated.id}`);
   assert.equal(missing.status, 404);
   assert.match(await missing.text(), /Problem not found/);
   assert.equal((await realFetch(`${base}/api/og/${translated.id}`)).status, 404);
+
+  const approveVote = { ...vote, problemId: approved.id };
+  await react({ ...approveVote, reaction: "repost" });
+  await react(approveVote);
+  assert.deepEqual((await call("GET", "/api/spotters?period=all")).body, { items: [] });
+  await react({ ...approveVote, reaction: "like" });
+  await react({ ...approveVote, reaction: "wouldPay" });
+  for (const period of ["week", "all"]) {
+    assert.deepEqual((await call("GET", `/api/spotters?period=${period}`)).body,
+      { items: [{ firstName: "Ada", points: 3 }] });
+  }
+  assert.equal((await call("GET", "/api/spotters?period=today")).body.error, "invalid_period");
+
+  const originalNow = Date.now;
+  const now = originalNow();
+  const laterCard = seedProblems[2];
+  try {
+    Date.now = () => now - 7 * DAY_MS;
+    await react({ ...vote, problemId: laterCard.id, reaction: "like" });
+    Date.now = () => now;
+    for (const period of ["today", "week", "all"]) {
+      const result = await call("GET", `/api/leaderboard?period=${period}&limit=5`);
+      assert.equal(result.status, 200);
+      const { items } = result.body;
+      assert.equal(items[0].problem.id, approved.id);
+      assert.equal(items[0].score, 6);
+      assert.ok(!items.some(({ problem }) => problem.id === translated.id));
+      assert.equal(items.find(({ problem }) => problem.id === laterCard.id)?.score,
+        period === "all" ? 1.5 : undefined);
+    }
+    const { items: hot } = (await call("GET", "/api/hot?limit=2")).body;
+    assert.equal(hot[0].problem.id, approved.id);
+    assert.ok(!hot.some(({ problem }) => [translated.id, laterCard.id].includes(problem.id)));
+    assert.equal((await call("GET", "/api/hot?limit=6")).body.error, "invalid_limit");
+    assert.equal((await call("GET", "/api/leaderboard?period=month")).body.error, "invalid_period");
+    assert.equal((await call("GET", "/api/leaderboard?limit=21")).body.error, "invalid_limit");
+  } finally {
+    Date.now = originalNow;
+  }
+
+  await store.redis("HSET", "reactions:wouldPay", unvoted.id, 1);
+  await store.redis("ZADD", "reactions:rank", 1, unvoted.id);
+  await store.redis("SADD", `reactions:voters:${unvoted.id}`, `wouldPay:${browserId}`);
+  const legacyVote = { ...vote, problemId: unvoted.id, reaction: "like" };
+  assert.deepEqual((await react(legacyVote)).body.counts, counts(0, 1));
+  assert.equal((await react(legacyVote)).body.counted, false);
+  assert.equal(await migrateLikes(), 1);
+  assert.equal(await migrateLikes(), 0);
+  assert.equal(await store.redis("SISMEMBER", `engagement:voters:${unvoted.id}`, `like:${browserId}`), 1);
+  assert.equal(await store.redis("HEXISTS", "reactions:wouldPay", unvoted.id), 0);
+  assert.deepEqual((await react(legacyVote)).body.counts, counts(0, 1));
+  assert.equal((await react(legacyVote)).body.counted, false);
+
+  const activity = (method, body, headers) => call(method,
+    method === "GET" ? `/api/activity?browserId=${browserId}` : "/api/activity", body, headers);
+  const seen = (streak, best, seenToday, seenTotal) => ({ streak, best, seenToday, seenTotal });
+  const view = { browserId, problemId: seed.id };
+  assert.deepEqual((await activity("GET")).body, seen(0, 0, 0, 0));
+  assert.equal((await activity("POST", view, { origin: "https://example.org" })).status, 403);
+  assert.equal((await activity("POST", { browserId: "bad" })).body.error, "invalid_browser_id");
+  assert.equal((await activity("POST", { ...view, problemId: "bad" })).body.error, "invalid_problem_id");
+  assert.equal((await activity("POST", { ...view, problemId: "0".repeat(16) })).status, 404);
+  try {
+    Date.now = () => now;
+    assert.deepEqual((await activity("POST", { browserId })).body, seen(1, 1, 0, 0));
+    for (const { body } of await Promise.all([activity("POST", view), activity("POST", view)])) {
+      assert.deepEqual(body, seen(1, 1, 1, 1));
+    }
+    assert.deepEqual((await activity("POST", { ...view, problemId: unvoted.id })).body, seen(1, 1, 2, 2));
+    Date.now = () => now + DAY_MS;
+    assert.deepEqual((await activity("GET")).body, seen(1, 1, 0, 2));
+    assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
+    assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
+    Date.now = () => now + 3 * DAY_MS;
+    assert.deepEqual((await activity("GET")).body, seen(0, 2, 0, 2));
+    assert.deepEqual((await activity("POST", view)).body, seen(1, 2, 1, 2));
+    const bucket = Math.floor(Date.now() / 1000 / 600);
+    await store.redis("SET", `rl:activity:192.0.2.4:${bucket}`, 180, "EX", 600);
+    assert.equal((await activity("POST", view, { "x-forwarded-for": "192.0.2.4" })).status, 429);
+  } finally {
+    Date.now = originalNow;
+  }
 
   const rateHeaders = { "x-forwarded-for": "192.0.2.2" };
   for (let i = 0; i < 60; i += 1) assert.equal((await react(vote, rateHeaders)).status, 200);
