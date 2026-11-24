@@ -48,7 +48,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
   async function refreshHot() {
     if (hotRequest || Date.now() - hotFetchedAt < 60000) return hotRequest;
     hotFetchedAt = Date.now();
-    hotRequest = request("/api/hot?limit=5", {}, 5000).then((data) => {
+    hotRequest = request("/api/hot?limit=5", { cache: "default" }, 5000).then((data) => {
       if (!Array.isArray(data?.items)) throw new Error("Invalid hot list");
       hot = data.items.filter((item) => entry(item.problem));
       hotIds = new Set(hot.map((item) => item.problem.id));
@@ -86,7 +86,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     byId("retry-problems").hidden = true;
     status.textContent = "Finding the problems people care about…";
     try {
-      const data = await request(`/api/leaderboard?period=${problemPeriod}&limit=20`, {}, 7000);
+      const data = await request(`/api/leaderboard?period=${problemPeriod}&limit=20`, { cache: "default" }, 7000);
       if (version !== problemVersion) return;
       if (!Array.isArray(data?.items)) throw new Error("Invalid ranking");
       const items = data.items.filter((item) => entry(item.problem));
@@ -123,7 +123,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     byId("retry-spotters").hidden = true;
     status.textContent = "Finding the sharpest eyes…";
     try {
-      const data = await request(`/api/spotters?period=${spotterPeriod}`, {}, 7000);
+      const data = await request(`/api/spotters?period=${spotterPeriod}`, { cache: "default" }, 7000);
       if (version !== spotterVersion) return;
       if (!Array.isArray(data?.items)) throw new Error("Invalid spotters");
       for (const [index, item] of data.items.entries()) {

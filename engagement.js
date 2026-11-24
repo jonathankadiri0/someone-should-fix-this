@@ -208,7 +208,7 @@ function createEngagement({ request, showProblem }) {
     topProblem = null;
     topButton.hidden = true;
     try {
-      const data = await request("/api/reactions/top", {}, 5000);
+      const data = await request("/api/reactions/top", { cache: "default" }, 5000);
       if (version !== milestoneVersion) return;
       if (!data?.problem?.id || !data.problem.text) throw new Error("No top problem");
       topProblem = data.problem;
