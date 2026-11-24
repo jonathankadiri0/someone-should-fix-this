@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const { send, fail, allowMethods, checkMutation, readJsonOrFail, handler } = require("../_lib/http");
 const store = require("../_lib/store");
+const data = require("../_lib/supabase-data");
 const auth = require("../_lib/auth");
 const ai = require("../_lib/ai");
 const problems = require("../_lib/problems");
@@ -69,9 +70,12 @@ module.exports = handler(async (req, res) => {
 
   const result = { status: reason ? "rejected" : "approved", reason: reason || null, problem };
   const record = { id, text, ...result, showFirstName, userId: user.id, createdAt: new Date().toISOString() };
-  await store.redis("SET", `submission:${id}`, JSON.stringify(record));
-  await store.redis("LPUSH", `submissions:user:${user.id}`, id);
-  await store.redis("LTRIM", `submissions:user:${user.id}`, 0, 99);
+  if (data.enabled) await data.saveSubmission(record);
+  else {
+    await store.redis("SET", `submission:${id}`, JSON.stringify(record));
+    await store.redis("LPUSH", `submissions:user:${user.id}`, id);
+    await store.redis("LTRIM", `submissions:user:${user.id}`, 0, 99);
+  }
   if (user.attributionName && body.showFirstName !== undefined && showFirstName !== user.preferences.showFirstName) {
     await auth.savePreference(user.id, "showFirstName", showFirstName);
   }

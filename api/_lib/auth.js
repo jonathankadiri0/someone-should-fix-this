@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const { redis } = require("./store");
+const data = require("./supabase-data");
 
 const COOKIE = "ssft_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -52,6 +53,10 @@ async function endSession(req, res) {
 // Creates the account on first sign-in; keeps an existing account's profile untouched.
 async function upsertUser({ provider, subject, name, givenName }) {
   const id = `${provider[0]}_${subject}`;
+  if (data.enabled) {
+    await data.upsertUser(id, { provider, name, givenName });
+    return id;
+  }
   const created = await redis("HSETNX", `user:${id}`, "provider", provider);
   if (created === 1) {
     await redis("HSET", `user:${id}`, "providerName", name || "", "createdAt", new Date().toISOString());
@@ -67,10 +72,8 @@ async function currentUser(req) {
   if (!sessionId || !/^[A-Za-z0-9_-]{20,100}$/.test(sessionId)) return null;
   const id = await redis("GET", `session:${sessionId}`);
   if (!id) return null;
-  const fields = await redis("HGETALL", `user:${id}`);
-  if (!fields || !fields.length) return null;
-  const record = {};
-  for (let i = 0; i < fields.length; i += 2) record[fields[i]] = fields[i + 1];
+  const record = data.enabled ? await data.readUser(id) : await readRedisUser(id);
+  if (!record) return null;
   const profile = readProfile(record.profile);
   return {
     id,
@@ -84,6 +87,14 @@ async function currentUser(req) {
     },
     profileComplete: Boolean(profile.name && profile.gender)
   };
+}
+
+async function readRedisUser(id) {
+  const fields = await redis("HGETALL", `user:${id}`);
+  if (!fields || !fields.length) return null;
+  const record = {};
+  for (let i = 0; i < fields.length; i += 2) record[fields[i]] = fields[i + 1];
+  return record;
 }
 
 function readProfile(json) {
@@ -140,6 +151,7 @@ function missingFields(profile) {
 }
 
 async function saveProfile(userId, profile) {
+  if (data.enabled) return data.saveProfile(userId, profile);
   await redis("HSET", `user:${userId}`, "profile", JSON.stringify(profile), "profileSeen", "1");
 }
 
@@ -157,11 +169,13 @@ function attributionName(givenName) {
 }
 
 async function spotterIdentity(id) {
-  const [givenName, anonymous] = await redis("HMGET", `user:${id}`, "providerGivenName", "anonymousSpotter");
+  const [givenName, anonymous] = await (data.enabled ? data.spotterFields(id) :
+    redis("HMGET", `user:${id}`, "providerGivenName", "anonymousSpotter"));
   return anonymous === "1" ? { anonymous: true } : { firstName: attributionName(givenName) || "Spotter" };
 }
 
 async function savePreference(id, key, value) {
+  if (data.enabled) return data.savePreference(id, key, value);
   await redis("HSET", `user:${id}`, key, value ? "1" : "0");
 }
 

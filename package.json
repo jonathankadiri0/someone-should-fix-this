@@ -1,5 +1,6 @@
 {
   "dependencies": {
-    "@resvg/resvg-js": "2.6.2"
+    "@resvg/resvg-js": "2.6.2",
+    "@supabase/supabase-js": "2.119.2"
   }
 }
