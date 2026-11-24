@@ -1,0 +1,58 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const { send, fail, allowMethods, checkMutation, readJsonOrFail, handler } = require("../_lib/http");
+const store = require("../_lib/store");
+const auth = require("../_lib/auth");
+const ai = require("../_lib/ai");
+const problems = require("../_lib/problems");
+
+const PER_HOUR = Number.parseInt(process.env.SUBMISSIONS_PER_HOUR || "10", 10);
+
+module.exports = handler(async (req, res) => {
+  if (!allowMethods(req, res, ["POST"]) || !checkMutation(req, res)) return;
+  if (!store.configured()) return fail(res, 503, "storage_unavailable");
+  const user = await auth.currentUser(req);
+  if (!user) return fail(res, 401, "not_signed_in");
+  const body = await readJsonOrFail(req, res);
+  if (!body) return;
+
+  const text = problems.clean(body.text);
+  if (text.length < problems.MIN_LENGTH || text.length > problems.MAX_LENGTH) return fail(res, 400, "invalid_text");
+  if (!(await store.underLimit(`submit:${user.username}`, PER_HOUR, 3600))) return fail(res, 429, "rate_limited");
+
+  const id = crypto.randomUUID();
+  let reason = problems.precheck(text);
+  let problem = null;
+  if (!reason) {
+    const existing = await problems.findExisting(text);
+    if (existing) {
+      reason = "duplicate";
+      problem = { id: existing.id, text: existing.text, source: existing.source };
+    }
+  }
+  if (!reason) {
+    if (!ai.configured()) return fail(res, 503, "check_unavailable");
+    try {
+      [{ reason }] = await ai.checkProblems([text], 14000);
+    } catch (error) {
+      console.error(error);
+      return fail(res, 503, "check_unavailable");
+    }
+  }
+  if (!reason) {
+    problem = problems.toProblem(problems.normalize(text), "community");
+    if (!(await problems.save(problem, { username: user.username, submissionId: id }))) {
+      const existing = await problems.findExisting(problem.text);
+      reason = "duplicate";
+      problem = { id: existing.id, text: existing.text, source: existing.source };
+    }
+  }
+
+  const result = { status: reason ? "rejected" : "approved", reason: reason || null, problem };
+  const record = { id, text, ...result, username: user.username, createdAt: new Date().toISOString() };
+  await store.redis("SET", `submission:${id}`, JSON.stringify(record));
+  await store.redis("LPUSH", `submissions:user:${user.username}`, id);
+  await store.redis("LTRIM", `submissions:user:${user.username}`, 0, 99);
+  send(res, 200, result);
+});

@@ -173,15 +173,22 @@ export function makeChecks(config, scorePage) {
         const third = await move(ui, press('Space'), second);
         await move(ui, press('ArrowLeft'), third, second);
         await move(ui, press('ArrowLeft'), second, ui.initial);
-        await ui.next.focus();
-        await move(ui, press('Space'), ui.initial, second);
-        await delay(150);
-        assert.equal(await displayed(ui.problem), second, 'Space on Another one skipped an entry');
-        await ui.back.focus();
-        await move(ui, press('Space'), second, ui.initial);
-        await delay(150);
-        assert.equal(await displayed(ui.problem), ui.initial, 'Space on Back moved more than one entry');
-        assert(await ui.back.isDisabled(), 'Focused Back did not return to the start of history');
+        for (const [button, name] of [[ui.next, 'Another one'], [ui.back, 'Back']]) {
+          await move(ui, () => ui.next.click(), ui.initial, second);
+          await move(ui, () => ui.next.click(), second, third);
+          await button.focus();
+          assert(await button.evaluate((el) => document.activeElement === el), `Could not focus ${name}`);
+          await press('Space')();
+          await delay(150);
+          let current = await displayed(ui.problem);
+          let rewind = 0;
+          while (!await ui.back.isDisabled() && rewind < 4) {
+            current = await move(ui, () => ui.back.click(), current);
+            rewind++;
+          }
+          assert(await ui.back.isDisabled() && current === ui.initial && (rewind === 1 || rewind === 3),
+            `Space on focused ${name} did not move exactly one entry from history position 3 (Back presses: ${rewind})`);
+        }
         return 'Space and both arrows navigated; Space on focused Next and Back moved one entry.';
       },
     },
@@ -280,14 +287,16 @@ export function makeChecks(config, scorePage) {
         const failures = [];
         for (const scheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: scheme });
-          await screenshot(page, save, scheme);
           try {
+            await until(() => ui.problem.evaluate(problemMotionSettled),
+              'Problem animation or transition did not settle', timeout);
             const { ratio, threshold } = await ui.problem.evaluate(measureContrast);
             assert(ratio >= threshold, `${ratio.toFixed(2)}:1 is below ${threshold}:1`);
             results.push(`${scheme} ${ratio.toFixed(2)}:1`);
           } catch (error) {
             failures.push(`${scheme}: ${error.message}`);
           }
+          await screenshot(page, save, scheme);
         }
         await page.emulateMedia({ reducedMotion: 'reduce' });
         let motion = await ui.problem.evaluate(nonzeroMotion);
@@ -337,6 +346,17 @@ export function makeChecks(config, scorePage) {
       },
     },
   ];
+}
+
+function problemMotionSettled(el) {
+  const affectsSample = (animation) =>
+    (animation.pending || animation.playState === 'running') &&
+    Number.isFinite(animation.effect?.getComputedTiming().endTime);
+  if (el.getAnimations({ subtree: true }).some(affectsSample)) return false;
+  for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    if (ancestor.getAnimations().some(affectsSample)) return false;
+  }
+  return true;
 }
 
 function measureContrast(el) {

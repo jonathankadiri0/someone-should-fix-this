@@ -94,7 +94,7 @@ kbd { font: inherit; }
 .character-count { text-align: right; font-variant-numeric: tabular-nums; }
 .field-error { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--accent); }
 .field-error:empty, .panel-message:empty { display: none; }
-.panel-message { margin: 20px 0 0; }
+.panel-message { margin: 20px 0 0; color: var(--muted); }
 .panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
 .secondary-button { min-height: 46px; padding: 10px 16px; border: 1px solid var(--back-border); border-radius: 0; color: var(--ink); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .secondary-button:hover { background: var(--back-hover); }
@@ -162,6 +162,21 @@ kbd { font: inherit; }
   #add-problem::after { display: none; }
   .hint { display: none; }
   .problem-statement { font-size: 29px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .page-shell { padding: 0 24px; }
+  .site-header { min-height: 60px; }
+  .main-content { padding: 12px 0; }
+  .masthead, .editorial-margin, .site-footer { display: none; }
+  .problem-area { display: block; }
+  .problem-spread { padding-left: 0; }
+  .file-heading { padding: 10px 0 4px; }
+  .problem-card { --card-padding: 12px; --card-min-height: 80px; }
+  .problem-statement, .problem-statement.is-status { font-size: clamp(19px, 5.5svh, 25px); line-height: 1.2; letter-spacing: -.3px; }
+  .navigation { padding-top: 10px; }
+  .back-button { width: 44px; height: 44px; }
+  .next-button { min-height: 44px; }
+  .hint { display: none; }
 }
 @media (prefers-color-scheme: dark) {
   :root { --paper: #191917; --surface: #22221e; --ink: #eee9df; --muted: #b4b1a6; --accent: #f18970; --border: #525349; --back-border: #85867a; --back-hover: #32322c; --button-text: #211b16; --button-hover: #f5a28e; }
