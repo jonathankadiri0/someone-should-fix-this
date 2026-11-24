@@ -164,7 +164,7 @@ export function makeChecks(config, scorePage) {
     {
       title: 'Keyboard navigation',
       steps: 'Walk forward using ArrowRight and Space, back using ArrowLeft, then press Space on each focused navigation button.',
-      expected: 'All keys work, and focused buttons move exactly one history entry.',
+      expected: 'All keys work; focused Next moves one entry forward and focused Back moves exactly one entry.',
       run: async ({ page }) => {
         const ui = await open(page);
         await page.evaluate(() => document.activeElement?.blur());
@@ -186,8 +186,10 @@ export function makeChecks(config, scorePage) {
             current = await move(ui, () => ui.back.click(), current);
             rewind++;
           }
-          assert(await ui.back.isDisabled() && current === ui.initial && (rewind === 1 || rewind === 3),
-            `Space on focused ${name} did not move exactly one entry from history position 3 (Back presses: ${rewind})`);
+          const oneEntry = rewind === 3 || (button === ui.back && rewind === 1);
+          const expectedDirection = button === ui.next ? ' forward' : '';
+          assert(await ui.back.isDisabled() && current === ui.initial && oneEntry,
+            `Space on focused ${name} did not move exactly one entry${expectedDirection} from history position 3 (Back presses: ${rewind})`);
         }
         return 'Space and both arrows navigated; Space on focused Next and Back moved one entry.';
       },
