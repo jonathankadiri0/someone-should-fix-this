@@ -120,11 +120,11 @@ function statement(text, bottom) {
 
 function socialProof(counts) {
   return [
-    [counts.like, "would pay for a fix"],
-    [counts.haveThisToo, "same here"],
-    [counts.repost, counts.repost === 1 ? "repost" : "reposts"]
+    [counts.like, (n) => `${n} would pay for a fix`],
+    [counts.haveThisToo, (n) => `Same here: ${n}`],
+    [counts.repost, (n) => `${n} ${counts.repost === 1 ? "repost" : "reposts"}`]
   ].filter(([count]) => Number.isFinite(count) && count > 0)
-    .map(([count, label]) => `${number.format(count)} ${label}`).join(" · ");
+    .map(([count, label]) => label(number.format(count))).join(" · ");
 }
 
 function shareDomain(value) {

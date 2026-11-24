@@ -66,7 +66,7 @@ module.exports = handler(async (req, res) => {
   </head>
   <body>
     <div class="page-shell">
-      <header class="site-header"><h1 class="wordmark">${title}</h1></header>
+      <header class="site-header">${problem ? `<h1 class="wordmark" aria-label="${SITE}"><span>someone should fix this<span class="brand-period">.</span></span></h1>` : `<h1 class="wordmark">${title}</h1>`}</header>
       <main class="main-content">
         <section class="problem-card" aria-label="Problem">
           <p class="problem-statement">${statement}</p>
