@@ -60,13 +60,30 @@ module.exports = handler(async (req, res) => {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#ffffff" data-dark="#1c1724">
+    <script>
+      try {
+        if (localStorage.getItem("ssft:theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="color-scheme"]').content = "dark";
+          const themeColor = document.querySelector('meta[name="theme-color"]');
+          themeColor.dataset.light = themeColor.content;
+          themeColor.content = themeColor.dataset.dark;
+        }
+      } catch {}
+    </script>
+    <script src="/theme.js" defer></script>
     <title>${title}</title>${meta}
     <link rel="stylesheet" href="/style.css">
     <link rel="icon" href="/favicon.ico">
   </head>
   <body>
     <div class="page-shell">
-      <header class="site-header">${problem ? `<h1 class="wordmark" aria-label="${SITE}"><span>someone should fix this<span class="brand-period">.</span></span></h1>` : `<h1 class="wordmark">${title}</h1>`}</header>
+      <header class="site-header">
+        ${problem ? `<h1 class="wordmark" aria-label="${SITE}"><span>someone should fix this<span class="brand-period">.</span></span></h1>` : `<h1 class="wordmark">${title}</h1>`}
+        <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden></button>
+      </header>
       <main class="main-content">
         <section class="problem-card" aria-label="Problem">
           ${problem?.spottedBy ? `<p class="problem-source">Spotted by ${escapeHtml(problem.spottedBy)}</p>` : ""}

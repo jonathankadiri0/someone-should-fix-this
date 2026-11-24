@@ -3,8 +3,20 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f8f6ef" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#20221f" media="(prefers-color-scheme: dark)">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#f8f6ef" data-dark="#1c1724">
+    <script>
+      try {
+        if (localStorage.getItem("ssft:theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="color-scheme"]').content = "dark";
+          const themeColor = document.querySelector('meta[name="theme-color"]');
+          themeColor.dataset.light = themeColor.content;
+          themeColor.content = themeColor.dataset.dark;
+        }
+      } catch {}
+    </script>
+    <script src="/theme.js" defer></script>
     <meta name="description" content="What Someone Should Fix This stores, and why.">
     <title>Privacy · Someone Should Fix This</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -14,7 +26,10 @@
     <div class="legal">
       <header class="legal-header">
         <a class="wordmark" href="/" aria-label="Someone Should Fix This — home">someone should fix this.</a>
-        <a class="back-link" href="/">← Back</a>
+        <div class="legal-actions">
+          <a class="back-link" href="/">← Back</a>
+          <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden></button>
+        </div>
       </header>
       <main>
         <h1>Privacy</h1>
