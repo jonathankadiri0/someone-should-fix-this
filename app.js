@@ -130,7 +130,6 @@ function createProblemDeck(problems, random = Math.random) {
   const card = byId("problem-card");
   const statement = byId("problem");
   const counter = byId("counter");
-  const spokenCounter = byId("spoken-counter");
   const nextButton = byId("next-button");
   const backButton = byId("back-button");
   const dialog = byId("submission-dialog");
@@ -230,7 +229,6 @@ function createProblemDeck(problems, random = Math.random) {
     const source = state.item.source === "community" ? "Added by a reader" : "";
     counter.textContent = source;
     counter.hidden = !source;
-    spokenCounter.textContent = `Problem number ${state.number}.`;
     byId("feed-message").textContent = "";
     nextButton.disabled = false;
     backButton.disabled = !state.canGoBack;
