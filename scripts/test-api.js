@@ -118,6 +118,13 @@ async function main() {
   assert.equal(r.location, "/", "open redirects must collapse to /");
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
+  const { safeReturn } = require("../api/_lib/google");
+  for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "https://evil.example", "x"]) {
+    assert.equal(safeReturn(bad), "/", JSON.stringify(bad));
+  }
+  assert.equal(safeReturn("/a/../b?x=1#top"), "/b?x=1#top");
+  flow = await googleSignIn("/x?add=1#form");
+  assert.equal((await flow.finish({ error: "access_denied" })).location, "/x?add=1&auth_error=cancelled#form");
   flow = await googleSignIn("/x");
   assert.equal((await flow.finish({ state: "forged" })).location, "/x?auth_error=failed");
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);

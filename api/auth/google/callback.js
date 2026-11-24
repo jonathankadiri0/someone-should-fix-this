@@ -19,7 +19,7 @@ module.exports = handler(async (req, res) => {
   const [state, verifier, back] = String(auth.readCookie(req, google.STATE_COOKIE) || "").split(".");
   auth.addCookie(res, google.STATE_COOKIE, "", 0, google.STATE_PATH);
   const returnTo = google.safeReturn(back ? Buffer.from(back, "base64url").toString("utf8") : "/");
-  const failTo = (code) => redirect(res, `${returnTo}${returnTo.includes("?") ? "&" : "?"}auth_error=${code}`);
+  const failTo = (code) => redirect(res, google.withAuthError(returnTo, code));
 
   if (query.get("error")) return failTo(query.get("error") === "access_denied" ? "cancelled" : "failed");
   if (!google.configured() || !store.configured() || !state || !verifier ||
