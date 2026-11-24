@@ -4,6 +4,7 @@
 "use strict";
 
 const store = require("../api/_lib/store");
+const data = require("../api/_lib/supabase-data");
 const ai = require("../api/_lib/ai");
 const problems = require("../api/_lib/problems");
 
@@ -16,6 +17,7 @@ async function main(args) {
   if (!Number.isSafeInteger(target) || target < 1 || args.length > 2 || (args[1] && !apply)) {
     throw new Error("Usage: node scripts/top-up-generated.js <target> [--apply]");
   }
+  if (data.enabled) throw new Error("This script only supports a Redis-backed problem pool.");
   if (!store.configured() || !ai.configured()) throw new Error("Set KV_REST_API_URL, KV_REST_API_TOKEN and ANTHROPIC_API_KEY.");
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const size = Number(await store.redis("HLEN", problems.POOLS.generated));
