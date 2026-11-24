@@ -48,6 +48,10 @@ const PAYABLE_PROBLEM = "A product or service must be able to meaningfully reduc
   "organization that serves them. General social or political complaints, inevitable facts, and vague wishes " +
   "without a concrete, addressable obstacle do not qualify.";
 
+const CAUSE_RULE = "A \"because\" clause names the real cause (demand is unpredictable, items come back damaged, " +
+  "tenant vetting takes weeks), never a missing product: \"lack a system to\", \"no platform for\", \"no way to remind\", " +
+  "\"no tool\", \"lack software\", \"lack real-time visibility or optimisation\" and \"simple reminders\" are solutions in disguise.";
+
 function pick(list, count) {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -63,7 +67,8 @@ async function generateProblems(count, avoid = []) {
     system: "You write one-sentence statements of real-world problems that are clear business opportunities: a costly, " +
       "recurring problem shared by a defined group of people or businesses. " + PAYABLE_PROBLEM + " " +
       "Each is one plain declarative sentence of 10 to 22 words that ends with a full stop, says who has the problem and " +
-      "what it costs them, and states the problem itself, not a solution, product, joke or question. " +
+      "what it costs them, and states the problem itself, not a solution, product, joke or question. " + CAUSE_RULE + " " +
+      "Use Irish/UK English spelling (optimise, organisation, neighbourhood, colour, favourable, centre). " +
       "No politics, no named people, companies or brands, no links or numbers, and vary the subject.\n" +
       "Examples of the style:\n" +
       "- Small restaurants throw away fresh food daily because they can't predict how many customers will come.\n" +
@@ -99,6 +104,11 @@ async function checkProblems(texts, timeoutMs = 14000) {
       "whether it may be published. Approve it only if ALL hold: it is a real-world problem that many people share, not one " +
       "person's situation (else too_personal); it states a problem, not a solution, app idea or pitch (else not_a_problem); " +
       "it passes this test (else not_a_problem): " + PAYABLE_PROBLEM + " " +
+      "its cause is not a missing product (else not_a_problem): reject only when the stated cause is the absence of a " +
+      "system, platform, tool, software, app, reminder, alert or real-time feature, as in \"because they lack a system to\", " +
+      "\"have no way to remind\" or \"lack real-time optimisation\". A cause that describes the situation is fine and must be " +
+      "approved, for example \"because they cannot predict demand\", \"because tenant screening takes weeks\", \"because routes " +
+      "are planned inefficiently\" or \"because items come back damaged\". " +
       "it does not name or target any person, company or group (else names_someone; naming who has the problem by role, such as landlords or clinics, is fine); it has no hate, harassment, sexual, " +
       "violent or illegal content and no partisan political opinion (else unsafe); it is clear enough to understand on its " +
       "own (else unclear). If several codes apply, use the first that fits in this order: unsafe, names_someone, " +

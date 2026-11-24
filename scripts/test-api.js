@@ -85,7 +85,7 @@ const routes = {
   "/api/og": require("../api/og")
 };
 const { rewrites } = require("../vercel.json");
-const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save } = require("../api/_lib/problems");
+const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save, generatedStyleIssue } = require("../api/_lib/problems");
 const { renderPng, renderSvg } = require("../api/_lib/og-card");
 const { checkProblems } = require("../api/_lib/ai");
 const { parse } = require("./build-problems");
@@ -222,6 +222,25 @@ async function checkPublicReadGuards(base) {
 async function main() {
   for (const id of publishedSeedIds) assert.ok(seedProblems.some((seed) => seed.id === id), `Missing published seed ${id}`);
   assert.deepEqual(seedProblems.map(({ text }) => text), require("../problems.json"));
+  for (const text of [
+    "Volunteer coordinators cannot fill shifts because they lack systems to match volunteer skills.",
+    "Delivery drivers waste fuel because they lack real-time optimisation for routes.",
+    "Pet groomers lose revenue because they have no way to remind customers of bookings.",
+    "Gym members waste money on unused memberships because they have no reminder system."
+  ]) assert.equal(generatedStyleIssue(text), "missing_product", text);
+  for (const text of [
+    "Warehouses cannot optimize pallet stacking for limited storage space.",
+    "Renters struggle to find flats in their preferred neighborhoods.",
+    "Charities lose donors because organizations rarely report how gifts were used."
+  ]) assert.equal(generatedStyleIssue(text), "us_spelling", text);
+  for (const text of [
+    "Small restaurants throw away fresh food daily because they cannot predict how many customers will come.",
+    "Small online shops pay for returns they cannot resell because items come back damaged.",
+    "Landlords lose weeks of rent because tenant vetting takes too long in their neighbourhood.",
+    "Charity organisations struggle to optimise volunteer rotas around colour-coded centre schedules.",
+    "Clinics lose money on no-show appointments that they cannot refill in time.",
+    "Bus systems run late when transit systematically skips quiet stops."
+  ]) assert.equal(generatedStyleIssue(text), null, text);
   const edited = "Restaurants need to estimate demand before preparing dinner.";
   const added = "New farmers struggle to find affordable refrigerated storage.";
   const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);

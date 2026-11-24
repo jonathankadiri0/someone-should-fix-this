@@ -61,11 +61,9 @@ async function scanScores() {
   return [...keys];
 }
 
-async function main(args) {
-  const apply = args.length === 1 && args[0] === "--apply";
-  if (args.length && !apply) throw new Error("Usage: node scripts/remove-flagged-problems.js [--apply]");
+// cards: [[id, text], ...] of generated problems; removes them with their index rows and engagement data.
+async function removeCards(cards, apply) {
   if (!store.configured()) throw new Error("Configure the target Redis REST URL and token first.");
-  const cards = Object.entries(FLAGGED);
   const ids = cards.map(([id]) => id);
   const fields = cards.map(([, text]) => dedupeKey(text));
   const [pool, index, community] = await Promise.all([
@@ -94,7 +92,17 @@ async function main(args) {
   console.log(`Removal complete for ${size} flagged IDs.`);
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+async function main(args) {
+  const apply = args.length === 1 && args[0] === "--apply";
+  if (args.length && !apply) throw new Error("Usage: node scripts/remove-flagged-problems.js [--apply]");
+  await removeCards(Object.entries(FLAGGED), apply);
+}
+
+if (require.main === module) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { removeCards };
