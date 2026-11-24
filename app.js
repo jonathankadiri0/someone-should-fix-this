@@ -275,6 +275,7 @@ function createProblemDeck(problems, random = Math.random) {
   let draftOwner = null;
   let activeAnimation = null;
   let leavingCard = null;
+  let dragFrame = 0;
   const engagement = createEngagement({ request: apiRequest, showProblem(problem) {
     if (!deck || dialog.open) return;
     ++navigationVersion;
@@ -284,18 +285,43 @@ function createProblemDeck(problems, random = Math.random) {
     prefetch();
   } });
 
-  function resetDrag() {
+  function reducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function paintDrag() {
+    dragFrame = 0;
+    if (!touchStart?.dragging || reducedMotion()) return;
+    const x = touchStart.baseX + touchStart.dx * .96;
+    const angle = touchStart.baseAngle + Math.max(-12, Math.min(12, touchStart.dx / 40));
+    card.style.transform = `translate3d(${x}px, 0, 0) rotate(${angle}deg)`;
+  }
+
+  function resetDrag(snapBack = true) {
+    const start = getComputedStyle(card).transform;
+    cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+    activeAnimation?.cancel();
+    activeAnimation = null;
     touchStart = null;
     card.style.transform = "";
     card.classList.remove("is-dragging");
+    if (snapBack && start !== "none" && !reducedMotion() && card.animate) {
+      activeAnimation = card.animate([
+        { transform: start }, { transform: "translate3d(0, 0, 0) rotate(0deg)" }
+      ], { duration: 280, easing: "cubic-bezier(.22,1,.36,1)" });
+    }
   }
 
   function animateCard(direction) {
+    if (dragFrame) paintDrag();
+    const start = getComputedStyle(card).transform;
+    const speed = Math.abs(touchStart?.velocity || 0);
     activeAnimation?.cancel();
     leavingCard?.remove();
     leavingCard = null;
-    if (!direction || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !card.animate) {
-      resetDrag();
+    if (!direction || reducedMotion() || !card.animate) {
+      resetDrag(false);
       return;
     }
     const ghost = card.cloneNode(true);
@@ -307,18 +333,17 @@ function createProblemDeck(problems, random = Math.random) {
     ghost.classList.remove("is-dragging");
     card.parentElement.append(ghost);
     leavingCard = ghost;
-    const start = card.style.transform || "translateX(0) rotate(0deg)";
-    const distance = Math.min(window.innerWidth, 900) * -direction;
+    const distance = Math.max(window.innerWidth, card.clientWidth) * -direction * 1.1;
     const outgoing = ghost.animate([
       { transform: start, opacity: 1 },
-      { transform: `translateX(${distance}px) rotate(${-direction * 12}deg)`, opacity: 0 }
-    ], { duration: 260, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" });
+      { transform: `translate3d(${distance}px, 0, 0) rotate(${-direction * 14}deg)`, opacity: 0 }
+    ], { duration: Math.max(180, 300 - speed * 60), easing: "cubic-bezier(.2,.65,.3,1)", fill: "forwards" });
     outgoing.onfinish = () => ghost.remove();
-    resetDrag();
+    resetDrag(false);
     activeAnimation = card.animate([
-      { transform: `translateX(${direction * 32}px) scale(.97)`, opacity: .5 },
-      { transform: "translateX(0) scale(1)", opacity: 1 }
-    ], { duration: 260, easing: "cubic-bezier(.2,.7,.3,1)" });
+      { transform: "scale(.985)" },
+      { transform: "scale(1)" }
+    ], { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" });
   }
 
   // Measure using the exact typography/width of the visible card.
@@ -876,8 +901,15 @@ function createProblemDeck(problems, random = Math.random) {
 
   card.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || navigating || dialog.open || !deck) return;
+    const transform = getComputedStyle(card).transform;
+    const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
     activeAnimation?.cancel();
-    touchStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    card.style.transform = matrix.toString();
+    touchStart = {
+      x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0,
+      baseX: matrix.m41, baseAngle: Math.atan2(matrix.b, matrix.a) * 180 / Math.PI,
+      lastX: event.clientX, lastTime: event.timeStamp, velocity: 0
+    };
     card.setPointerCapture(event.pointerId);
   });
   card.addEventListener("pointermove", (event) => {
@@ -887,22 +919,28 @@ function createProblemDeck(problems, random = Math.random) {
     if (!touchStart.dragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { resetDrag(); return; }
     if (Math.abs(dx) < 8 && !touchStart.dragging) return;
     touchStart.dragging = true;
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      card.classList.add("is-dragging");
-      card.style.transform = `translateX(${dx * .7}px) rotate(${dx / 35}deg)`;
-    }
+    const elapsed = event.timeStamp - touchStart.lastTime;
+    if (elapsed > 0) touchStart.velocity = touchStart.velocity * .35 + (event.clientX - touchStart.lastX) / elapsed * .65;
+    touchStart.lastX = event.clientX;
+    touchStart.lastTime = event.timeStamp;
+    touchStart.dx = dx;
+    card.classList.add("is-dragging");
+    if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
   });
   card.addEventListener("pointerup", (event) => {
     if (!touchStart || event.pointerId !== touchStart.id) return;
     const dx = event.clientX - touchStart.x;
     const dy = event.clientY - touchStart.y;
-    const swipe = Math.abs(dx) >= 50 && Math.abs(dx) >= Math.abs(dy) * 1.5;
+    const velocity = event.timeStamp - touchStart.lastTime < 100 ? touchStart.velocity : 0;
+    const threshold = Math.min(100, Math.max(56, card.clientWidth * .18));
+    const flick = Math.abs(dx) >= 24 && Math.abs(velocity) >= .5 && Math.sign(velocity) === Math.sign(dx);
+    const swipe = (Math.abs(dx) >= threshold || flick) && Math.abs(dx) >= Math.abs(dy) * 1.5;
     if (swipe && dx < 0) next();
     else if (swipe && !backButton.disabled) back();
-    resetDrag();
+    if (touchStart) resetDrag();
   });
-  card.addEventListener("pointercancel", resetDrag);
-  card.addEventListener("lostpointercapture", resetDrag);
+  card.addEventListener("pointercancel", () => { if (touchStart) resetDrag(); });
+  card.addEventListener("lostpointercapture", () => { if (touchStart) resetDrag(); });
 
   let width = window.innerWidth;
   let height = window.innerHeight;

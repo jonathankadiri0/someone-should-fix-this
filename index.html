@@ -3,8 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f8f6ef" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#20221f" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff">
     <meta name="description" content="Small frustrations. Big possibilities. Find real-world problems that could spark your next business idea.">
     <meta property="og:title" content="Someone Should Fix This">
     <meta property="og:description" content="Small frustrations. Big possibilities. One real-world problem worth solving, one at a time.">
@@ -49,18 +48,27 @@
                 </div>
               </div>
             </div>
+            <div class="engagement-actions" role="group" aria-label="React to this problem">
+              <button class="reaction-button same-button" id="have-this-too" type="button" aria-pressed="false" title="I have this problem too" disabled>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10v10H3V10h4Zm0 0 5-7c2 0 3 1.5 2.5 3.5L14 9h4.7a2 2 0 0 1 2 2.4l-1.3 7A2 2 0 0 1 17.4 20H7"/></svg>
+                <span class="action-label">Same here</span><span class="action-count" id="have-this-too-count">—</span>
+              </button>
+              <button class="reaction-button like-button" id="would-pay" type="button" aria-pressed="false" title="I'd pay for this — show interest, no payment" disabled>
+                <svg class="heart-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m20.8 4.6 0 0a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                <span class="action-label">I'd pay for this</span><span class="action-count" id="would-pay-count">—</span>
+              </button>
+              <button class="share-button" id="share-problem" type="button" title="Repost — share this problem" disabled>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 8 3-3 3 3M7 5v11a3 3 0 0 0 3 3h3m7-3-3 3-3-3m3 3V8a3 3 0 0 0-3-3h-3"/></svg>
+                <span class="action-label">Repost</span>
+              </button>
+            </div>
+            <p class="engagement-message" id="engagement-message" role="status"></p>
             <div class="navigation">
               <p class="hint"><span class="desktop-hint"><kbd>space</kbd> for another <span class="hint-divider">·</span> <kbd>←</kbd> to go back</span><span class="touch-hint">Swipe for a fresh perspective <span aria-hidden="true">↔</span></span></p>
               <div class="navigation-actions"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">↗</span></button></div>
             </div>
-            <div class="engagement-actions" role="group" aria-label="React to this problem">
-              <button class="reaction-button" id="have-this-too" type="button" aria-pressed="false" disabled>I have this too <span id="have-this-too-count">—</span></button>
-              <button class="reaction-button" id="would-pay" type="button" aria-pressed="false" disabled>I'd pay for a fix <span id="would-pay-count">—</span></button>
-              <button class="share-button" id="share-problem" type="button" disabled>Share</button>
-            </div>
-            <p class="engagement-message" id="engagement-message" role="status"></p>
             <div class="share-panel" id="share-panel" hidden>
-              <label for="share-link">Link to this problem</label>
+              <label for="share-link">Repost this problem</label>
               <input id="share-link" type="url" readonly>
               <a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
               <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>

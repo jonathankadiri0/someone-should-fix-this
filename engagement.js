@@ -117,6 +117,8 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
       countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count.toLocaleString();
+      const label = reaction === "wouldPay" ? "Like — I'd pay for this" : "I have this problem too";
+      button.setAttribute("aria-label", `${label}${count === null ? "" : `, ${count.toLocaleString()} interested`}${voted ? ", saved" : ""}`);
     }
     shareButton.disabled = false;
   }
@@ -128,6 +130,7 @@ function createEngagement({ request, showProblem }) {
   }
 
   for (const [reaction, button] of Object.entries(reactions)) {
+    button.addEventListener("animationend", () => button.classList.remove("is-reacting"));
     button.addEventListener("click", async () => {
       if (!current || client.voted(current.id, reaction) || client.pending(current.id, reaction)) return;
       const problem = current;
@@ -136,8 +139,11 @@ function createEngagement({ request, showProblem }) {
       render();
       try {
         await action;
-        if (current?.id === problem.id) message.textContent = reaction === "haveThisToo"
-          ? "You're not the only one. Your vote is saved." : "Noted. Your interest is saved — no payment needed.";
+        if (current?.id === problem.id) {
+          button.classList.add("is-reacting");
+          message.textContent = reaction === "haveThisToo"
+            ? "You're not the only one. Saved." : "Liked. You'd pay for a fix — no payment taken.";
+        }
       } catch (error) {
         if (current?.id === problem.id) message.textContent = error.status === 429
           ? "A few too many taps. Try again in a minute." : "Couldn't save your vote. Tap again to retry.";
@@ -163,7 +169,7 @@ function createEngagement({ request, showProblem }) {
     byId("share-x").href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
     try {
       await navigator.clipboard.writeText(url);
-      if (current?.id === problem.id) message.textContent = "Link copied. Send it to someone who gets it.";
+      if (current?.id === problem.id) message.textContent = "Link copied. Repost it wherever your people are.";
     } catch {
       if (current?.id === problem.id) { input.focus(); input.select(); message.textContent = "Copy this link to share the card."; }
     }
@@ -201,6 +207,7 @@ function createEngagement({ request, showProblem }) {
     },
     show(state) {
       current = state.item;
+      Object.values(reactions).forEach((button) => button.classList.remove("is-reacting"));
       message.textContent = "";
       byId("share-panel").hidden = true;
       render();
