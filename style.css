@@ -32,6 +32,7 @@ button:disabled { cursor: default; }
 .page-shell { width: min(728px, 100%); min-height: 100vh; min-height: 100svh; margin: 0 auto; padding: 36px 44px; display: flex; flex-direction: column; }
 .wordmark { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 500; letter-spacing: -.2px; color: var(--muted); }
 .main-content { width: 100%; margin: auto 0; padding: 44px 0; }
+.problem-source { margin: 0 0 14px; font-size: 14px; color: var(--muted); }
 .card-stage { position: relative; isolation: isolate; }
 .card-stage::before { content: ""; position: absolute; inset: 9px 9px -6px; z-index: -1; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
 .card-stage .problem-card { position: relative; cursor: grab; user-select: none; transition: transform 180ms ease-out; }
