@@ -37,7 +37,7 @@ Copy rules for problem lines in `content/problems.txt` (for whoever writes them)
 - Wordmark and hint are small (~0.875rem) and muted (secondary colour), never competing with the card.
 - Controls sit under the card: back arrow on the left, "Another one" on the right as the one primary button. Touch targets at least 44 × 44 px.
 - Colours: near-black text on an off-white background (e.g. #111 on #faf9f6); card white with a subtle border or shadow; one accent colour for the primary button only. Text contrast at least 4.5:1.
-- Dark mode is required, via `prefers-color-scheme: dark`: near-white text on a near-black background (e.g. #f2f2f2 on #111), card one step lighter (e.g. #1c1c1c), accent kept at 4.5:1 or better. Every string stays readable in both modes.
+- Light only, at Jonathan's request (a white background): there is no dark mode and no `prefers-color-scheme: dark` styling. With the OS set to dark, the page looks the same as in light mode.
 - Font: system font stack (`system-ui, -apple-system, Segoe UI, Roboto, sans-serif`). No web fonts.
 - Motion: a quick fade or slide (≤ 200 ms) between problems is fine. Under `prefers-reduced-motion: reduce` there is no animation at all: the problem swaps instantly.
 - No layout jump between short and long problems: controls stay put (reserve card min-height).
