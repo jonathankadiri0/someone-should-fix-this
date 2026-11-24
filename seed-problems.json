@@ -1,62 +1,77 @@
 [
   {
-    "id": "7487b1b779e4a815",
-    "text": "Most public restrooms have no way to report that they are out of soap.",
+    "id": "503738ea9f741d87",
+    "text": "Small restaurants throw away food every night because they can't predict how many customers will come.",
     "source": "seed"
   },
   {
-    "id": "93be7c2f40ff6f67",
-    "text": "Elderly people living alone can go days without anyone noticing they have fallen.",
+    "id": "13ddf3425e7248ec",
+    "text": "Freelancers lose hours each month chasing clients who pay their invoices late.",
     "source": "seed"
   },
   {
-    "id": "180a08839eac9ac0",
-    "text": "Food banks often receive donations of items they cannot use or store.",
+    "id": "abacc2d3fbc61642",
+    "text": "Tenants lose deposits because nobody records the flat's condition on move-in day.",
     "source": "seed"
   },
   {
-    "id": "4b8b50feffa2d116",
-    "text": "Parking signs are so complex that drivers routinely get fined by mistake.",
+    "id": "50552681f3208e2e",
+    "text": "Parents struggle to find last-minute childcare they can trust.",
     "source": "seed"
   },
   {
-    "id": "405ea3885dbdb826",
-    "text": "Hospital discharge instructions are rarely understood by the patients who receive them.",
+    "id": "28a9621abf253b03",
+    "text": "Small shops can't tell which of their products actually make them money.",
     "source": "seed"
   },
   {
-    "id": "9af446c21ea7485c",
-    "text": "Lost luggage reports still rely on paper forms and phone calls.",
+    "id": "f1a95e8a1e792e86",
+    "text": "Tradespeople lose jobs because they miss calls while they're working on site.",
     "source": "seed"
   },
   {
-    "id": "f3a8fae3ba98a5d7",
-    "text": "Most people have no idea which of their subscriptions they are still paying for.",
+    "id": "b9ac608c33805c76",
+    "text": "Job seekers rarely hear back after applying, so they never learn what went wrong.",
     "source": "seed"
   },
   {
-    "id": "ed0fce16899b6f5b",
-    "text": "Rural bus timetables are hard to find and often out of date.",
+    "id": "9d69e6a62b4cf087",
+    "text": "Families living far from elderly parents only find out about missed medication days later.",
     "source": "seed"
   },
   {
-    "id": "565b0dc0210f8d6c",
-    "text": "Recycling rules change from town to town and almost nobody knows them.",
+    "id": "24207f6715d8fdc3",
+    "text": "Small businesses keep paying for software that nobody on the team uses anymore.",
     "source": "seed"
   },
   {
-    "id": "422bb407d2c42b7c",
-    "text": "Small charities spend hours each week on manual donation paperwork.",
+    "id": "d524c338af27ea74",
+    "text": "Event organisers can't tell how many people who register will actually turn up.",
     "source": "seed"
   },
   {
-    "id": "5a0511491f666b2a",
-    "text": "Renters have no simple way to check a landlord's history before signing a lease.",
+    "id": "0c8b9250dda3ea72",
+    "text": "Car owners have no easy way to tell whether a mechanic's quote is fair.",
     "source": "seed"
   },
   {
-    "id": "bf07a4e801b8b54e",
-    "text": "Medication packaging is hard to open for people with arthritis.",
+    "id": "0595b166e46005b8",
+    "text": "Most new gym members quit within three months, and gyms don't know why.",
+    "source": "seed"
+  },
+  {
+    "id": "6cd9abb6527e60c4",
+    "text": "Small farmers sell produce for less than it's worth because they can't reach buyers directly.",
+    "source": "seed"
+  },
+  {
+    "id": "77fc09051e73de1e",
+    "text": "Newcomers to a country spend weeks working out which documents they need for basic services.",
+    "source": "seed"
+  },
+  {
+    "id": "d170c91a7b482da1",
+    "text": "Restaurants lose a big cut of every order to delivery apps but can't afford to leave them.",
     "source": "seed"
   }
 ]
