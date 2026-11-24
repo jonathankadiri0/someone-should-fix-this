@@ -20,6 +20,7 @@ process.env.GOOGLE_CLIENT_ID = "client-1";
 process.env.GOOGLE_CLIENT_SECRET = "secret-1";
 delete process.env.SHARE_CARD_DOMAIN;
 delete process.env.GENERATION_DAILY_CAP;
+delete process.env.SUBMISSION_CHECK_DAILY_CAP;
 let googleSub = "";
 let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
@@ -714,6 +715,38 @@ async function main() {
 
   await checkFlaggedRemoval(call);
   await checkPublicReadGuards(base);
+
+  aiDown = false;
+  const nextDay = (day() + 1) * DAY_MS;
+  const submit = (text) => call("POST", "/api/submissions", { text });
+  const priorChecks = anthropicCalls;
+  try {
+    Date.now = () => nextDay;
+    await store.redis("SET", `rl:submission-checks:${day()}`, 299, "EX", DAY_MS / 1000);
+    assert.equal((await submit("Night shift cashiers miss updates about changes to store policy.")).body.status, "approved");
+    assert.equal(anthropicCalls, priorChecks + 1);
+
+    googleSub = `cap-${user}`;
+    assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+    assert.equal((await call("PUT", "/api/profile", { name: "Sam", gender: "non_binary" })).status, 200);
+    const blockedText = "Small farms struggle to find refrigerated storage during peak harvest.";
+    const blocked = await submit(blockedText);
+    assert.deepEqual([blocked.status, blocked.body.error], [503, "check_unavailable"]);
+    assert.equal((await submit(unique)).body.reason, "duplicate");
+    assert.equal((await submit("Why do rural stations close so early?")).body.reason, "question");
+    assert.equal(anthropicCalls, priorChecks + 1, "Exhausted, duplicate and invalid attempts must not call Anthropic");
+
+    Date.now = () => nextDay + DAY_MS;
+    process.env.SUBMISSION_CHECK_DAILY_CAP = "1";
+    assert.equal((await submit(blockedText)).body.status, "approved", "Quota resets at UTC midnight");
+    const capped = await submit("Market vendors lose money when borrowed stalls arrive damaged.");
+    assert.deepEqual([capped.status, capped.body.error], [503, "check_unavailable"]);
+    assert.equal(anthropicCalls, priorChecks + 2);
+  } finally {
+    Date.now = originalNow;
+    delete process.env.SUBMISSION_CHECK_DAILY_CAP;
+  }
+  console.log("Global submission-check cap passed (shared accounts, UTC reset, opt-in override).");
   console.log("All API checks passed.");
   server.close();
 }

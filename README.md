@@ -74,6 +74,7 @@ Environment variables are set in Vercel → Project → Settings → Environment
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-haiku-4-5`. |
 | `GENERATION_DAILY_CAP` | Optional. Defaults to 0 (off). Set a positive integer to allow up to that many generation candidates per UTC day across all users, only when the stored pool is smaller than the requested batch. |
 | `SUBMISSIONS_PER_HOUR` | Optional. The limit per account, default 10. |
+| `SUBMISSION_CHECK_DAILY_CAP` | Optional. Maximum Anthropic submission checks across all accounts each UTC day, default 300. Set to 0 to turn off paid submission checks. |
 | `SHARE_CARD_DOMAIN` | Optional custom hostname printed on share cards, without a scheme or path. If unset, no domain is printed. Vercel hostnames are not printed. |
 
 Public read limits at the origin, per IP per minute: 120 feed, 180 rankings
