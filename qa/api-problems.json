@@ -1,7 +1,7 @@
 {
   "problems": [
-    {"id":"13ddf3425e7248ec","text":"Freelancers lose hours each month chasing clients who pay their invoices late.","source":"seed"},
-    {"id":"b9ac608c33805c76","text":"Job seekers rarely hear back after applying, so they never learn what went wrong.","source":"seed"},
+    {"id":"13ddf3425e7248ec","text":"Freelancers lose hours each month chasing clients who pay their invoices late.","source":"generated"},
+    {"id":"b9ac608c33805c76","text":"Job seekers rarely hear back after applying, so they never learn what went wrong.","source":"community"},
     {"id":"503738ea9f741d87","text":"Small restaurants throw away food every night because they can't predict how many customers will come.","source":"seed"},
     {"id":"77fc09051e73de1e","text":"Newcomers to a country spend weeks working out which documents they need for basic services.","source":"seed"},
     {"id":"f1a95e8a1e792e86","text":"Tradespeople lose jobs because they miss calls while they're working on site.","source":"seed"},
