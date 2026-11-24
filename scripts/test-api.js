@@ -231,7 +231,9 @@ async function main() {
   for (const text of [
     "Warehouses cannot optimize pallet stacking for limited storage space.",
     "Renters struggle to find flats in their preferred neighborhoods.",
-    "Charities lose donors because organizations rarely report how gifts were used."
+    "Charities lose donors because organizations rarely report how gifts were used.",
+    "Paint shops lose sales on colorless primers that customers cannot tell apart.",
+    "Veterans who served honorably wait months for pension decisions."
   ]) assert.equal(generatedStyleIssue(text), "us_spelling", text);
   for (const text of [
     "Small restaurants throw away fresh food daily because they cannot predict how many customers will come.",
