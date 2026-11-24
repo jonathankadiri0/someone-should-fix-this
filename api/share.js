@@ -69,6 +69,7 @@ module.exports = handler(async (req, res) => {
       <header class="site-header">${problem ? `<h1 class="wordmark" aria-label="${SITE}"><span>someone should fix this<span class="brand-period">.</span></span></h1>` : `<h1 class="wordmark">${title}</h1>`}</header>
       <main class="main-content">
         <section class="problem-card" aria-label="Problem">
+          ${problem?.spottedBy ? `<p class="problem-source">Spotted by ${escapeHtml(problem.spottedBy)}</p>` : ""}
           <p class="problem-statement">${statement}</p>
         </section>
         <nav class="navigation"><a href="/">Browse more problems</a></nav>

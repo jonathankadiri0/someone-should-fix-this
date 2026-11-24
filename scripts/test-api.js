@@ -181,7 +181,8 @@ async function checkPublicReadGuards(base) {
     ["feed", 120, [["/api/problems", "no-store"]]],
     ["rankings", 180, [
       ["/api/leaderboard?period=all", openCache], ["/api/hot", openCache],
-      ["/api/reactions/top", openCache], ["/api/spotters", openCache]
+      ["/api/reactions/top", openCache], ["/api/spotters", "no-store"],
+      ["/api/spotters?period=week", "no-store"]
     ]],
     ["og", 90, [[`/api/og/${seed.id}`, "public, max-age=300, s-maxage=300", "HEAD"]]],
     ["share", 180, [[`/p/${seed.id}`, "public, max-age=0, s-maxage=60"]]]
@@ -349,7 +350,7 @@ async function main() {
   const me = (await call("GET", "/api/auth/me")).body.user;
   assert.match(me.id, /^[0-9a-f]{16}$/);
   assert.ok(!me.id.includes(googleSub));
-  assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false });
+  assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false, canShowFirstName: true });
   assert.deepEqual((await call("GET", "/api/profile")).body.profile, { name: null, country: null, gender: null, role: null, industries: null });
   assert.equal((await call("PUT", "/api/profile", { age: 3 })).body.error, "invalid_profile");
   assert.equal((await call("PUT", "/api/profile", { name: "x".repeat(101) })).body.error, "invalid_profile");
@@ -633,7 +634,7 @@ async function main() {
     assert.equal((await (await googleSignIn("/")).finish()).location, "/");
     await assertSpotter(firstName);
     assert.deepEqual((await call("GET", "/api/auth/me")).body.user,
-      { ...me, name: "张伟", profileComplete: true });
+      { ...me, name: "张伟", profileComplete: true, canShowFirstName: firstName !== "Spotter" });
   }
   googleNameClaims = { given_name: "Ada" };
 
@@ -715,6 +716,93 @@ async function main() {
   assert.equal((await react(vote, rateHeaders)).status, 429);
 
   await checkFlaggedRemoval(call);
+
+  aiDown = false;
+  googleSub = `attribution-${user}`;
+  googleNameClaims = { name: "Aoife Example", given_name: "Aoife", email: "fixture@example.test" };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Aoife Example", gender: "prefer_not_to_say" })).status, 200);
+  const preferences = async () => (await call("GET", "/api/profile")).body.preferences;
+  assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: false });
+  const anonymousText = "Small bakeries waste bread when event orders change at short notice.";
+  const namedText = "Workshop owners lose time when customers miss their scheduled repair pickups.";
+  const submission = (text, fields) => call("POST", "/api/submissions", { text, ...fields });
+  assert.equal((await submission(namedText, { showFirstName: "true" })).status, 400);
+  const anonymousCard = (await submission(anonymousText, { spottedBy: "Untrusted Name" })).body.problem;
+  assert.deepEqual(anonymousCard, toProblem(anonymousText, "community"));
+  const namedCard = (await submission(namedText, { showFirstName: true, spottedBy: "Untrusted Name" })).body.problem;
+  assert.deepEqual(namedCard, { ...toProblem(namedText, "community"), spottedBy: "Aoife" });
+  assert.deepEqual(await preferences(), { showFirstName: true, anonymousSpotter: false });
+  const submitter = `g_${googleSub}`;
+  const submissionId = (await store.redis("LRANGE", `submissions:user:${submitter}`, 0, 0))[0];
+  const record = JSON.parse(await store.redis("GET", `submission:${submissionId}`));
+  assert.equal(record.showFirstName, true);
+  assert.deepEqual(record.problem, namedCard);
+  assert.deepEqual((await submission(namedText, { showFirstName: false })).body.problem, namedCard);
+  assert.equal((await preferences()).showFirstName, false);
+  const feed = (await call("GET", "/api/problems?count=20")).body.problems;
+  assert.deepEqual(feed.find(({ id }) => id === anonymousCard.id), anonymousCard);
+  assert.deepEqual(feed.find(({ id }) => id === namedCard.id), namedCard);
+
+  const namedShare = await realFetch(`${base}/p/${namedCard.id}`);
+  assert.equal(namedShare.status, 200);
+  const namedHtml = await namedShare.text();
+  assert.match(namedHtml, /Spotted by Aoife<\/p>/);
+  assert.doesNotMatch(namedHtml, /Aoife Example|fixture@example\.test|attribution-/);
+  assert.doesNotMatch(await (await realFetch(`${base}/p/${anonymousCard.id}`)).text(), /Spotted by/);
+  const namedOg = await realFetch(`${base}/api/og/${namedCard.id}`);
+  assert.equal(namedOg.headers.get("content-type"), "image/png");
+  assert.match(renderSvg(namedText, namedCard), /Spotted by Aoife/);
+  assert.doesNotMatch(renderSvg(anonymousText, anonymousCard), /Spotted by/);
+  for (const spottedBy of ["مريم", "יעל", "Aoifeि"]) {
+    assert.equal(renderSvg(namedText, { spottedBy }), renderSvg(namedText));
+  }
+  for (const spottedBy of ["Anaïs", "Ελένη", "Мария", "明子"]) {
+    assert.ok(renderSvg(namedText, { spottedBy }).includes(`Spotted by ${spottedBy}`));
+  }
+  const attributedPng = Buffer.from(await namedOg.arrayBuffer());
+  assert.ok(attributedPng.equals(renderPng(namedText, namedCard)));
+  assert.ok(!attributedPng.equals(renderPng(namedText)));
+  if (process.env.ATTRIBUTION_OG_SAMPLE_PATH) await writeFile(process.env.ATTRIBUTION_OG_SAMPLE_PATH, attributedPng);
+
+  assert.equal((await react({ ...vote, problemId: namedCard.id, reaction: "like", browserId: randomUUID() },
+    { "x-forwarded-for": "192.0.2.8" })).body.counted, true);
+  const ranking = (await call("GET", "/api/leaderboard?period=all")).body.items;
+  assert.deepEqual(ranking.find(({ problem }) => problem.id === namedCard.id)?.problem, namedCard);
+  await store.redis("DEL", `engagement:cache:spotters:${day()}:ready`);
+  const spotterPeriods = ["all", "week"];
+  const spotters = async (period) => (await call("GET", `/api/spotters?period=${period}`)).body.items;
+  for (const period of spotterPeriods) {
+    assert.ok((await spotters(period)).some((entry) => entry.firstName === "Aoife" && entry.points === 3));
+  }
+  assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: true }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: "true" })).status, 400);
+  assert.deepEqual((await call("PATCH", "/api/profile", { anonymousSpotter: true })).body, { anonymousSpotter: true });
+  assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: true });
+  for (const period of spotterPeriods) {
+    const items = await spotters(period);
+    assert.ok(items.some((entry) => entry.anonymous === true && !("firstName" in entry) && entry.points === 3));
+    assert.ok(!items.some((entry) => entry.firstName === "Aoife"));
+  }
+  assert.match(await (await realFetch(`${base}/p/${namedCard.id}`)).text(), /Spotted by Aoife<\/p>/);
+  googleSub = `unattributable-${user}`;
+  googleNameClaims = { name: "Display Name", given_name: "A." };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Display Name", gender: "prefer_not_to_say" })).status, 200);
+  assert.equal((await call("GET", "/api/auth/me")).body.user.canShowFirstName, false);
+  const noFirstNameText = "Repair cafés run out of common parts because volunteers cannot see what is in stock.";
+  assert.deepEqual((await submission(noFirstNameText, { showFirstName: true })).body.problem,
+    toProblem(noFirstNameText, "community"));
+  assert.equal((await preferences()).showFirstName, false);
+  const noFirstNameId = (await store.redis("LRANGE", `submissions:user:g_${googleSub}`, 0, 0))[0];
+  assert.equal(JSON.parse(await store.redis("GET", `submission:${noFirstNameId}`)).showFirstName, false);
+  await store.redis("HSET", `user:g_${googleSub}`, "showFirstName", "1");
+  for (const fields of [{}, { showFirstName: false }]) {
+    const result = (await submission(noFirstNameText, fields)).body;
+    assert.deepEqual(result.problem, toProblem(noFirstNameText, "community"));
+    assert.equal((await preferences()).showFirstName, true);
+  }
+  console.log("Spotter attribution passed (first-name eligibility, feed/ranking/share/OG, and private leaderboard).");
   await checkPublicReadGuards(base);
 
   aiDown = false;
@@ -732,7 +820,7 @@ async function main() {
     assert.equal((await call("PUT", "/api/profile", { name: "Sam", gender: "non_binary" })).status, 200);
     const blockedText = "Small farms struggle to find refrigerated storage during peak harvest.";
     const blocked = await submit(blockedText);
-    assert.deepEqual([blocked.status, blocked.body.error], [503, "check_unavailable"]);
+    assert.deepEqual([blocked.status, blocked.body], [503, { error: "daily_limit_reached", retryAfter: 86400 }]);
     assert.equal((await submit(unique)).body.reason, "duplicate");
     assert.equal((await submit("Why do rural stations close so early?")).body.reason, "question");
     assert.equal(anthropicCalls, priorChecks + 1, "Exhausted, duplicate and invalid attempts must not call Anthropic");
@@ -741,7 +829,7 @@ async function main() {
     process.env.SUBMISSION_CHECK_DAILY_CAP = "1";
     assert.equal((await submit(blockedText)).body.status, "approved", "Quota resets at UTC midnight");
     const capped = await submit("Market vendors lose money when borrowed stalls arrive damaged.");
-    assert.deepEqual([capped.status, capped.body.error], [503, "check_unavailable"]);
+    assert.deepEqual([capped.status, capped.body.error], [503, "daily_limit_reached"]);
     assert.equal(anthropicCalls, priorChecks + 2);
   } finally {
     Date.now = originalNow;

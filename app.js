@@ -32,7 +32,9 @@ function normalizeProblem(problem) {
   return {
     id: typeof item.id === "string" ? item.id : text,
     text,
-    source: ["community", "generated"].includes(item.source) ? item.source : "seed"
+    source: ["community", "generated"].includes(item.source) ? item.source : "seed",
+    ...(item.source === "community" && typeof item.spottedBy === "string" && item.spottedBy
+      ? { spottedBy: item.spottedBy } : {})
   };
 }
 
@@ -228,6 +230,10 @@ function createProblemDeck(problems, random = Math.random) {
   const submissionForm = byId("submission-form");
   const writingFields = byId("writing-fields");
   const submissionText = byId("submission-text");
+  const showFirstName = byId("show-first-name");
+  const attributionHint = byId("attribution-hint");
+  const anonymousSpotter = byId("anonymous-spotter");
+  const privacyMessage = byId("privacy-message");
   const characterCount = byId("character-count");
   const submissionMessage = byId("submission-message");
   const submissionSubmit = byId("submission-submit");
@@ -271,6 +277,7 @@ function createProblemDeck(problems, random = Math.random) {
     }
   } catch { /* Sign-in still works when session storage is unavailable. */ }
   let submissionState = "writing";
+  let dailyLimitTimer;
   let selectedProblem = null;
   let draftOwner = null;
   let activeAnimation = null;
@@ -381,6 +388,7 @@ function createProblemDeck(problems, random = Math.random) {
     statement.textContent = state.problem;
     statement.classList.remove("is-status");
     problemSource.hidden = state.item.source !== "community";
+    problemSource.textContent = state.item.spottedBy ? `Spotted by ${state.item.spottedBy}` : "Added by a reader";
     byId("feed-message").textContent = "";
     nextButton.disabled = false;
     backButton.disabled = !state.canGoBack;
@@ -546,6 +554,10 @@ function createProblemDeck(problems, random = Math.random) {
     profileLoadedFor = null;
     profileSaveRequest = null;
     dirtyProfileFields.clear();
+    showFirstName.checked = false;
+    anonymousSpotter.checked = false;
+    anonymousSpotter.disabled = true;
+    privacyMessage.textContent = "";
     profileMessage.textContent = "";
     profileForm.setAttribute("aria-busy", "false");
     profileSave.disabled = false;
@@ -564,6 +576,8 @@ function createProblemDeck(problems, random = Math.random) {
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
+    if (!user?.canShowFirstName) showFirstName.checked = false;
+    updateSubmissionControls();
     if (user && needsProfile() && !dirtyProfileFields.has("name") && !profileFields.name.value) {
       profileFields.name.value = typeof user.name === "string" ? user.name.trim().slice(0, 100) : "";
     }
@@ -584,7 +598,14 @@ function createProblemDeck(problems, random = Math.random) {
     profileLoadedFor = owner;
     try {
       const data = await apiRequest("/api/profile", {}, 5000);
-      if (version !== authVersion || user?.id !== owner || !needsProfile()) return;
+      if (version !== authVersion || user?.id !== owner) return;
+      if (!dirtyProfileFields.has("showFirstName")) {
+        showFirstName.checked = user.canShowFirstName === true && data?.preferences?.showFirstName === true;
+      }
+      anonymousSpotter.checked = data?.preferences?.anonymousSpotter === true;
+      anonymousSpotter.disabled = false;
+      privacyMessage.textContent = "";
+      if (!needsProfile()) return;
       for (const [key, field] of Object.entries(profileFields)) {
         if (dirtyProfileFields.has(key)) continue;
         const value = data?.profile?.[key];
@@ -595,7 +616,11 @@ function createProblemDeck(problems, random = Math.random) {
       if (!dirtyProfileFields.has("gender")) {
         for (const input of genderInputs) input.checked = input.value === data?.profile?.gender;
       }
-    } catch { /* Keep the form editable so the required profile can still be saved. */ }
+    } catch {
+      if (version !== authVersion || user?.id !== owner) return;
+      profileLoadedFor = null;
+      privacyMessage.textContent = "Couldn’t load your privacy settings. Reopen this panel to try again.";
+    }
   }
 
   function showPanel() {
@@ -605,7 +630,7 @@ function createProblemDeck(problems, random = Math.random) {
     writingPanel.hidden = !user || profileNeeded;
     signOutButton.hidden = !user;
     byId("dialog-title").textContent = profileNeeded ? "A bit about you" : "Add a problem";
-    if (profileNeeded && dialog.open) loadProfile();
+    if (dialog.open) loadProfile();
     if (dialog.open) focusPanel();
   }
 
@@ -620,22 +645,30 @@ function createProblemDeck(problems, random = Math.random) {
   function openDialog() {
     showPanel();
     if (!dialog.open) dialog.showModal();
-    if (needsProfile()) loadProfile();
+    loadProfile();
     focusPanel();
   }
 
   function updateSubmissionControls() {
     const length = submissionText.value.trim().length;
     const checking = submissionState === "checking";
+    const dailyLimited = submissionState === "daily-limit";
     characterCount.textContent = `${submissionText.value.length}/200`;
     submissionText.readOnly = checking;
+    const canShowFirstName = user?.canShowFirstName === true;
+    showFirstName.disabled = checking || !canShowFirstName;
+    attributionHint.textContent = canShowFirstName
+      ? "Your first name from Google will appear on this card and its share preview. We remember your choice for next time."
+      : "Add a first name to your Google profile, then sign in again to show it on cards.";
     submissionForm.setAttribute("aria-busy", String(checking));
-    submissionSubmit.disabled = checking || length < 10 || length > 200;
+    submissionSubmit.disabled = checking || dailyLimited || length < 10 || length > 200;
+    submissionSubmit.hidden = dailyLimited || submissionState === "approved";
     submissionSubmit.textContent = checking ? "Checking…"
       : submissionState === "rejected" || submissionState === "duplicate" ? "Try again" : "Check and add";
   }
 
   function resetSubmission() {
+    clearTimeout(dailyLimitTimer);
     submissionState = "writing";
     selectedProblem = null;
     draftOwner = null;
@@ -840,14 +873,40 @@ function createProblemDeck(problems, random = Math.random) {
     updateSubmissionControls();
   });
 
+  showFirstName.addEventListener("change", () => dirtyProfileFields.add("showFirstName"));
+  anonymousSpotter.addEventListener("change", async () => {
+    const owner = user?.id;
+    const version = authVersion;
+    const value = anonymousSpotter.checked;
+    const current = () => user?.id === owner && authVersion === version;
+    if (!owner) return;
+    anonymousSpotter.disabled = true;
+    privacyMessage.textContent = "Saving…";
+    try {
+      await apiRequest("/api/profile", { method: "PATCH", body: JSON.stringify({ anonymousSpotter: value }) });
+      if (current()) privacyMessage.textContent = "Saved.";
+    } catch {
+      if (!current()) return;
+      anonymousSpotter.checked = !value;
+      privacyMessage.textContent = "Couldn’t save your privacy setting. Try again.";
+    } finally {
+      if (current()) anonymousSpotter.disabled = false;
+    }
+  });
+
   submissionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = submissionText.value.trim();
-    if (submissionState === "checking" || text.length < 10 || text.length > 200) return;
+    if (["checking", "daily-limit"].includes(submissionState) || text.length < 10 || text.length > 200) return;
     if (!user) {
       showPanel();
       focusPanel();
       return;
+    }
+    const submission = { text };
+    if (!showFirstName.disabled) {
+      submission.showFirstName = showFirstName.checked;
+      dirtyProfileFields.add("showFirstName");
     }
     submissionState = "checking";
     draftOwner = user.id;
@@ -857,14 +916,26 @@ function createProblemDeck(problems, random = Math.random) {
     selectedProblem = null;
     updateSubmissionControls();
     try {
-      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify({ text }) });
+      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify(submission) });
       if (version !== authVersion) return;
       if (!["approved", "rejected"].includes(data?.status)) throw new Error("Invalid submission result");
       showSubmissionResult(data);
     } catch (error) {
       if (version !== authVersion) return;
       submissionState = "rejected";
-      if (error.code === "profile_incomplete") {
+      if (error.code === "daily_limit_reached") {
+        submissionState = "daily-limit";
+        submissionMessage.textContent = "Today’s limit for new problems has been reached. Please try again tomorrow.";
+        const retryAfter = Number(error.data?.retryAfter);
+        if (Number.isFinite(retryAfter) && retryAfter > 0 && retryAfter <= 86400) {
+          dailyLimitTimer = setTimeout(() => {
+            if (submissionState !== "daily-limit") return;
+            submissionState = "writing";
+            submissionMessage.textContent = "";
+            updateSubmissionControls();
+          }, retryAfter * 1000);
+        }
+      } else if (error.code === "profile_incomplete") {
         resetProfile();
         setUser({ ...user, profileComplete: false });
         submissionState = "writing";

@@ -18,6 +18,10 @@ module.exports = handler(async (req, res) => {
   if (!user.profileComplete) return fail(res, 403, "profile_incomplete");
   const body = await readJsonOrFail(req, res);
   if (!body) return;
+  if (body.showFirstName !== undefined && typeof body.showFirstName !== "boolean") {
+    return fail(res, 400, "invalid_attribution");
+  }
+  const showFirstName = Boolean(user.attributionName) && body.showFirstName === true;
 
   const text = problems.clean(body.text);
   if (text.length < problems.MIN_LENGTH || text.length > problems.MAX_LENGTH) return fail(res, 400, "invalid_text");
@@ -30,7 +34,7 @@ module.exports = handler(async (req, res) => {
     const existing = await problems.findExisting(text);
     if (existing) {
       reason = "duplicate";
-      problem = { id: existing.id, text: existing.text, source: existing.source };
+      problem = problems.publicProblem(existing);
     }
   }
   if (!reason) {
@@ -40,7 +44,9 @@ module.exports = handler(async (req, res) => {
     }
     try {
       if (!(await store.underLimit("submission-checks", dailyCap, DAY_MS / 1000))) {
-        return fail(res, 503, "check_unavailable");
+        const retryAfter = Math.ceil((DAY_MS - (Date.now() % DAY_MS)) / 1000);
+        res.setHeader("Retry-After", retryAfter);
+        return send(res, 503, { error: "daily_limit_reached", retryAfter });
       }
       [{ reason }] = await ai.checkProblems([text], 14000);
     } catch (error) {
@@ -50,17 +56,21 @@ module.exports = handler(async (req, res) => {
   }
   if (!reason) {
     problem = problems.toProblem(problems.normalize(text), "community");
+    if (showFirstName) problem.spottedBy = user.attributionName;
     if (!(await problems.save(problem, { userId: user.id, submissionId: id }))) {
       const existing = await problems.findExisting(problem.text);
       reason = "duplicate";
-      problem = { id: existing.id, text: existing.text, source: existing.source };
+      problem = problems.publicProblem(existing);
     }
   }
 
   const result = { status: reason ? "rejected" : "approved", reason: reason || null, problem };
-  const record = { id, text, ...result, userId: user.id, createdAt: new Date().toISOString() };
+  const record = { id, text, ...result, showFirstName, userId: user.id, createdAt: new Date().toISOString() };
   await store.redis("SET", `submission:${id}`, JSON.stringify(record));
   await store.redis("LPUSH", `submissions:user:${user.id}`, id);
   await store.redis("LTRIM", `submissions:user:${user.id}`, 0, 99);
+  if (user.attributionName && body.showFirstName !== undefined && showFirstName !== user.preferences.showFirstName) {
+    await auth.savePreference(user.id, "showFirstName", showFirstName);
+  }
   send(res, 200, result);
 });

@@ -128,7 +128,7 @@
       <span class="dialog-eyebrow">Share a problem</span>
       <h2 id="dialog-title">Add a problem</h2>
       <div id="account-panel">
-        <p class="panel-description">Sign in to add a problem. Only your first name may appear on the top spotters board.</p>
+        <p class="panel-description">Sign in to add a problem. Your card is anonymous unless you choose to show your first name.</p>
         <p class="panel-message" id="account-message" role="status" aria-live="polite"></p>
         <button class="provider-button" id="google-sign-in" type="button"><svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.8-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.8l-6.6-5.1c-1.8 1.2-4 1.9-6.6 1.9-5.2 0-9.7-3.5-11.3-8.2H5.9v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.8a12 12 0 0 1 0-7.6v-5.3H5.9a20 20 0 0 0 0 18.2l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c2.9 0 5.5 1 7.5 3l5.6-5.6A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.9 14.9l6.8 5.3C14.3 15.5 18.8 12 24 12Z"/></svg>Continue with Google</button>
       </div>
@@ -159,7 +159,7 @@
           <label for="profile-industries">Industries you care about (optional)</label>
           <textarea id="profile-industries" name="industries" rows="2" maxlength="1009" aria-describedby="industries-hint"></textarea>
           <p class="field-hint" id="industries-hint">Separate with commas, up to 10.</p>
-          <p class="field-hint">Only your first name may appear on the top spotters board. The rest of your profile stays private.</p>
+          <p class="field-hint">You can hide your first name on Top spotters in your profile privacy settings after setup.</p>
           <p class="panel-message" id="profile-message" role="status" aria-live="polite"></p>
           <div class="panel-actions">
             <button class="next-button" id="profile-save" type="submit">Save and continue</button>
@@ -173,6 +173,8 @@
             <textarea id="submission-text" name="text" rows="4" maxlength="200" placeholder="One sentence about something that should be fixed." aria-describedby="character-count submission-rules"></textarea>
             <p class="character-count" id="character-count">0/200</p>
             <p class="field-hint" id="submission-rules">In one sentence, describe a problem someone might pay to fix, not a solution. No names or links.</p>
+            <label class="privacy-option"><input id="show-first-name" name="showFirstName" type="checkbox" aria-describedby="attribution-hint" disabled>Show my first name on this card</label>
+            <p class="field-hint" id="attribution-hint"></p>
           </div>
           <p class="panel-message" id="submission-message" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="panel-actions">
@@ -181,6 +183,12 @@
             <button class="secondary-button" id="add-another" type="button" hidden>Add another</button>
           </div>
         </form>
+        <fieldset class="profile-privacy">
+          <legend>Profile privacy</legend>
+          <label class="privacy-option"><input id="anonymous-spotter" type="checkbox" aria-describedby="spotter-privacy-hint" disabled>Stay anonymous on Top spotters</label>
+          <p class="field-hint" id="spotter-privacy-hint">This changes your leaderboard name, not the name on any cards you’ve already posted.</p>
+          <p class="field-hint" id="privacy-message" role="status"></p>
+        </fieldset>
       </div>
       <button class="secondary-button cancel-button" id="dialog-cancel" type="button">Cancel</button>
     </dialog>

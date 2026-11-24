@@ -1,9 +1,9 @@
 "use strict";
 
 const { send, fail, allowMethods } = require("./http");
-const { allowPublicRead, RANKINGS_CACHE } = require("./public-read");
+const { allowPublicRead } = require("./public-read");
 const store = require("./store");
-const { firstName } = require("./auth");
+const { spotterIdentity } = require("./auth");
 const { day, parseOptions } = require("./engagement");
 const { SPOTTERS, union } = require("./reactions");
 
@@ -24,12 +24,12 @@ module.exports = async (req, res) => {
   for (let start = 0; items.length < limit; start += size) {
     const rows = await store.redis("ZREVRANGE", key, start, start + size - 1, "WITHSCORES");
     const ids = rows.filter((_, i) => i % 2 === 0);
-    const names = await Promise.all(ids.map(firstName));
-    for (const [i, name] of names.entries()) {
-      items.push({ firstName: name, points: Number(rows[i * 2 + 1]) });
+    const identities = await Promise.all(ids.map(spotterIdentity));
+    for (const [i, identity] of identities.entries()) {
+      items.push({ ...identity, points: Number(rows[i * 2 + 1]) });
       if (items.length === limit) break;
     }
     if (ids.length < size) break;
   }
-  send(res, 200, { items }, RANKINGS_CACHE);
+  send(res, 200, { items });
 };

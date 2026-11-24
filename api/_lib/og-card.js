@@ -1,5 +1,6 @@
 "use strict";
 
+const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { Resvg } = require("@resvg/resvg-js");
 
@@ -21,6 +22,67 @@ const FONT = {
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+let hasGlyph;
+
+function glyphLookup(file) {
+  const font = readFileSync(file);
+  for (let i = 0; i < font.readUInt16BE(4); i++) {
+    const table = 12 + i * 16;
+    if (font.toString("ascii", table, table + 4) !== "cmap") continue;
+    const cmap = font.readUInt32BE(table + 8);
+    let unicode;
+    let bmp;
+    for (let j = 0; j < font.readUInt16BE(cmap + 2); j++) {
+      const sub = cmap + font.readUInt32BE(cmap + 8 + j * 8);
+      const format = font.readUInt16BE(sub);
+      if (format === 12) unicode = sub;
+      if (format === 4) bmp = sub;
+    }
+    if (unicode) {
+      const groups = font.readUInt32BE(unicode + 12);
+      return (code) => {
+        let low = 0, high = groups - 1;
+        while (low <= high) {
+          const middle = (low + high) >>> 1;
+          const group = unicode + 16 + middle * 12;
+          const start = font.readUInt32BE(group), end = font.readUInt32BE(group + 4);
+          if (code < start) high = middle - 1;
+          else if (code > end) low = middle + 1;
+          else return font.readUInt32BE(group + 8) + code - start !== 0;
+        }
+        return false;
+      };
+    }
+    if (bmp) {
+      const bytes = font.readUInt16BE(bmp + 6);
+      const endCodes = bmp + 14;
+      const startCodes = endCodes + bytes + 2;
+      return (code) => {
+        if (code > 0xffff) return false;
+        for (let offset = 0; offset < bytes; offset += 2) {
+          if (code > font.readUInt16BE(endCodes + offset)) continue;
+          const start = font.readUInt16BE(startCodes + offset);
+          if (code < start) return false;
+          const delta = font.readUInt16BE(startCodes + bytes + offset);
+          const range = startCodes + bytes * 2 + offset;
+          const index = font.readUInt16BE(range);
+          const glyph = index ? font.readUInt16BE(range + index + 2 * (code - start)) : code;
+          return (!index || glyph !== 0) && ((glyph + delta) & 0xffff) !== 0;
+        }
+        return false;
+      };
+    }
+  }
+  return () => false;
+}
+
+function bylineFor(name) {
+  if (!name) return "";
+  hasGlyph ??= FONT.fontFiles.map(glyphLookup);
+  const normalized = name.normalize("NFC");
+  return Array.from(normalized).every((char) => hasGlyph.some((lookup) => lookup(char.codePointAt(0))))
+    ? `Spotted by ${normalized}` : "";
+}
 
 function escapeXml(text) {
   return text.replace(/[^\u{9}\u{A}\u{D}\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu, "\uFFFD")
@@ -136,9 +198,11 @@ function shareDomain(value) {
   return domain;
 }
 
-function renderSvg(text, { counts = {}, hot = false } = {}) {
+function renderSvg(text, { counts = {}, hot = false, spottedBy } = {}) {
   const proof = socialProof(counts);
   const domain = shareDomain(process.env.SHARE_CARD_DOMAIN);
+  const byline = bylineFor(spottedBy);
+  const bylineSize = Math.min(20, Math.floor(962 / Math.max(1, Array.from(byline).length)));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
     <defs>
       <linearGradient id="paper" x2="1" y2="1">
@@ -162,7 +226,8 @@ function renderSvg(text, { counts = {}, hot = false } = {}) {
       ${hot ? `<rect x="861" y="151" width="227" height="42" rx="21" fill="#fff2e5"/>
       <path d="M879 177l6-6 4 4 8-9m-6 0h6v6" fill="none" stroke="#8f4720" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="909" y="179" font-size="18" fill="#8f4720">Gaining momentum</text>` : ""}
-      ${statement(text, proof ? 451 : 501)}
+      ${statement(text, byline.length ? (proof ? 417 : 467) : (proof ? 451 : 501))}
+      ${byline ? `<text x="112" y="${proof ? 443 : 493}" font-family="${BODY}, ${DISPLAY}, ${NOTO}, ${CJK}" font-size="${bylineSize}" fill="#514087">${escapeXml(byline)}</text>` : ""}
       ${proof ? `<path d="M112 462h976" stroke="#eae8ef" stroke-width="2"/>
       <path d="M122 487c-5-7-16-1-8 7l8 8 8-8c8-8-3-14-8-7Z" fill="#c33f6a"/>
       <text x="147" y="500" font-size="23" fill="#514087">${proof}</text>` : ""}
