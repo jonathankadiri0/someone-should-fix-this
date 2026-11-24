@@ -74,7 +74,7 @@ Environment variables are set in Vercel → Project → Settings → Environment
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-haiku-4-5`. |
 | `GENERATION_DAILY_CAP` | Optional. Defaults to 0 (off). Set a positive integer to allow up to that many generation candidates per UTC day across all users. |
 | `GENERATION_POOL_TARGET` | Optional. Defaults to 180. While the generated pool holds fewer problems than this and the daily cap allows, feed requests generate new ones to top it up. |
-| `GENERATION_DEADLINE_MS` | Optional. Defaults to 8000. Total time a feed request may spend generating and checking new problems before it serves the stored pool. |
+| `GENERATION_DEADLINE_MS` | Optional. Defaults to 8000. Total time a feed request may spend generating, de-duplicating and checking new problems before it serves the stored pool. |
 | `SUBMISSIONS_PER_HOUR` | Optional. The limit per account, default 10. |
 | `SUBMISSION_CHECK_DAILY_CAP` | Optional. Maximum Anthropic submission checks across all accounts each UTC day, default 300. Set to 0 to turn off paid submission checks. |
 | `SHARE_CARD_DOMAIN` | Optional custom hostname printed on share cards, without a scheme or path. If unset, no domain is printed. Vercel hostnames are not printed. |

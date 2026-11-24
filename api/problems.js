@@ -1,5 +1,7 @@
 "use strict";
 
+const crypto = require("crypto");
+
 const { send, allowMethods, handler } = require("./_lib/http");
 const { allowPublicRead } = require("./_lib/public-read");
 const store = require("./_lib/store");
@@ -11,18 +13,26 @@ const DEFAULT_POOL_TARGET = 180;
 const DEFAULT_DEADLINE_MS = 8000;
 const MIN_CHECK_MS = 1500;
 
-// Atomically reserves up to ARGV[1] slots: bounded by room under the pool target (minus other requests' in-flight
-// slots) and by what is left of today's cap. Only reserved slots are counted against the cap.
+const LEASE_MARGIN_MS = 30000;
+
+// Atomically reserves up to ARGV[1] slots, bounded by room under the pool target (less slots leased to requests
+// still in flight) and by what is left of today's cap. Each lease is a "<id>:<slots>" member of a sorted set, scored
+// by its expiry time, so a request that never releases only holds its slots until the lease expires.
+// Only reserved slots are counted against the cap.
 const RESERVE = `
-local room = tonumber(ARGV[2]) - redis.call("HLEN", KEYS[1]) - math.max(0, tonumber(redis.call("GET", KEYS[2]) or "0"))
+redis.call("ZREMRANGEBYSCORE", KEYS[2], "-inf", ARGV[4])
+local held = 0
+for _, lease in ipairs(redis.call("ZRANGE", KEYS[2], 0, -1)) do
+  held = held + tonumber(string.match(lease, ":(%d+)$"))
+end
+local room = tonumber(ARGV[2]) - redis.call("HLEN", KEYS[1]) - held
 local left = tonumber(ARGV[3]) - tonumber(redis.call("GET", KEYS[3]) or "0")
 local n = math.min(tonumber(ARGV[1]), room, left)
 if n < 1 then return 0 end
-redis.call("INCRBY", KEYS[2], n)
-redis.call("EXPIRE", KEYS[2], 60)
+redis.call("ZADD", KEYS[2], ARGV[5], ARGV[6] .. ":" .. n)
+if redis.call("PTTL", KEYS[2]) < tonumber(ARGV[7]) then redis.call("PEXPIRE", KEYS[2], ARGV[7]) end
 if redis.call("INCRBY", KEYS[3], n) == n then redis.call("EXPIRE", KEYS[3], 172800) end
 return n`;
-const RELEASE = `if redis.call("DECRBY", KEYS[1], ARGV[1]) <= 0 then redis.call("DEL", KEYS[1]) end`;
 
 async function randomFrom(source, count) {
   if (!store.configured() || count < 1) return [];
@@ -43,14 +53,28 @@ async function randomFrom(source, count) {
 async function generate(wanted) {
   const dailyCap = Number(process.env.GENERATION_DAILY_CAP || 0);
   const target = Number(process.env.GENERATION_POOL_TARGET || DEFAULT_POOL_TARGET);
+  const budget = Number(process.env.GENERATION_DEADLINE_MS || DEFAULT_DEADLINE_MS);
   if (!Number.isSafeInteger(dailyCap) || dailyCap < 1 || !Number.isSafeInteger(target) || target < 1) return [];
+  if (!Number.isSafeInteger(budget) || budget < 1) return [];
   if (!ai.configured() || !store.configured() || wanted < 1) return [];
-  const deadline = Date.now() + Number(process.env.GENERATION_DEADLINE_MS || DEFAULT_DEADLINE_MS);
+  const deadline = Date.now() + budget;
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, budget, []); });
+  try {
+    return await Promise.race([topUp(wanted, target, dailyCap, deadline), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function topUp(wanted, target, dailyCap, deadline) {
   const day = new Date().toISOString().slice(0, 10);
+  const lease = crypto.randomUUID();
   let allowed = 0;
   try {
-    allowed = Number(await store.redis("EVAL", RESERVE, 3, problems.POOLS.generated, "gen:inflight", `gen:day:${day}`,
-      wanted, target, dailyCap)) || 0;
+    const leaseMs = deadline - Date.now() + LEASE_MARGIN_MS;
+    allowed = Number(await store.redis("EVAL", RESERVE, 3, problems.POOLS.generated, "gen:leases", `gen:day:${day}`,
+      wanted, target, dailyCap, Date.now(), Date.now() + leaseMs, lease, leaseMs)) || 0;
     if (allowed < 1) return [];
 
     const avoid = (await randomFrom("generated", 15)).map((p) => p.text);
@@ -61,13 +85,14 @@ async function generate(wanted) {
       const key = problems.dedupeKey(text);
       if (problems.precheck(text) || problems.generatedStyleIssue(text) || keys.has(key)) continue;
       keys.add(key);
+      if (Date.now() >= deadline) return [];
       if (!(await problems.findExisting(text))) candidates.push(text);
     }
     if (!candidates.length || deadline - Date.now() < MIN_CHECK_MS) return [];
     const verdicts = await ai.checkProblems(candidates, deadline - Date.now());
     const approved = [];
     for (let i = 0; i < candidates.length; i += 1) {
-      if (!verdicts[i].valid) continue;
+      if (!verdicts[i].valid || Date.now() >= deadline) continue;
       const problem = problems.toProblem(candidates[i], "generated");
       if (await problems.save(problem)) approved.push(problem);
     }
@@ -76,7 +101,7 @@ async function generate(wanted) {
     console.error(error);
     return [];
   } finally {
-    if (allowed > 0) await store.redis("EVAL", RELEASE, 1, "gen:inflight", allowed).catch(console.error);
+    if (allowed > 0) await store.redis("ZREM", "gen:leases", `${lease}:${allowed}`).catch(console.error);
   }
 }
 
