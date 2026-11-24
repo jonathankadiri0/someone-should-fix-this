@@ -239,19 +239,19 @@ function createProblemDeck(problems, random = Math.random) {
   const seeButton = byId("see-problem");
   const addAnotherButton = byId("add-another");
   const reasons = {
-    too_short: "It's too short. Say a bit more about the problem.",
+    too_short: "It’s too short. Say a bit more about the problem.",
     too_long: "Keep it under 200 characters.",
     not_one_sentence: "Keep it to one sentence.",
     question: "Write it as a statement, not a question.",
     has_link_or_contact: "Leave out links, emails, phone numbers and handles.",
-    shouting: "Please don't write it in capitals.",
+    shouting: "Please don’t write it in capitals.",
     not_a_problem: "Describe a real problem someone might pay to fix, rather than a solution or an idea.",
-    too_personal: "It's about one situation. Make it a problem many people have.",
+    too_personal: "It’s about one situation. Make it a problem many people have.",
     names_someone: "It names or targets a person, company or group.",
-    unsafe: "It includes content we don't publish.",
-    unclear: "We couldn't tell what the problem is. Try saying it more plainly."
+    unsafe: "It includes content we don’t publish.",
+    unclear: "We couldn’t tell what the problem is. Try saying it more plainly."
   };
-  const unavailable = "We couldn't check it right now. Try again in a minute.";
+  const unavailable = "We couldn’t check it right now. Try again in a minute.";
   let deck = null;
   let nextFeedAttemptAt = 0;
   let prefetchPromise = null;
@@ -533,7 +533,7 @@ function createProblemDeck(problems, random = Math.random) {
       prefetch();
       if (live) loadSeeds().then((seeds) => { deck.add(seeds); reserveCardSpace(); }).catch(() => {});
     } catch {
-      statement.textContent = "Couldn't load the problems. Refresh to try again.";
+      statement.textContent = "Couldn’t load the problems. Refresh to try again.";
       statement.classList.add("is-status");
     } finally {
       clearTimeout(timer);
@@ -677,7 +677,7 @@ function createProblemDeck(problems, random = Math.random) {
     selectedProblem = normalizeProblem(result.problem);
     if (result.status === "approved" && selectedProblem) {
       submissionState = "approved";
-      submissionMessage.textContent = "Added. It's in the shuffle now.";
+      submissionMessage.textContent = "Added. It’s in the shuffle now.";
       writingFields.hidden = true;
       submissionSubmit.hidden = true;
       seeButton.hidden = false;
@@ -689,13 +689,13 @@ function createProblemDeck(problems, random = Math.random) {
       if (dialog.open && user) seeButton.focus();
     } else if (result.reason === "duplicate" && selectedProblem) {
       submissionState = "duplicate";
-      submissionMessage.textContent = "That one's already on the site.";
+      submissionMessage.textContent = "That one’s already on the site.";
       seeButton.hidden = false;
     } else {
       submissionState = "rejected";
       selectedProblem = null;
       const reason = Object.prototype.hasOwnProperty.call(reasons, result.reason)
-        ? reasons[result.reason] : "It doesn't fit what we publish.";
+        ? reasons[result.reason] : "It doesn’t fit what we publish.";
       submissionMessage.textContent = `Not added: ${reason}`;
     }
     updateSubmissionControls();
@@ -815,7 +815,7 @@ function createProblemDeck(problems, random = Math.random) {
       const missing = Array.isArray(error.data?.missing)
         ? error.data.missing.filter((key) => ["name", "gender"].includes(key)) : [];
       if (error.code === "profile_required" && missing.length) showRequiredProfileErrors(missing);
-      else profileMessage.textContent = "We couldn't save that. Try again.";
+      else profileMessage.textContent = "We couldn’t save that. Try again.";
     } finally {
       if (version === authVersion && profileSaveRequest === request) {
         profileSaveRequest = null;
@@ -846,7 +846,7 @@ function createProblemDeck(problems, random = Math.random) {
     } catch {
       openDialog();
       const message = user ? (needsProfile() ? profileMessage : submissionMessage) : accountMessage;
-      message.textContent = "Sign-out didn't work. Try again.";
+      message.textContent = "Sign-out didn’t work. Try again.";
     } finally {
       signOutButton.disabled = false;
     }
@@ -938,7 +938,7 @@ function createProblemDeck(problems, random = Math.random) {
         focusPanel();
       } else {
         submissionMessage.textContent = error.code === "rate_limited"
-          ? "That's the limit for now. Try again in an hour."
+          ? "That’s the limit for now. Try again in an hour."
           : error.code === "invalid_text" ? "Keep it between 10 and 200 characters." : unavailable;
       }
       updateSubmissionControls();
@@ -1042,7 +1042,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
   if (authError !== null) {
     accountMessage.textContent = authError === "cancelled"
-      ? "Sign-in was cancelled. Try again when you're ready." : "Sign-in didn't work. Try again.";
+      ? "Sign-in was cancelled. Try again when you’re ready." : "Sign-in didn’t work. Try again.";
   }
   const initialAuthVersion = authVersion;
   apiRequest("/api/auth/me").then((data) => {

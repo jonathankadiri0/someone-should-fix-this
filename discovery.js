@@ -29,7 +29,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     if (!Number.isFinite(data?.streak)) return;
     byId("streak-badge").hidden = false;
     byId("streak-text").textContent = `${number(data.streak)}-day streak`;
-    byId("streak-badge").title = `Your browser's streak · ${number(data.seenToday)} distinct problem${data.seenToday === 1 ? "" : "s"} today · Best ${number(data.best)} day${data.best === 1 ? "" : "s"}.`;
+    byId("streak-badge").title = `Your browser’s streak · ${number(data.seenToday)} distinct problem${data.seenToday === 1 ? "" : "s"} today · Best ${number(data.best)} day${data.best === 1 ? "" : "s"}`;
   }
 
   function recordActivity() {
@@ -101,7 +101,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
           copy.append(node("span", "rank-meta", `Spotted by ${item.problem.spottedBy}`));
         }
         const reposts = item.counts?.repost;
-        copy.append(node("span", "rank-meta", `${number(item.counts?.like)} would pay for a fix · ${number(item.counts?.haveThisToo)} same here · ${number(reposts)} ${reposts === 1 ? "repost" : "reposts"}`));
+        copy.append(node("span", "rank-meta", `${number(item.counts?.like)} would pay for a fix · Same here: ${number(item.counts?.haveThisToo)} · ${number(reposts)} ${reposts === 1 ? "repost" : "reposts"}`));
         button.append(copy, node("span", "rank-score", `${number(item.score)} pts`));
         button.addEventListener("click", () => selectProblem(item.problem));
         row.append(button);
@@ -110,7 +110,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
       status.textContent = items.length ? "Tap a problem to explore it in the shuffle." : "No votes in this window yet. Find a problem and start the conversation.";
     } catch {
       if (version !== problemVersion) return;
-      status.textContent = "Couldn't load the rankings. The shuffle is still ready for you.";
+      status.textContent = "Couldn’t load the rankings. The shuffle is still ready for you.";
       byId("retry-problems").hidden = false;
     } finally {
       if (version === problemVersion) list.setAttribute("aria-busy", "false");
@@ -140,7 +140,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
       status.textContent = data.items.length ? "Good problems get noticed. Yours could be next." : "No spotter points yet. Add a problem people want fixed.";
     } catch {
       if (version !== spotterVersion) return;
-      status.textContent = "Couldn't load the spotters. Try again in a moment.";
+      status.textContent = "Couldn’t load the spotters. Try again in a moment.";
       byId("retry-spotters").hidden = false;
     } finally {
       if (version === spotterVersion) list.setAttribute("aria-busy", "false");

@@ -55,6 +55,7 @@ svg { display: block; }
 .main-content { width: min(820px, 100%); margin: 0 auto; padding-top: 36px; }
 .intro { position: relative; isolation: isolate; text-align: center; }
 .eyebrow { display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0 0 15px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
+.eyebrow, .section-heading h2, .card-label, .dialog-eyebrow { text-transform: uppercase; }
 .intro h1 { margin: 0; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: clamp(44px, 4.6vw, 58px); line-height: 1.04; font-weight: 700; letter-spacing: -2.5px; }
 .highlight { position: relative; display: inline-block; color: var(--accent); }
 .intro-description { margin: 16px 0 0; color: var(--muted); font-size: 14px; line-height: 1.8; }

@@ -38,13 +38,14 @@ async function fixture(hash) {
         return { streak: 1, seenToday: posted.length };
       }
       return url.startsWith('/api/leaderboard')
-        ? { items: [{ problem: selected, counts: { like: 1, haveThisToo: 2, repost: 1 } }] } : { items: [] };
+        ? { items: [{ problem: selected, counts: { like: 1, haveThisToo: 2, repost: 1 }, score: 2.5 }] } : { items: [] };
     }
   });
   await new Promise(setImmediate);
   return {
     discovery, posted,
     rankedMeta() { return document.getElementById('problem-ranking').children[0].children[0].children[1].children[1].textContent; },
+    rankedScore() { return document.getElementById('problem-ranking').children[0].children[0].children[2].textContent; },
     openRankings() { location.hash = '#top-problems'; listeners.hashchange(); },
     chooseRanked() { document.getElementById('problem-ranking').children[0].children[0].listeners.click(); }
   };
@@ -52,7 +53,8 @@ async function fixture(hash) {
 
 test('rankings describe a single pay-for-a-fix reaction without calling it a like', async () => {
   const page = await fixture('#top-problems');
-  assert.equal(page.rankedMeta(), '1 would pay for a fix · 2 same here · 1 repost');
+  assert.equal(page.rankedMeta(), '1 would pay for a fix · Same here: 2 · 1 repost');
+  assert.equal(page.rankedScore(), '2.5 pts');
 });
 
 test('direct ranking selection records only the selected card, not a hidden shuffle card', async () => {
