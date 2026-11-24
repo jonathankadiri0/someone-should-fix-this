@@ -248,6 +248,29 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
   .problem-statement { font-size: 27px; }
   .possibility-note { grid-template-columns: 65px 1fr; }
 }
+@media (max-height: 500px) and (orientation: landscape) {
+  .page-shell { width: min(960px, 100%); padding: 0 24px; }
+  .site-header { min-height: 64px; padding: 8px 0; }
+  .wordmark { font-size: 14px; }
+  .brand-mark { width: 32px; height: 34px; }
+  .brand-mark svg { width: 22px; height: 22px; }
+  .header-note, .how-link, .intro, .possibility-note, .how-it-works, .site-footer, .hint { display: none; }
+  .header-actions { flex-wrap: nowrap; max-width: none; gap: 14px; }
+  .main-content { padding-top: 14px; }
+  .workspace { display: block; margin: 0; }
+  .section-heading { margin-bottom: 9px; }
+  .problem-card { --card-padding: 18px; --card-min-height: 0px; min-height: calc(var(--problem-height, 0px) + 110px); gap: 12px; padding: 12px var(--card-padding); }
+  .card-top { min-height: 24px; }
+  .counter { padding: 4px 8px; }
+  .card-spark { width: 23px; height: 23px; }
+  .problem-statement, .problem-statement.is-status { font-size: clamp(17px, 5svh, 22px); line-height: 1.2; letter-spacing: -.3px; }
+  .card-footer { min-height: 14px; }
+  .quote-mark { height: 13px; font-size: 40px; }
+  .navigation { margin-top: 14px; }
+  .navigation-actions { width: 100%; justify-content: space-between; }
+  .back-button { width: 44px; height: 44px; }
+  .next-button { min-height: 44px; }
+}
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #20221f; --ink: #f2f0e6; --muted: #b4b7a9; --accent: #c5b4ef;
