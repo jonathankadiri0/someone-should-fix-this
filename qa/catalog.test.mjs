@@ -19,19 +19,37 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
       try {
         const response = await fetch("/api/problems?count=10");
         const {problems} = await response.json();
-        if (problems.length) return new Response(JSON.stringify(problems.map(({text}) => text)));
+        if (problems.length) {
+          const texts = problems.map(({text}) => text);
+          if (location.pathname !== '/') {
+            const seeds = await (await fetch("/seed-problems.json")).json();
+            texts.push(...seeds.map(({text}) => text));
+          }
+          return new Response(JSON.stringify([...new Set(texts)]));
+        }
       } catch {}
-      return fetch("/problems.json");
+      if (location.pathname === '/') return fetch("/problems.json");
+      const seeds = await (await fetch("/seed-problems.json")).json();
+      return new Response(JSON.stringify(seeds.map(({text}) => text)));
     })()
   `;
   const app = (await asset('app.js')).toString().replace('await fetch("/problems.json")', feedFirst);
   const seed = await asset('problems.json');
   const { problems } = JSON.parse(await readFile(new URL('./api-problems.json', import.meta.url), 'utf8'));
+  const html = (await asset('index.html')).toString().replace('</head>', '<style>#counter {display:none}</style></head>');
+  const seedOnly = 'When local libraries change their opening hours, people waste a trip because websites, door signs and public listings all get updated at different times.';
+  const combinedSeeds = [
+    { ...problems[0], source: 'seed' },
+    { id: 'seed-only', text: seedOnly, source: 'seed' },
+  ];
   const assets = {
-    '/': ['text/html', await asset('index.html')],
+    '/': ['text/html', html],
+    '/combined': ['text/html', html.replace('</main>', '<p>Added by a reader</p></main>')],
+    '/forbidden': ['text/html', html.replace('</main>', '<p>AI-generated</p></main>')],
     '/app.js': ['text/javascript', app],
     '/favicon.ico': ['image/x-icon', await asset('favicon.ico')],
     '/problems.json': ['application/json', seed],
+    '/seed-problems.json': ['application/json', JSON.stringify(combinedSeeds)],
     '/style.css': ['text/css', await asset('style.css')],
     '/api/auth/me': ['application/json', '{"user":null}'],
   };
@@ -63,6 +81,18 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
     assert.match(fallback.stdout, new RegExp(`PASS 02 .*clicks for ${JSON.parse(seed).length} problems from seed JSON`));
     assert.match(fallback.stdout, /PASS 06 /);
     assert.match(fallback.stdout, /PASS 08 .*Blocked 2 request\(s\)/);
+    const invokeCombined = (name) => run(process.execPath, [runner, `${url}${name}`, '--output-dir', output]);
+    const combined = await invokeCombined('combined');
+    assert.match(combined.stdout, /PASS 02 .*16 clicks for 11 problems from API \+ seed JSON/);
+    assert.match(combined.stdout, /PASS 02 .*No visible counter or AI-generated label/);
+    assert.match(combined.stdout, new RegExp(`PASS 06 .*${seedOnly.length} characters`));
+    assert.match(combined.stdout, /PASS 08 .*Blocked 2 request\(s\)/);
+    await assert.rejects(invokeCombined('forbidden'), (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stdout, /FAIL 01 .*Found a visible No\. n counter or AI-generated label/);
+      assert.match(error.stdout, /FAIL 02 .*Found a visible No\. n counter or AI-generated label/);
+      return true;
+    });
     assert.equal(upstream, 0, 'Both Playwright and Lighthouse must keep feed requests off the server');
     console.log(`Upstream /api/problems requests across both Playwright and Lighthouse runs: ${upstream}`);
   } finally {

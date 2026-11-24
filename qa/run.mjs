@@ -14,7 +14,7 @@ const apiMatch = (url) => url.pathname.replace(/\/$/, '') === apiPath;
 const defaults = {
   'next-name': 'Another one',
   'back-name': '^(Back|Previous(?: problem)?)$',
-  'data-url': '/problems\\.json(?:[?#]|$)',
+  'data-url': '/(?:seed-)?problems\\.json(?:[?#]|$)',
   'error-text': "^Couldn['’]t load the problems\\. Refresh to try again\\.$",
   'output-dir': '.',
   'timeout-ms': '8000',
