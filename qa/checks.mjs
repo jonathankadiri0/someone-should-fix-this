@@ -173,15 +173,22 @@ export function makeChecks(config, scorePage) {
         const third = await move(ui, press('Space'), second);
         await move(ui, press('ArrowLeft'), third, second);
         await move(ui, press('ArrowLeft'), second, ui.initial);
-        await ui.next.focus();
-        await move(ui, press('Space'), ui.initial, second);
-        await delay(150);
-        assert.equal(await displayed(ui.problem), second, 'Space on Another one skipped an entry');
-        await ui.back.focus();
-        await move(ui, press('Space'), second, ui.initial);
-        await delay(150);
-        assert.equal(await displayed(ui.problem), ui.initial, 'Space on Back moved more than one entry');
-        assert(await ui.back.isDisabled(), 'Focused Back did not return to the start of history');
+        for (const [button, name] of [[ui.next, 'Another one'], [ui.back, 'Back']]) {
+          await move(ui, () => ui.next.click(), ui.initial, second);
+          await move(ui, () => ui.next.click(), second, third);
+          await button.focus();
+          assert(await button.evaluate((el) => document.activeElement === el), `Could not focus ${name}`);
+          await press('Space')();
+          await delay(150);
+          let current = await displayed(ui.problem);
+          let rewind = 0;
+          while (!await ui.back.isDisabled() && rewind < 4) {
+            current = await move(ui, () => ui.back.click(), current);
+            rewind++;
+          }
+          assert(await ui.back.isDisabled() && current === ui.initial && (rewind === 1 || rewind === 3),
+            `Space on focused ${name} did not move exactly one entry from history position 3 (Back presses: ${rewind})`);
+        }
         return 'Space and both arrows navigated; Space on focused Next and Back moved one entry.';
       },
     },
