@@ -88,6 +88,9 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 .site-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 0; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); margin-top: 40px; }
 .site-footer p { margin: 0; }
 .site-footer p > span { color: var(--ink); }
+.site-footer nav { display: flex; gap: 20px; }
+.site-footer a { color: var(--muted); text-underline-offset: 3px; }
+.site-footer a:hover { color: var(--accent); }
 .site-footer > span { display: inline-flex; align-items: center; gap: 7px; }
 .noscript-message { padding: 24px; font-size: 18px; line-height: 1.5; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

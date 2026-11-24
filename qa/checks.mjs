@@ -8,9 +8,25 @@ const entries = (data) => {
   return rows.map((row, i) => {
     const value = typeof row === 'string' ? row : row?.text ?? row?.problem ?? row?.title;
     assert(typeof value === 'string' && normalize(value), `Missing text for problem ${i + 1}`);
-    return normalize(value);
+    return { text: normalize(value), id: typeof row?.id === 'string' ? row.id : undefined };
   });
 };
+
+function combinedEntries(catalogs) {
+  const ids = new Set();
+  const texts = new Set();
+  const combined = [];
+  for (const { catalog } of catalogs) {
+    for (const { id, text } of catalog) {
+      const key = text.toLowerCase();
+      if (ids.has(id) || texts.has(key)) continue;
+      if (id !== undefined) ids.add(id);
+      texts.add(key);
+      combined.push(text);
+    }
+  }
+  return combined;
+}
 
 async function until(probe, message, timeout) {
   const deadline = Date.now() + timeout;
@@ -28,24 +44,55 @@ export function makeChecks(config, scorePage) {
     : dataMatch(requestUrl.href) ? 'seed JSON' : undefined;
   const screenshot = async (page, save, name) => save(name, await page.screenshot({ timeout }));
   const displayed = async (problem) => normalize(await problem.innerText({ timeout }));
+  const checkCardCopy = async (page) => {
+    const forbidden = page.getByText(/^(?:No\.\s*\d+(?:\s*·.*)?|AI-generated)$/i).filter({ visible: true });
+    assert.equal(await forbidden.count(), 0, 'Found a visible No. n counter or AI-generated label');
+  };
 
   async function open(page, requireCatalog = false) {
     const catalogs = [];
+    const pending = new Set();
+    let apiRequested = false;
+    let lastCatalogActivity = 0;
+    const onRequest = (request) => {
+      const source = catalogSource(new URL(request.url()));
+      if (!source) return;
+      apiRequested ||= source === 'API';
+      pending.add(request);
+      lastCatalogActivity = Date.now();
+    };
+    const finish = (request) => {
+      if (pending.delete(request)) lastCatalogActivity = Date.now();
+    };
     const observe = async (response) => {
       const source = catalogSource(new URL(response.url()));
-      if (!source || !response.ok()) return;
+      if (!source) return;
       try {
+        if (!response.ok()) return;
         const data = await response.json();
         if (source === 'API' && !Array.isArray(data?.problems)) return;
         catalogs.push({ source, catalog: entries(data) });
       } catch {
         // A failed or unusable response may be followed by a successful fallback.
+      } finally {
+        finish(response.request());
       }
     };
+    page.on('request', onRequest);
+    page.on('requestfailed', finish);
     page.on('response', observe);
     try {
-      return await openPage(page, requireCatalog, catalogs);
+      const ui = await openPage(page, requireCatalog, catalogs);
+      if (!requireCatalog) return ui;
+      await until(() => pending.size === 0 && Date.now() - lastCatalogActivity >= 150,
+        'Startup problem catalog requests did not settle', timeout);
+      const startup = [ui.matching, ...catalogs.filter((catalog) => catalog !== ui.matching)];
+      const source = [...new Set(startup.map(({ source }) => source))].sort().join(' + ');
+      const catalog = apiRequested ? combinedEntries(startup) : ui.matching.catalog.map(({ text }) => text);
+      return { ...ui, catalog, source, apiRequested };
     } finally {
+      page.off('request', onRequest);
+      page.off('requestfailed', finish);
       page.off('response', observe);
     }
   }
@@ -68,7 +115,7 @@ export function makeChecks(config, scorePage) {
       }
     }
     const isProblemText = (value) => value && !/^loading(?: problems?)?[.…]*$/i.test(value);
-    const matchingCatalog = (value) => catalogs.find(({ catalog }) => catalog.includes(value));
+    const matchingCatalog = (value) => catalogs.find(({ catalog }) => catalog.some(({ text }) => text === value));
     if (!problem) {
       if (!requireCatalog) await until(() => catalogs.length, 'No catalog response', timeout).catch(() => {});
       problem = await until(async () => {
@@ -85,13 +132,13 @@ export function makeChecks(config, scorePage) {
       }, 'No visible problem found; set --problem-selector', timeout);
     }
     await problem.waitFor({ state: 'visible', timeout });
-    const { initial, source, catalog } = await until(async () => {
+    const { initial, matching } = await until(async () => {
       const initial = await displayed(problem);
       if (!isProblemText(initial)) return;
       const matching = matchingCatalog(initial);
-      if (!requireCatalog || matching) return { initial, ...matching };
+      if (!requireCatalog || matching) return { initial, matching };
     }, requireCatalog ? 'No catalog problem was displayed on load' : 'No initial problem text was displayed', timeout);
-    return { page, next, back, problem, catalog, initial, source };
+    return { page, next, back, problem, initial, matching };
   }
 
   async function move(ui, action, from, expected) {
@@ -122,6 +169,7 @@ export function makeChecks(config, scorePage) {
         }
       }
       assert(known.has(current), `Unknown problem at click ${i}: ${current}`);
+      if (ui.apiRequested) await checkCardCopy(ui.page);
       if (seen.size === known.size) seen = new Set();
       assert(!seen.has(current), `Problem repeated at click ${i} before all ${known.size} had shown: ${current}`);
       seen.add(current);
@@ -139,9 +187,10 @@ export function makeChecks(config, scorePage) {
         page.on('pageerror', (error) => errors.push(error.message));
         page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
         const ui = await open(page, true);
+        if (ui.apiRequested) await checkCardCopy(page);
         await delay(350);
         assert(!errors.length, errors.join('; '));
-        return `Problem from ${ui.source} visible (${ui.initial.length} characters); no console errors.`;
+        return `Problem from ${ui.matching.source} visible (${ui.initial.length} characters); no console errors.`;
       },
     },
     {
@@ -152,7 +201,8 @@ export function makeChecks(config, scorePage) {
         const ui = await open(page, true);
         const clicks = ui.catalog.length + 5;
         await bag(ui, clicks);
-        return `${clicks} clicks for ${ui.catalog.length} problems from ${ui.source}; no early repeats or adjacent duplicates.`;
+        const copy = ui.apiRequested ? ' No visible counter or AI-generated label on any checked card.' : '';
+        return `${clicks} clicks for ${ui.catalog.length} problems from ${ui.source}; no early repeats or adjacent duplicates.${copy}`;
       },
     },
     {
