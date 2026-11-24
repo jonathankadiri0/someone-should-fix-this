@@ -75,9 +75,9 @@ The session lasts across reloads until "Sign out" or the session expires. It is 
 6. **Duplicate:** shows the duplicate message plus "See it", which shows the existing problem as the next card. The API returns `{status:"rejected", reason:"duplicate", problem:{id,text,source}}`.
 7. **Limited / unavailable / expired:** shows the matching message, and the text is kept.
 
-**Card:** the counter line gains a source tag. Seed problems have none.
+**Card:** the counter line gains a source tag only for community problems. Seed and generated problems show just the counter (no "AI-generated" label, per Jonathan).
 - `No. 12 · Added by a reader`
-- `No. 12 · AI-generated`
+- `No. 12` (seed or generated)
 
 No names, photos or emails are shown anywhere public.
 
@@ -124,7 +124,6 @@ No names, photos or emails are shown anywhere public.
 | Sign-in failed (network/server) | Sign-in didn't work. Try again. |
 | Card, waiting for a batch | Finding another one… |
 | Source tag, `community` | Added by a reader |
-| Source tag, `generated` | AI-generated |
 
 Rejection reasons (`{reason}` above):
 
@@ -167,7 +166,7 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 - **V2-03 API down:** if the pool API fails, seed problems from `/problems.json` still load and AT-01 to AT-14 pass.
 - **V2-04 History across a batch:** go 5 problems past a point where a batch arrived, press back 5 times, then next 5 times. The same problems show in the same order.
 - **V2-05 Waiting state:** with a slowed network and an empty queue, pressing next shows "Finding another one…". A problem then appears within 5 s, or the v1 fallback kicks in, and the counter rises only when a problem shows.
-- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and shows "AI-generated". At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
+- **V2-06 Generated quality:** sample 30 generated problems. Each one is a single sentence of 200 characters or fewer, ends with a full stop, has no "Placeholder:" and no duplicate, breaks no §3 rule, and its counter shows only "No. {n}" with no source tag. At least 24 of the 30 name who has the problem and what it costs them, in the style of the §3 samples, and none proposes a solution.
 - **V2-07 Shared pool:** a problem generated in browser A shows up in browser B after a reload.
 
 **Accounts**
