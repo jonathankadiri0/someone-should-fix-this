@@ -34,8 +34,8 @@ button:disabled { cursor: default; }
 .main-content { width: 100%; margin: auto 0; padding: 44px 0; }
 .card-stage { position: relative; isolation: isolate; }
 .card-stage::before { content: ""; position: absolute; inset: 9px 9px -6px; z-index: -1; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
-.problem-card { position: relative; cursor: grab; user-select: none; transition: transform 180ms ease-out; }
-.problem-card.is-dragging { cursor: grabbing; transition: none; }
+.card-stage .problem-card { position: relative; cursor: grab; user-select: none; transition: transform 180ms ease-out; }
+.card-stage .problem-card.is-dragging { cursor: grabbing; transition: none; }
 .leaving-card { position: absolute !important; inset: 0; z-index: 2; pointer-events: none; margin: 0; }
 .engagement-actions { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .reaction-button, .share-button { min-height: 44px; padding: 10px 12px; border: 1px solid var(--back-border); border-radius: 7px; background: transparent; color: var(--ink); font-size: 13px; cursor: pointer; }
