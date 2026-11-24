@@ -217,6 +217,10 @@ function createProblemDeck(problems, random = Math.random) {
     card.style.setProperty("--problem-height", `${Math.ceil(height)}px`);
   }
 
+  // Self-hosted display fonts can finish loading after the initial API response.
+  // Reserve space again with their final metrics to keep shuffling stable.
+  if (document.fonts) document.fonts.ready.then(reserveCardSpace);
+
   function render(state) {
     if (!state) return;
     statement.textContent = state.problem;
