@@ -27,7 +27,7 @@ button:disabled { cursor: default; }
 .wordmark { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 500; letter-spacing: -.2px; color: var(--muted); }
 .main-content { width: 100%; margin: auto 0; padding: 44px 0; }
 .counter { margin: 0 0 14px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.problem-card { --card-padding: 40px; --card-min-height: 348px; min-height: max(var(--card-min-height), calc(var(--problem-height, 0px) + var(--card-padding) * 2 + 2px)); display: flex; align-items: center; padding: var(--card-padding); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 3px 12px var(--shadow); touch-action: pan-y pinch-zoom; overscroll-behavior-x: contain; }
+.problem-card { --card-padding: 40px; --card-block-padding: var(--card-padding); --card-min-height: 348px; min-height: max(var(--card-min-height), calc(var(--problem-height, 0px) + var(--card-block-padding) * 2 + 2px)); display: flex; align-items: center; padding: var(--card-block-padding) var(--card-padding); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 3px 12px var(--shadow); touch-action: pan-y pinch-zoom; overscroll-behavior-x: contain; }
 .problem-copy { width: 100%; }
 .problem-statement { margin: 0; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.3; font-weight: 500; letter-spacing: -1.15px; overflow-wrap: anywhere; text-wrap: balance; }
 .problem-statement.is-status { font-size: 24px; letter-spacing: -.4px; }
@@ -61,6 +61,14 @@ button:disabled { cursor: default; }
   .main-content { padding: 24px 0; }
   .problem-card { --card-padding: 24px; }
   .problem-statement { font-size: 26px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .page-shell { padding-block: 8px; }
+  .main-content { padding-block: 0; }
+  .counter { margin-bottom: 8px; }
+  .problem-card { --card-min-height: 120px; --card-block-padding: 12px; }
+  .navigation { margin-top: 12px; }
+  .hint { margin-top: 8px; }
 }
 @media (prefers-color-scheme: dark) {
   :root {
