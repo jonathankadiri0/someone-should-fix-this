@@ -280,14 +280,16 @@ export function makeChecks(config, scorePage) {
         const failures = [];
         for (const scheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: scheme });
-          await screenshot(page, save, scheme);
           try {
+            await until(() => ui.problem.evaluate(problemMotionSettled),
+              'Problem animation or transition did not settle', timeout);
             const { ratio, threshold } = await ui.problem.evaluate(measureContrast);
             assert(ratio >= threshold, `${ratio.toFixed(2)}:1 is below ${threshold}:1`);
             results.push(`${scheme} ${ratio.toFixed(2)}:1`);
           } catch (error) {
             failures.push(`${scheme}: ${error.message}`);
           }
+          await screenshot(page, save, scheme);
         }
         await page.emulateMedia({ reducedMotion: 'reduce' });
         let motion = await ui.problem.evaluate(nonzeroMotion);
@@ -337,6 +339,17 @@ export function makeChecks(config, scorePage) {
       },
     },
   ];
+}
+
+function problemMotionSettled(el) {
+  const affectsSample = (animation) =>
+    (animation.pending || animation.playState === 'running') &&
+    Number.isFinite(animation.effect?.getComputedTiming().endTime);
+  if (el.getAnimations({ subtree: true }).some(affectsSample)) return false;
+  for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    if (ancestor.getAnimations().some(affectsSample)) return false;
+  }
+  return true;
 }
 
 function measureContrast(el) {
