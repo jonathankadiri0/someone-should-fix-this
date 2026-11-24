@@ -67,8 +67,10 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
 
   function selectProblem(problem) {
     location.hash = "discover";
-    switchView(false);
+    // Replace the hidden shuffle selection before returning to Discover: the
+    // view change records the card the reader actually chose, not the old one.
     onSelect(problem);
+    switchView(false);
     const card = byId("problem-card");
     card.tabIndex = -1;
     card.focus({ preventScroll: true });
