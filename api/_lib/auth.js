@@ -45,9 +45,9 @@ async function startSession(res, userId) {
 }
 
 async function endSession(req, res) {
+  addCookie(res, COOKIE, "", 0);
   const sessionId = readCookie(req, COOKIE);
   if (sessionId) await redis("DEL", `session:${sessionId}`);
-  addCookie(res, COOKIE, "", 0);
 }
 
 // Creates the account on first sign-in; keeps an existing account's profile untouched.
