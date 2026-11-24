@@ -576,7 +576,7 @@ function createProblemDeck(problems, random = Math.random) {
   document.addEventListener("keydown", (event) => {
     if (dialog.open || !deck || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
-    if (event.target instanceof Element) {
+    if (event.code === "Space" && event.target instanceof Element) {
       const button = event.target.closest("button");
       if (button && button !== nextButton && button !== backButton) return;
     }
