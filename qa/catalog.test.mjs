@@ -33,7 +33,16 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
       return new Response(JSON.stringify(seeds.map(({text}) => text)));
     })()
   `;
-  const app = (await asset('app.js')).toString().replace('await fetch("/problems.json")', feedFirst);
+  const app = (await asset('app.js')).toString()
+    .replace('await fetch("/problems.json")', feedFirst)
+    // The v2 client starts with the API rather than the legacy seed loader.
+    // Make the combined fixture consume both catalogs on that path as well.
+    .replaceAll('prefetchPromise = apiRequest("/api/problems?count=10")', `prefetchPromise = (async () => {
+      const batch = await apiRequest("/api/problems?count=10");
+      if (location.pathname === '/') return batch;
+      const seeds = await (await fetch("/seed-problems.json")).json();
+      return { problems: [...batch.problems, ...seeds] };
+    })()`);
   const seed = await asset('problems.json');
   const { problems } = JSON.parse(await readFile(new URL('./api-problems.json', import.meta.url), 'utf8'));
   const html = (await asset('index.html')).toString().replace('</head>', '<style>#counter {display:none}</style></head>');
