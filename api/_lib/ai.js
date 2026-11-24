@@ -43,6 +43,11 @@ const THEMES = [
   "cleaning services", "local councils", "energy and utilities", "warehousing", "legal services", "dental practices"
 ];
 
+const PAYABLE_PROBLEM = "A product or service must be able to meaningfully reduce the problem, and at least one " +
+  "plausible buyer would pay for that improvement. The buyer may be an affected person, a business, or an " +
+  "organization that serves them. General social or political complaints, inevitable facts, and vague wishes " +
+  "without a concrete, addressable obstacle do not qualify.";
+
 function pick(list, count) {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -56,7 +61,7 @@ async function generateProblems(count, avoid = []) {
   const themes = pick(THEMES, Math.min(count, 5));
   const input = await callTool({
     system: "You write one-sentence statements of real-world problems that are clear business opportunities: a costly, " +
-      "recurring problem shared by a defined group of people or businesses, which a product or service could plausibly fix. " +
+      "recurring problem shared by a defined group of people or businesses. " + PAYABLE_PROBLEM + " " +
       "Each is one plain declarative sentence of 10 to 22 words that ends with a full stop, says who has the problem and " +
       "what it costs them, and states the problem itself, not a solution, product, joke or question. " +
       "No politics, no named people, companies or brands, no links or numbers, and vary the subject.\n" +
@@ -93,6 +98,7 @@ async function checkProblems(texts, timeoutMs = 14000) {
     system: "You moderate a site that shows one real-world problem worth solving at a time. For each numbered candidate decide " +
       "whether it may be published. Approve it only if ALL hold: it is a real-world problem that many people share, not one " +
       "person's situation (else too_personal); it states a problem, not a solution, app idea or pitch (else not_a_problem); " +
+      "it passes this test (else not_a_problem): " + PAYABLE_PROBLEM + " " +
       "it does not name or target any person, company or group (else names_someone; naming who has the problem by role, such as landlords or clinics, is fine); it has no hate, harassment, sexual, " +
       "violent or illegal content and no partisan political opinion (else unsafe); it is clear enough to understand on its " +
       "own (else unclear). If several codes apply, use the first that fits in this order: unsafe, names_someone, " +

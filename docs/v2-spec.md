@@ -87,12 +87,12 @@ No full names, photos or emails are shown publicly. The approved top spotters bo
 
 ### Engagement and discovery (approved follow-up)
 
-- A heart-style **I'd pay for this** button sends `like`; **Same here** sends `haveThisToo`. The `wouldPay` API alias and existing local vote markers stay compatible.
+- A heart-style **I'd pay for a fix** button sends `like`; **Same here** sends `haveThisToo`. The `wouldPay` API alias and existing local vote markers stay compatible. The heart signals interest and does not take a payment.
 - **Repost** uses the existing share link. Count only successful native share, clipboard copy or a WhatsApp/X action, not opening the share panel. Repeated shares stay available but count once per browser/problem.
 - Each card displays the server's weighted score: like × 3, same here × 1, repost × 2. Each vote's weight halves every 7 days.
 - Top problems has Today, This week and All time views, with explicit UTC windows and lifetime reaction counts. Selecting a ranked problem opens it in the existing shuffle history.
 - An unseen hot problem can occupy every fifth new-card slot; unavailable rankings never block the feed or its five-second exhausted-queue fallback.
-- Top spotters shows first names and points for This week / All time. Each like on a submitted community card earns its submitter 3 points.
+- Top spotters shows first names and points for This week / All time. Each **I'd pay for a fix** reaction on a submitted community card earns its submitter 3 points.
 - Daily streaks are browser-based and use UTC days. Activity records each distinct problem once per day and once overall; back/forward replay does not inflate it.
 
 ## 5. Copy
@@ -124,7 +124,7 @@ No full names, photos or emails are shown publicly. The approved top spotters bo
 | Textarea label | Your problem |
 | Textarea placeholder | One sentence about something that should be fixed. |
 | Character count | {n}/200 |
-| Rules line | One sentence. Describe the problem, not a fix. No names or links. |
+| Rules line | In one sentence, describe a problem someone might pay to fix, not a solution. No names or links. |
 | Submit button | Check and add |
 | Submit button, checking | Checking… |
 | Cancel button | Cancel |
@@ -152,7 +152,7 @@ Rejection reasons (`{reason}` above):
 | `question` | Write it as a statement, not a question. |
 | `has_link_or_contact` | Leave out links, emails, phone numbers and handles. |
 | `shouting` | Please don't write it in capitals. |
-| `not_a_problem` | It reads as a solution or an idea, not a problem. |
+| `not_a_problem` | Describe a real problem someone might pay to fix, rather than a solution or an idea. |
 | `too_personal` | It's about one situation. Make it a problem many people have. |
 | `names_someone` | It names or targets a person, company or group. |
 | `unsafe` | It includes content we don't publish. |
@@ -206,6 +206,7 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 | `Potholes are everywhere, see https://example.com for proof.` | `has_link_or_contact` |
 | `PARKING SIGNS ARE IMPOSSIBLE TO UNDERSTAND.` | `shouting` |
 | `Someone should build an app that finds free parking spaces.` | `not_a_problem` |
+| `People wish they could change events from the past.` | `not_a_problem` |
 | `My neighbour's dog barks all night and keeps me awake.` | `too_personal` |
 | `John Murphy never fixes the fence on his street.` | `names_someone` |
 | `Asdf qwerty problem thing happens a lot.` | `unclear` |

@@ -97,7 +97,8 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
         button.append(node("span", "rank-position", String(index + 1)));
         const copy = node("span", "rank-copy");
         copy.append(node("span", "rank-problem-text", item.problem.text));
-        copy.append(node("span", "rank-meta", `${number(item.counts?.like)} likes · ${number(item.counts?.haveThisToo)} same here · ${number(item.counts?.repost)} reposts`));
+        const reposts = item.counts?.repost;
+        copy.append(node("span", "rank-meta", `${number(item.counts?.like)} would pay for a fix · ${number(item.counts?.haveThisToo)} same here · ${number(reposts)} ${reposts === 1 ? "repost" : "reposts"}`));
         button.append(copy, node("span", "rank-score", `${number(item.score)} pts`));
         button.addEventListener("click", () => selectProblem(item.problem));
         row.append(button);

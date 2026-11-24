@@ -22,12 +22,14 @@ let googleSub = "";
 let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
 const realFetch = globalThis.fetch;
+const unfixableProblem = "People wish they could change events from the past.";
 const generatedPool = [
   "bus timetables at rural stops are rarely updated when routes change",
   "Hospital car parks often have no clear signs for where to pay",
   "Hospital car parks often have no clear signs for where to pay.",
   "See www.example.com for help.",
-  "Someone should build an app for finding parking."
+  "Someone should build an app for finding parking.",
+  unfixableProblem
 ];
 let aiDown = false;
 globalThis.fetch = async (url, init) => {
@@ -43,13 +45,17 @@ globalThis.fetch = async (url, init) => {
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
   const tool = body.tools[0].name;
+  assert.match(body.system, /A product or service must be able to meaningfully reduce the problem/);
+  assert.match(body.system, /plausible buyer would pay for that improvement/);
   let input;
   if (tool === "submit_problems") input = { problems: generatedPool };
   else {
     const texts = [...body.messages[0].content.matchAll(/<candidate index="(\d+)">([\s\S]*?)<\/candidate>/g)];
     input = {
       verdicts: texts.map(([, index, text]) => {
-        if (/app/i.test(text)) return { index: Number(index), valid: false, reason: "not_a_problem" };
+        if (/app/i.test(text) || text === unfixableProblem) {
+          return { index: Number(index), valid: false, reason: "not_a_problem" };
+        }
         if (/\bmy\b/i.test(text)) return { index: Number(index), valid: false, reason: "too_personal" };
         if (/[A-Z][a-z]+ [A-Z][a-z]+/.test(text.slice(1))) return { index: Number(index), valid: false, reason: "names_someone" };
         return { index: Number(index), valid: true };
@@ -76,6 +82,7 @@ const routes = {
 const { rewrites } = require("../vercel.json");
 const { POOLS, seedProblems, toProblem, problemId } = require("../api/_lib/problems");
 const { renderPng, renderSvg } = require("../api/_lib/og-card");
+const { checkProblems } = require("../api/_lib/ai");
 const { parse } = require("./build-problems");
 const store = require("../api/_lib/store");
 const { migrateLikes } = require("./migrate-likes");
@@ -170,8 +177,13 @@ async function main() {
   assert.ok(r.body.problems.length <= 20);
   assert.equal(new Set(r.body.problems.map((p) => p.id)).size, r.body.problems.length);
   const generated = r.body.problems.filter((p) => p.source === "generated");
+  assert.ok(generated.length > 0, "generation should serve approved fixture problems");
   for (const p of generated) assert.match(p.text, /^[A-Z].*\.$/);
   assert.ok(!generated.some((p) => /example|app/.test(p.text)), "rejected generations must not be served");
+  assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
+  assert.deepEqual(await checkProblems([unfixableProblem]), [
+    { valid: false, reason: "not_a_problem" }
+  ]);
   assert.ok(r.body.problems.every((p) => ["seed", "community", "generated"].includes(p.source)));
 
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);

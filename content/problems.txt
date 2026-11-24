@@ -4,12 +4,12 @@ abacc2d3fbc61642	Tenants lose deposits because nobody records the flat's conditi
 50552681f3208e2e	Parents struggle to find last-minute childcare they can trust.
 28a9621abf253b03	Small shops can't tell which of their products actually make them money.
 f1a95e8a1e792e86	Tradespeople lose jobs because they miss calls while they're working on site.
-b9ac608c33805c76	Job seekers rarely hear back after applying, so they never learn what went wrong.
+b9ac608c33805c76	Hiring teams leave applicants waiting for weeks because they lose track of who still needs a response.
 9d69e6a62b4cf087	Families living far from elderly parents only find out about missed medication days later.
 24207f6715d8fdc3	Small businesses keep paying for software that nobody on the team uses anymore.
 d524c338af27ea74	Event organisers can't tell how many people who register will actually turn up.
 0c8b9250dda3ea72	Car owners have no easy way to tell whether a mechanic's quote is fair.
-0595b166e46005b8	Most new gym members quit within three months, and gyms don't know why.
+0595b166e46005b8	Gyms lose new members without knowing why because they don't hear from people who stop coming.
 6cd9abb6527e60c4	Small farmers sell produce for less than it's worth because they can't reach buyers directly.
 77fc09051e73de1e	Newcomers to a country spend weeks working out which documents they need for basic services.
 d170c91a7b482da1	Restaurants lose a big cut of every order to delivery apps but can't afford to leave them.

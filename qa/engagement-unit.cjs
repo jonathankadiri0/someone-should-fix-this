@@ -28,6 +28,37 @@ test('bundled seed records stay in sync with backend IDs and source statements',
   assert.deepEqual(records, require('../problems.json').map((text) => toProblem(text, 'seed')));
 });
 
+test("heart accessible name says I'd pay for a fix with singular and plural counts", async () => {
+  const elements = new Map();
+  const document = { getElementById(id) {
+    if (!elements.has(id)) {
+      const attributes = new Map();
+      elements.set(id, {
+        attributes,
+        addEventListener() {},
+        classList: { toggle() {}, remove() {} },
+        setAttribute: (name, value) => attributes.set(name, value)
+      });
+    }
+    return elements.get(id);
+  } };
+  const { createEngagement } = vm.runInNewContext(`${source}\n({ createEngagement })`, {
+    document, window: { addEventListener() {}, localStorage: storage() }, crypto: { randomUUID: () => uuid }
+  });
+  const engagement = createEngagement({
+    async request(url) {
+      assert.match(url, /^\/api\/reactions\?ids=/);
+      const id = url.split('=')[1];
+      return { counts: { [id]: { like: id === 'single' ? 1 : 2 } } };
+    }
+  });
+  for (const [id, count] of [['single', 1], ['plural', 2]]) {
+    engagement.show({ item: { id }, number: 1 });
+    await new Promise(setImmediate);
+    assert.equal(elements.get('would-pay').attributes.get('aria-label'), `I'd pay for a fix, ${count} would pay for a fix`);
+  }
+});
+
 test('anonymous votes keep problem IDs and identity, dedupe double taps and survive reload', async () => {
   const disk = storage();
   const pending = deferred();

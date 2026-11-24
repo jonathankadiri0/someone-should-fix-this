@@ -240,7 +240,7 @@ function createProblemDeck(problems, random = Math.random) {
     question: "Write it as a statement, not a question.",
     has_link_or_contact: "Leave out links, emails, phone numbers and handles.",
     shouting: "Please don't write it in capitals.",
-    not_a_problem: "It reads as a solution or an idea, not a problem.",
+    not_a_problem: "Describe a real problem someone might pay to fix, rather than a solution or an idea.",
     too_personal: "It's about one situation. Make it a problem many people have.",
     names_someone: "It names or targets a person, company or group.",
     unsafe: "It includes content we don't publish.",
