@@ -30,3 +30,20 @@ Switching back to Redis restores Redis-backed reads, not the writes accepted whi
 - Verify counts and rehearse the app with `DATA_BACKEND=supabase` before approving a production switch. High-traffic sites may need a batched snapshot approach; the current script sends this app's full dataset in one request.
 - The existing manual Redis clean-up scripts are not Supabase maintenance tools. Use the feed's on-demand generator rather than the Redis-only `scripts/top-up-generated.js` after cutover.
 - For local integration testing, apply the SQL migration to disposable Postgres with the `anon`, `authenticated`, and `service_role` roles, expose it through local PostgREST, and run `TEST_POSTGREST_URL=http://localhost:<rest-port> KV_REST_API_URL=http://localhost:<redis-rest-port> KV_REST_API_TOKEN=<local-token> node --test scripts/test-supabase.js`. The test seeds disposable Redis and writes to the disposable Postgres instance.
+
+### Refresh after QA
+
+Preview votes, sign-ins, and submissions are test data. Do not cut over to the QA snapshot. After cutover is approved, stop QA writes, pause production writes to the Redis-backed data being moved, and keep generation off. Take a fresh read-only Redis dry run and save its counts and digest. Export the QA data if it needs to be retained.
+
+In the Table Editor's project, confirm the project ref is the approved destination, verify the import marker is the QA snapshot's digest, and run the following in its SQL Editor **only before any production Supabase writes**:
+
+```sql
+begin;
+truncate table public.problems, public.users, public.submissions,
+  public.reaction_votes, public.problem_reactions, public.problem_daily_scores,
+  public.spotter_scores, public.spotter_daily_scores, public.redis_import,
+  public.generation_daily_usage, public.generation_reservations;
+commit;
+```
+
+This removes the preview data and the previous import marker, not the tables or the Redis source. With writes still paused, rerun the explicit-target `--apply` command and compare every imported count and the digest with the fresh dry run. Keep the live site on Redis if the verification fails.
