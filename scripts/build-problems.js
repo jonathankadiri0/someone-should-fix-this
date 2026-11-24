@@ -18,9 +18,9 @@ function parse(text, pinnedSeeds = []) {
   const problems = [];
 
   for (const [index, raw] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
-    const row = raw.trimStart();
+    const row = raw.trim();
     if (!row) continue;
-    const separator = row.search(/\s/u);
+    const separator = row.indexOf('\t');
     const prefix = separator < 0 ? '' : row.slice(0, separator);
     const hasId = ID_PATTERN.test(prefix);
     const statement = clean(hasId ? row.slice(separator + 1) : row);

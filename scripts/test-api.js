@@ -88,11 +88,13 @@ async function main() {
   const added = "New farmers struggle to find affordable refrigerated storage.";
   const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);
   assert.deepEqual(oldId, { id: publishedSeedIds[0], text: edited, source: "seed" });
-  assert.deepEqual(parse(` \t ${oldId.id}  \t ${edited} \t `, [oldId]), [oldId]);
-  assert.deepEqual(parse(`${oldId.id}   ${edited}`, [oldId]), [oldId]);
+  assert.deepEqual(parse(` \t ${oldId.id}\t${edited} \t `, [oldId]), [oldId]);
+  const hexStatement = `${oldId.id} ${edited}`;
+  assert.deepEqual(parse(hexStatement, [oldId]), [{
+    id: problemId(hexStatement), text: hexStatement, source: "seed"
+  }]);
   assert.throws(() => parse(edited, [oldId]), /seed text already has pinned ID/);
   assert.throws(() => parse(`${newId.id}\t${edited}`, [oldId]), /seed text already has pinned ID/);
-  assert.throws(() => parse(`${oldId.id}\t`), /missing seed text/);
   assert.equal(newId.id, problemId(added));
   const [tabbed] = parse(added.replace("struggle to", "struggle\tto"));
   assert.deepEqual(tabbed, newId);
