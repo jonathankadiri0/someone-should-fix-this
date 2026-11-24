@@ -181,6 +181,7 @@ function createProblemDeck(problems, random = Math.random) {
   let accountBusy = false;
   let submissionState = "writing";
   let selectedProblem = null;
+  let draftOwner = null;
 
   // Measure using the exact typography/width of the visible card.
   function reserveCardSpace() {
@@ -356,6 +357,7 @@ function createProblemDeck(problems, random = Math.random) {
   function resetSubmission() {
     submissionState = "writing";
     selectedProblem = null;
+    draftOwner = null;
     submissionText.value = "";
     submissionMessage.textContent = "";
     writingFields.hidden = false;
@@ -456,6 +458,7 @@ function createProblemDeck(problems, random = Math.random) {
       });
       if (!data?.user) throw new Error("Invalid session");
       if (version !== authVersion) return;
+      if (draftOwner && draftOwner !== data.user.username) resetSubmission();
       user = data.user;
       showPanel();
       focusPanel();
@@ -481,10 +484,13 @@ function createProblemDeck(problems, random = Math.random) {
 
   signOutButton.addEventListener("click", async () => {
     signOutButton.disabled = true;
-    ++authVersion;
     try {
       await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
+      ++authVersion;
       user = null;
+      resetSubmission();
+      username.value = "";
+      password.value = "";
       showPanel();
       clearAccountErrors();
       const version = authVersion;
@@ -502,6 +508,7 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   submissionText.addEventListener("input", () => {
+    draftOwner = user?.username || null;
     if (submissionText.value.length > 200) submissionText.value = submissionText.value.slice(0, 200);
     if (submissionState === "duplicate") {
       submissionState = "writing";
@@ -522,15 +529,19 @@ function createProblemDeck(problems, random = Math.random) {
       return;
     }
     submissionState = "checking";
+    draftOwner = user.username;
+    const version = authVersion;
     submissionMessage.textContent = "Checking…";
     seeButton.hidden = true;
     selectedProblem = null;
     updateSubmissionControls();
     try {
       const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify({ text }) });
+      if (version !== authVersion) return;
       if (!["approved", "rejected"].includes(data?.status)) throw new Error("Invalid submission result");
       showSubmissionResult(data);
     } catch (error) {
+      if (version !== authVersion) return;
       submissionState = "rejected";
       if (error.status === 401 || error.code === "not_signed_in") {
         ++authVersion;
