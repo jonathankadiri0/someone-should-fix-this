@@ -11,7 +11,7 @@ Product Owner owns this file. Use these strings exactly; if one doesn't fit the 
 | Open Graph title / description | Same as `<title>` / meta description |
 | Wordmark (small, top of page) | Someone Should Fix This |
 | Card | The problem sentence, exactly as in `problems.json`. No quote marks added, no prefix. |
-| Counter (above or below the card) | No. {n} — e.g. "No. 12". `{n}` starts at 1 on page load and is the problem's position in this visit: +1 on next, −1 on back. |
+| Counter | None. The card shows no counter or position number (Jonathan's decision). |
 | Next button label | Another one |
 | Back button | Visible: ← (arrow only). `aria-label`: Previous problem |
 | Hint, devices with a keyboard (`@media (hover: hover)`) | Space for another, ← to go back |
@@ -34,7 +34,7 @@ Copy rules for problem lines in `content/problems.txt` (for whoever writes them)
 
 - One card, centered horizontally and vertically, is the only focus. Max width about 40rem; on phones it fills the width with ~1.25rem side margin.
 - Problem text is the largest thing on the page: about 1.75rem on phones, 2.5rem on desktop (`clamp()` is fine), line-height ~1.3, left-aligned, `text-wrap: balance` where supported.
-- Wordmark, counter and hint are small (~0.875rem) and muted (secondary colour), never competing with the card.
+- Wordmark and hint are small (~0.875rem) and muted (secondary colour), never competing with the card.
 - Controls sit under the card: back arrow on the left, "Another one" on the right as the one primary button. Touch targets at least 44 × 44 px.
 - Colours: near-black text on an off-white background (e.g. #111 on #faf9f6); card white with a subtle border or shadow; one accent colour for the primary button only. Text contrast at least 4.5:1.
 - Dark mode is required, via `prefers-color-scheme: dark`: near-white text on a near-black background (e.g. #f2f2f2 on #111), card one step lighter (e.g. #1c1c1c), accent kept at 4.5:1 or better. Every string stays readable in both modes.

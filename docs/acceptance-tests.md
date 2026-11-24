@@ -9,7 +9,7 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 
 **AT-01 Page loads**
 - When I open the live URL
-- Then the page title is "Someone Should Fix This", one card shows one problem sentence, and the counter reads "No. 1".
+- Then the page title is "Someone Should Fix This", one card shows one problem sentence, and no counter or "No." number shows anywhere on the page.
 - And there are no console errors and no network requests other than the site's own files.
 
 **AT-02 One problem, readable**
@@ -24,21 +24,21 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 
 **AT-04 "Another one"**
 - When I click or tap "Another one"
-- Then a different problem shows and the counter goes up by 1.
+- Then a different problem shows.
 
 **AT-05 Back arrow**
 - Given I have pressed "Another one" at least once
 - When I press the back arrow
-- Then the previous problem shows again and the counter goes down by 1.
+- Then the previous problem shows again.
 
 **AT-06 Back at the start**
-- Given the counter reads "No. 1"
+- Given the first problem of the visit is showing
 - Then the back arrow is disabled (visibly dimmed, not clickable, `disabled` or `aria-disabled="true"`) and pressing it or ArrowLeft changes nothing.
 
 **AT-07 Back then forward retraces history**
-- Given I am on No. 5 and press back twice (No. 3)
+- Given I have seen five problems (A to E) and press back twice (back on C)
 - When I press "Another one" twice
-- Then I see the same No. 4 and No. 5 problems I saw before, in the same order. Only after that does "Another one" deal a new problem (No. 6).
+- Then I see D and then E again, in the same order. Only after that does "Another one" deal a new problem.
 
 ## C. Shuffle bag
 
@@ -52,13 +52,13 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 
 **AT-10 Small lists**
 - With N = 2: problems strictly alternate forever.
-- With N = 1: the single problem shows, "Another one" keeps working (counter goes up), and nothing errors. (A repeat is unavoidable here and allowed.)
+- With N = 1: the single problem shows, "Another one" keeps working, and nothing errors. (A repeat is unavoidable here and allowed.)
 
 ## D. Keyboard
 
 **AT-11 Next keys**
 - When I press Space or ArrowRight
-- Then it behaves exactly like one press of "Another one" (one problem, counter +1) and the page does not scroll.
+- Then it behaves exactly like one press of "Another one" (exactly one new problem) and the page does not scroll.
 
 **AT-12 Back key**
 - When I press ArrowLeft
@@ -67,7 +67,7 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 **AT-13 No double advance**
 - Given the "Another one" button has keyboard focus
 - When I press Space or Enter once
-- Then the counter goes up by exactly 1, not 2.
+- Then exactly one new problem shows, not two (pressing back once returns to the problem before).
 
 **AT-14 Focus is visible**
 - When I Tab through the page
@@ -81,7 +81,7 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 
 **AT-16 Swipe right = back**
 - When I swipe right on the card
-- Then it behaves like the back arrow (and does nothing at No. 1).
+- Then it behaves like the back arrow (and does nothing on the first problem).
 
 **AT-17 Taps and scrolls are not swipes**
 - A tap on the card, or a mostly vertical drag, changes nothing.
@@ -117,8 +117,8 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 
 **AT-25 Light and dark mode**
 - With the OS set to light, then to dark (`prefers-color-scheme`)
-- Then the page follows the OS setting, and every string (card, counter, hint, button, error) is readable with contrast of at least 4.5:1 in both modes.
-- Disabled controls (Back at No. 1, "Another one" in the error or empty state) are exempt from the 4.5:1 check, as in WCAG 1.4.3. AT-06 covers how they look: visibly dimmed.
+- Then the page follows the OS setting, and every string (card, hint, button, error) is readable with contrast of at least 4.5:1 in both modes.
+- Disabled controls (Back on the first problem, "Another one" in the error or empty state) are exempt from the 4.5:1 check, as in WCAG 1.4.3. AT-06 covers how they look: visibly dimmed.
 
 **AT-26 Reduced motion**
 - With "reduce motion" on in the OS (`prefers-reduced-motion: reduce`)
@@ -134,4 +134,4 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 - Every visible string, the page title, meta description and every `aria-label` match [copy.md](copy.md) word for word.
 
 **AT-24 Look matches**
-- The page matches the look rules in [copy.md](copy.md#look): one centered card is the focus, problem text is the largest thing on the page, the counter and hint are small and quiet, and nothing else competes for attention, on both a phone and a desktop.
+- The page matches the look rules in [copy.md](copy.md#look): one centered card is the focus, problem text is the largest thing on the page, the hint is small and quiet, and nothing else competes for attention, on both a phone and a desktop.
