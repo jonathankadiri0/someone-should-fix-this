@@ -399,7 +399,10 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   addButton.addEventListener("click", openDialog);
-  signInButton.addEventListener("click", openDialog);
+  signInButton.addEventListener("click", (event) => {
+    if (!accountBusy) setAccountMode(false);
+    openDialog(event);
+  });
   byId("dialog-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     password.value = "";
@@ -421,14 +424,18 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  accountSwitch.addEventListener("click", () => {
-    if (accountBusy) return;
-    creatingAccount = !creatingAccount;
+  function setAccountMode(create) {
+    creatingAccount = create;
     clearAccountErrors();
     password.value = "";
     password.autocomplete = creatingAccount ? "new-password" : "current-password";
     accountSubmit.textContent = creatingAccount ? "Create account" : "Sign in";
     accountSwitch.textContent = creatingAccount ? "Sign in instead" : "Create an account";
+  }
+
+  accountSwitch.addEventListener("click", () => {
+    if (accountBusy) return;
+    setAccountMode(!creatingAccount);
     username.focus();
   });
 
