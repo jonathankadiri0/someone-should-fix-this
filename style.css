@@ -68,6 +68,8 @@ button:disabled { cursor: default; }
 .secondary-button:hover { background: var(--back-hover); }
 .cancel-button { display: block; margin: 20px 0 0 auto; }
 .provider-button { width: 100%; }
+#account-message { margin: 0 0 20px; }
+#account-message:empty { display: none; }
 .profile-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .profile-intro .panel-description { margin: 0; }
 .profile-intro .secondary-button { flex-shrink: 0; }
