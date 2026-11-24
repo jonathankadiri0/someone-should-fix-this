@@ -103,7 +103,11 @@ function createEngagement({ request, showProblem }) {
   let milestoneVersion = 0;
 
   function render() {
-    if (!current) return;
+    if (!current) {
+      Object.values(reactions).forEach((button) => { button.disabled = true; });
+      shareButton.disabled = true;
+      return;
+    }
     const counts = client.counts.get(current.id);
     for (const [reaction, button] of Object.entries(reactions)) {
       const pending = client.pending(current.id, reaction);
@@ -189,6 +193,12 @@ function createEngagement({ request, showProblem }) {
   });
   return {
     preload,
+    pause() {
+      current = null;
+      message.textContent = "";
+      byId("share-panel").hidden = true;
+      render();
+    },
     show(state) {
       current = state.item;
       message.textContent = "";

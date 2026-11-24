@@ -172,6 +172,8 @@ function createProblemDeck(problems, random = Math.random) {
   let nextFeedAttemptAt = 0;
   let prefetchPromise = null;
   let prefetchAttempted = false;
+  let navigating = false;
+  let navigationVersion = 0;
   let touchStart = null;
   let user = null;
   let authVersion = 0;
@@ -196,6 +198,8 @@ function createProblemDeck(problems, random = Math.random) {
   let leavingCard = null;
   const engagement = createEngagement({ request: apiRequest, showProblem(problem) {
     if (!deck || dialog.open) return;
+    ++navigationVersion;
+    navigating = false;
     render(deck.show(problem), 1);
     reserveCardSpace();
     prefetch();
@@ -309,15 +313,34 @@ function createProblemDeck(problems, random = Math.random) {
     return prefetchPromise;
   }
 
-  function next() {
-    if (!deck || dialog.open) return;
+  async function next() {
+    if (!deck || navigating || dialog.open) return;
     if (deck.hasForward) {
       render(deck.next(), 1);
       return;
     }
     prefetch();
-    // Refill from the in-memory catalog immediately if the network is slow.
-    // Fresh arrivals join the unseen bag without disturbing navigation history.
+    const version = ++navigationVersion;
+    if (!deck.remaining && prefetchPromise) {
+      navigating = true;
+      resetDrag();
+      statement.textContent = "Finding another one…";
+      byId("feed-message").textContent = "Finding another one…";
+      statement.classList.add("is-status");
+      problemSource.hidden = true;
+      card.setAttribute("aria-busy", "true");
+      nextButton.disabled = true;
+      backButton.disabled = true;
+      engagement.pause();
+      let timer;
+      await Promise.race([
+        prefetchPromise,
+        new Promise((resolve) => { timer = setTimeout(resolve, 5000); })
+      ]);
+      clearTimeout(timer);
+      if (version !== navigationVersion) return;
+      navigating = false;
+    }
     const refilling = !deck.remaining;
     render(deck.next(), 1);
     if (refilling) prefetchAttempted = false;
@@ -325,7 +348,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function back() {
-    if (deck && !dialog.open && !backButton.disabled) render(deck.back(), -1);
+    if (deck && !navigating && !dialog.open && !backButton.disabled) render(deck.back(), -1);
   }
 
   async function loadProblems() {
@@ -703,6 +726,8 @@ function createProblemDeck(problems, random = Math.random) {
 
   seeButton.addEventListener("click", () => {
     if (!selectedProblem) return;
+    ++navigationVersion;
+    navigating = false;
     if (!deck) deck = createProblemDeck([selectedProblem]);
     render(deck.show(selectedProblem), 1);
     reserveCardSpace();
@@ -730,7 +755,7 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   card.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || dialog.open || !deck) return;
+    if (!event.isPrimary || event.button !== 0 || navigating || dialog.open || !deck) return;
     activeAnimation?.cancel();
     touchStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
     card.setPointerCapture(event.pointerId);
