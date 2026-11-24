@@ -5,6 +5,12 @@
 
 const http = require("node:http");
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { writeFile } = require("node:fs/promises");
+
+const redisUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+assert.ok(redisUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(redisUrl).hostname),
+  "Run these checks against a fresh, disposable local Redis REST endpoint.");
 
 process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.SUBMISSIONS_PER_HOUR = "13";
@@ -44,9 +50,24 @@ const routes = {
   "/api/auth/login": require("../api/auth/login"),
   "/api/auth/logout": require("../api/auth/logout"),
   "/api/auth/me": require("../api/auth/me"),
-  "/api/submissions": require("../api/submissions/index")
+  "/api/submissions": require("../api/submissions/index"),
+  "/api/reactions": require("../api/reactions/index"),
+  "/api/reactions/top": require("../api/reactions/top"),
+  "/api/share": require("../api/share"),
+  "/api/og": require("../api/og")
 };
+const { rewrites } = require("../vercel.json");
+const { POOLS, seedProblems, toProblem } = require("../api/_lib/problems");
+const store = require("../api/_lib/store");
 const server = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://x");
+  for (const { source, destination } of rewrites) {
+    const match = url.pathname.match(new RegExp(`^${source.replace(":id", "([^/]+)")}$`));
+    if (match) {
+      req.url = destination.replace(":id", match[1]);
+      break;
+    }
+  }
   const route = routes[new URL(req.url, "http://x").pathname];
   if (!route) return res.writeHead(404).end();
   route(req, res);
@@ -136,6 +157,85 @@ async function main() {
 
   r = await call("POST", "/api/submissions", { text: "Rate limit probe text that is long enough." });
   assert.equal(r.status, 429);
+
+  const [seed, unvoted] = seedProblems;
+  const browserId = randomUUID();
+  const vote = { problemId: seed.id, reaction: "haveThisToo", browserId };
+  const react = (body, headers) => call("POST", "/api/reactions", body, { cookie: "", ...headers });
+  const zero = { haveThisToo: 0, wouldPay: 0 };
+  const top = () => call("GET", "/api/reactions/top");
+  assert.deepEqual((await top()).body, { problem: null, counts: zero });
+  assert.equal((await react(vote, { origin: "https://example.org" })).status, 403);
+  assert.equal((await react(vote, { "content-type": "text/plain" })).status, 403);
+  assert.equal((await react({ ...vote, problemId: "bad" })).body.error, "invalid_problem_id");
+  assert.equal((await react({ ...vote, problemId: "0".repeat(16) })).status, 404);
+  assert.equal((await react({ ...vote, browserId: "bad" })).body.error, "invalid_browser_id");
+  assert.equal((await react({ ...vote, reaction: "bad" })).body.error, "invalid_reaction");
+
+  const duplicates = await Promise.all([react(vote), react(vote), react({ ...vote, browserId: browserId.toUpperCase() })]);
+  assert.deepEqual(duplicates.map(({ body }) => body.counted).sort(), [false, false, true]);
+  for (const { status, body } of duplicates) {
+    assert.equal(status, 200);
+    assert.deepEqual(body.counts, { haveThisToo: 1, wouldPay: 0 });
+  }
+  assert.deepEqual((await react({ ...vote, reaction: "wouldPay" })).body,
+    { counted: true, counts: { haveThisToo: 1, wouldPay: 1 } });
+  assert.deepEqual((await react({ ...vote, browserId: randomUUID() })).body,
+    { counted: true, counts: { haveThisToo: 2, wouldPay: 1 } });
+
+  r = await call("GET", `/api/reactions?ids=${seed.id},${unvoted.id}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { counts: { [seed.id]: { haveThisToo: 2, wouldPay: 1 }, [unvoted.id]: zero } });
+  assert.equal((await call("GET", "/api/reactions?ids=bad")).status, 400);
+  assert.equal((await call("GET", `/api/reactions?ids=${Array(21).fill(seed.id).join(",")}`)).status, 400);
+
+  const translated = toProblem(`Labels like "Safe & Sound" and <Low> aren't always clear in ${user}.`, "generated");
+  await store.redis("HSET", POOLS.generated, translated.id, translated.text);
+  for (let i = 0; i < 4; i += 1) {
+    const result = await react({ ...vote, problemId: translated.id, browserId: randomUUID() });
+    assert.equal(result.body.counted, true);
+  }
+  assert.deepEqual((await top()).body, { problem: translated, counts: { haveThisToo: 4, wouldPay: 0 } });
+
+  const share = await realFetch(`${base}/p/${translated.id}`);
+  assert.equal(share.status, 200);
+  assert.match(share.headers.get("content-type"), /^text\/html/);
+  const html = await share.text();
+  const escaped = translated.text.replace('"Safe & Sound"', "&quot;Safe &amp; Sound&quot;")
+    .replace("<Low>", "&lt;Low&gt;").replace("aren't", "aren&#39;t");
+  assert.ok(html.includes(`<meta property="og:description" content="${escaped}">`));
+  assert.ok(html.includes(`<p class="problem-statement">${escaped}</p>`));
+  assert.ok(!html.includes(translated.text));
+  assert.ok(html.includes(`<link rel="canonical" href="${base}/p/${translated.id}">`));
+  assert.ok(html.includes(`<meta property="og:image" content="${base}/api/og/${translated.id}">`));
+  assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'));
+  assert.ok(html.includes('<a href="/">Browse more problems</a>'));
+
+  const og = await realFetch(`${base}/api/og/${seed.id}`);
+  assert.equal(og.status, 200);
+  assert.equal(og.headers.get("content-type"), "image/png");
+  const png = Buffer.from(await og.arrayBuffer());
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  if (process.env.OG_SAMPLE_PATH) await writeFile(process.env.OG_SAMPLE_PATH, png);
+
+  const escapedOg = await realFetch(`${base}/api/og/${translated.id}`);
+  assert.equal(escapedOg.status, 200);
+  assert.equal(escapedOg.headers.get("content-type"), "image/png");
+  const escapedPng = Buffer.from(await escapedOg.arrayBuffer());
+  assert.equal(escapedPng.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.deepEqual([escapedPng.readUInt32BE(16), escapedPng.readUInt32BE(20)], [1200, 630]);
+
+  await store.redis("HDEL", POOLS.generated, translated.id);
+  assert.deepEqual((await top()).body, { problem: seed, counts: { haveThisToo: 2, wouldPay: 1 } });
+  const missing = await realFetch(`${base}/p/${translated.id}`);
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /Problem not found/);
+  assert.equal((await realFetch(`${base}/api/og/${translated.id}`)).status, 404);
+
+  const rateHeaders = { "x-forwarded-for": "192.0.2.2" };
+  for (let i = 0; i < 60; i += 1) assert.equal((await react(vote, rateHeaders)).status, 200);
+  assert.equal((await react(vote, rateHeaders)).status, 429);
 
   console.log("All API checks passed.");
   server.close();
