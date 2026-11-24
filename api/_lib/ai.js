@@ -61,7 +61,7 @@ function pick(list, count) {
   return copy.slice(0, count);
 }
 
-async function generateProblems(count, avoid = []) {
+async function generateProblems(count, avoid = [], timeoutMs = 9000) {
   const themes = pick(THEMES, Math.min(count, 5));
   const input = await callTool({
     system: "You write one-sentence statements of real-world problems that are clear business opportunities: a costly, " +
@@ -87,7 +87,8 @@ async function generateProblems(count, avoid = []) {
         properties: { problems: { type: "array", items: { type: "string" } } },
         required: ["problems"]
       }
-    }
+    },
+    timeoutMs
   });
   return Array.isArray(input.problems) ? input.problems.filter((p) => typeof p === "string") : [];
 }

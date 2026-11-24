@@ -36,6 +36,7 @@ const generatedPool = [
 ];
 let aiDown = false;
 let anthropicCalls = 0;
+let aiDelayMs = 0;
 globalThis.fetch = async (url, init) => {
   if (String(url) === "https://oauth2.googleapis.com/token") {
     const form = new URLSearchParams(String(init.body));
@@ -47,6 +48,12 @@ globalThis.fetch = async (url, init) => {
   }
   if (!String(url).startsWith("https://api.anthropic.com/")) return realFetch(url, init);
   anthropicCalls++;
+  if (aiDelayMs) {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, aiDelayMs);
+      init.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(init.signal.reason); });
+    });
+  }
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
   const tool = body.tools[0].name;
@@ -342,8 +349,38 @@ async function main() {
   process.env.GENERATION_DAILY_CAP = "0";
   assert.equal((await call("GET", "/api/problems?count=1")).status, 200);
   assert.equal(anthropicCalls, 3, "No cap means no generation, whatever the target");
-  delete process.env.GENERATION_POOL_TARGET;
+  const genDay = `gen:day:${new Date().toISOString().slice(0, 10)}`;
+  const dayUsed = async () => Number(await store.redis("GET", genDay) || 0);
   process.env.GENERATION_DAILY_CAP = "200";
+  process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 1);
+  let usedBefore = await dayUsed();
+  aiDelayMs = 100;
+  await Promise.all([call("GET", "/api/problems?count=20"), call("GET", "/api/problems?count=20")]);
+  aiDelayMs = 0;
+  assert.equal(await dayUsed(), usedBefore + 1, "Concurrent top-ups share the one free slot");
+  assert.ok(Number(await store.redis("HLEN", POOLS.generated)) <= Number(process.env.GENERATION_POOL_TARGET));
+  assert.equal(Number(await store.redis("GET", "gen:inflight") || 0), 0, "Reservations are released");
+  process.env.GENERATION_POOL_TARGET = String(Number(await store.redis("HLEN", POOLS.generated)) + 10);
+  usedBefore = await dayUsed();
+  process.env.GENERATION_DAILY_CAP = String(usedBefore + 2);
+  await call("GET", "/api/problems?count=20");
+  assert.equal(await dayUsed(), usedBefore + 2, "Only candidates the cap allows are counted");
+  const callsAtCap = anthropicCalls;
+  await call("GET", "/api/problems?count=20");
+  await call("GET", "/api/problems?count=20");
+  assert.equal(await dayUsed(), usedBefore + 2, "An exhausted cap leaves the counter unchanged");
+  assert.equal(anthropicCalls, callsAtCap, "An exhausted cap makes no AI calls");
+  process.env.GENERATION_DAILY_CAP = "200";
+  process.env.GENERATION_DEADLINE_MS = "300";
+  aiDelayMs = 5000;
+  const slowStart = Date.now();
+  const slowFeed = await call("GET", "/api/problems?count=20");
+  aiDelayMs = 0;
+  delete process.env.GENERATION_DEADLINE_MS;
+  assert.equal(slowFeed.status, 200);
+  assert.ok(slowFeed.body.problems.length > 0);
+  assert.ok(Date.now() - slowStart < 2000, "A stalled generation is cut off at the deadline");
+  delete process.env.GENERATION_POOL_TARGET;
   assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
   assert.deepEqual(await checkProblems([unfixableProblem]), [
     { valid: false, reason: "not_a_problem" }

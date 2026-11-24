@@ -8,6 +8,20 @@ const problems = require("./_lib/problems");
 
 const COMMUNITY_SHARE = 0.3;
 const DEFAULT_POOL_TARGET = 180;
+const DEFAULT_DEADLINE_MS = 8000;
+const MIN_CHECK_MS = 1500;
+
+// Atomically reserves up to ARGV[1] slots: bounded by room under the pool target (minus other requests' in-flight
+// slots) and by what is left of today's cap. Only reserved slots are counted against the cap.
+const RESERVE = `
+local room = tonumber(ARGV[2]) - redis.call("HLEN", KEYS[1]) - tonumber(redis.call("GET", KEYS[2]) or "0")
+local left = tonumber(ARGV[3]) - tonumber(redis.call("GET", KEYS[3]) or "0")
+local n = math.min(tonumber(ARGV[1]), room, left)
+if n < 1 then return 0 end
+redis.call("INCRBY", KEYS[2], n)
+redis.call("EXPIRE", KEYS[2], 60)
+if redis.call("INCRBY", KEYS[3], n) == n then redis.call("EXPIRE", KEYS[3], 172800) end
+return n`;
 
 async function randomFrom(source, count) {
   if (!store.configured() || count < 1) return [];
@@ -23,33 +37,33 @@ async function randomFrom(source, count) {
 }
 
 // Generated problems pass the same pre-checks and AI check as submissions; only approved ones are kept.
-// Tops the generated pool up to GENERATION_POOL_TARGET, at most GENERATION_DAILY_CAP candidates per UTC day.
+// Tops the generated pool up to GENERATION_POOL_TARGET, at most GENERATION_DAILY_CAP candidates per UTC day,
+// within GENERATION_DEADLINE_MS for generation and the AI check together.
 async function generate(wanted) {
   const dailyCap = Number(process.env.GENERATION_DAILY_CAP || 0);
   const target = Number(process.env.GENERATION_POOL_TARGET || DEFAULT_POOL_TARGET);
   if (!Number.isSafeInteger(dailyCap) || dailyCap < 1 || !Number.isSafeInteger(target) || target < 1) return [];
   if (!ai.configured() || !store.configured() || wanted < 1) return [];
+  const deadline = Date.now() + Number(process.env.GENERATION_DEADLINE_MS || DEFAULT_DEADLINE_MS);
+  const day = new Date().toISOString().slice(0, 10);
+  let allowed = 0;
   try {
-    const count = Math.min(wanted, target - Number(await store.redis("HLEN", problems.POOLS.generated) || 0));
-    if (count < 1) return [];
-    const day = new Date().toISOString().slice(0, 10);
-    const used = await store.redis("INCRBY", `gen:day:${day}`, count);
-    if (used === count) await store.redis("EXPIRE", `gen:day:${day}`, 2 * 86400);
-    const allowed = Math.min(count, dailyCap - (used - count));
+    allowed = Number(await store.redis("EVAL", RESERVE, 3, problems.POOLS.generated, "gen:inflight", `gen:day:${day}`,
+      wanted, target, dailyCap)) || 0;
     if (allowed < 1) return [];
 
     const avoid = (await randomFrom("generated", 15)).map((p) => p.text);
     const keys = new Set();
     const candidates = [];
-    for (const raw of (await ai.generateProblems(allowed, avoid)).slice(0, allowed)) {
+    for (const raw of (await ai.generateProblems(allowed, avoid, deadline - Date.now())).slice(0, allowed)) {
       const text = problems.normalize(raw);
       const key = problems.dedupeKey(text);
       if (problems.precheck(text) || problems.generatedStyleIssue(text) || keys.has(key)) continue;
       keys.add(key);
       if (!(await problems.findExisting(text))) candidates.push(text);
     }
-    if (!candidates.length) return [];
-    const verdicts = await ai.checkProblems(candidates, 8000);
+    if (!candidates.length || deadline - Date.now() < MIN_CHECK_MS) return [];
+    const verdicts = await ai.checkProblems(candidates, deadline - Date.now());
     const approved = [];
     for (let i = 0; i < candidates.length; i += 1) {
       if (!verdicts[i].valid) continue;
@@ -60,6 +74,8 @@ async function generate(wanted) {
   } catch (error) {
     console.error(error);
     return [];
+  } finally {
+    if (allowed > 0) await store.redis("DECRBY", "gen:inflight", allowed).catch(console.error);
   }
 }
 
