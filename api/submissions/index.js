@@ -21,7 +21,7 @@ module.exports = handler(async (req, res) => {
   if (body.showFirstName !== undefined && typeof body.showFirstName !== "boolean") {
     return fail(res, 400, "invalid_attribution");
   }
-  const showFirstName = body.showFirstName === true;
+  const showFirstName = Boolean(user.attributionName) && body.showFirstName === true;
 
   const text = problems.clean(body.text);
   if (text.length < problems.MIN_LENGTH || text.length > problems.MAX_LENGTH) return fail(res, 400, "invalid_text");
@@ -56,7 +56,7 @@ module.exports = handler(async (req, res) => {
   }
   if (!reason) {
     problem = problems.toProblem(problems.normalize(text), "community");
-    if (showFirstName && user.attributionName) problem.spottedBy = user.attributionName;
+    if (showFirstName) problem.spottedBy = user.attributionName;
     if (!(await problems.save(problem, { userId: user.id, submissionId: id }))) {
       const existing = await problems.findExisting(problem.text);
       reason = "duplicate";

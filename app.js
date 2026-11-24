@@ -231,6 +231,7 @@ function createProblemDeck(problems, random = Math.random) {
   const writingFields = byId("writing-fields");
   const submissionText = byId("submission-text");
   const showFirstName = byId("show-first-name");
+  const attributionHint = byId("attribution-hint");
   const anonymousSpotter = byId("anonymous-spotter");
   const privacyMessage = byId("privacy-message");
   const characterCount = byId("character-count");
@@ -575,6 +576,8 @@ function createProblemDeck(problems, random = Math.random) {
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
+    if (!user?.canShowFirstName) showFirstName.checked = false;
+    updateSubmissionControls();
     if (user && needsProfile() && !dirtyProfileFields.has("name") && !profileFields.name.value) {
       profileFields.name.value = typeof user.name === "string" ? user.name.trim().slice(0, 100) : "";
     }
@@ -596,7 +599,9 @@ function createProblemDeck(problems, random = Math.random) {
     try {
       const data = await apiRequest("/api/profile", {}, 5000);
       if (version !== authVersion || user?.id !== owner) return;
-      if (!dirtyProfileFields.has("showFirstName")) showFirstName.checked = data?.preferences?.showFirstName === true;
+      if (!dirtyProfileFields.has("showFirstName")) {
+        showFirstName.checked = user.canShowFirstName === true && data?.preferences?.showFirstName === true;
+      }
       anonymousSpotter.checked = data?.preferences?.anonymousSpotter === true;
       anonymousSpotter.disabled = false;
       privacyMessage.textContent = "";
@@ -650,7 +655,11 @@ function createProblemDeck(problems, random = Math.random) {
     const dailyLimited = submissionState === "daily-limit";
     characterCount.textContent = `${submissionText.value.length}/200`;
     submissionText.readOnly = checking;
-    showFirstName.disabled = checking;
+    const canShowFirstName = user?.canShowFirstName === true;
+    showFirstName.disabled = checking || !canShowFirstName;
+    attributionHint.textContent = canShowFirstName
+      ? "Your first name from Google will appear on this card and its share preview. We remember your choice for next time."
+      : "Add a first name to your Google profile, then sign in again to show it on cards.";
     submissionForm.setAttribute("aria-busy", String(checking));
     submissionSubmit.disabled = checking || dailyLimited || length < 10 || length > 200;
     submissionSubmit.hidden = dailyLimited || submissionState === "approved";

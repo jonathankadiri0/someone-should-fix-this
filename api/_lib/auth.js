@@ -146,7 +146,8 @@ async function saveProfile(userId, profile) {
 function publicUser(user) {
   if (!user) return null;
   const id = crypto.createHash("sha256").update(`user:${user.id}`).digest("hex").slice(0, 16);
-  return { id, name: user.name, provider: user.provider, profileComplete: user.profileComplete };
+  return { id, name: user.name, provider: user.provider, profileComplete: user.profileComplete,
+    canShowFirstName: Boolean(user.attributionName) };
 }
 
 function attributionName(givenName) {

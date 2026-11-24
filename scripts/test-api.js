@@ -350,7 +350,7 @@ async function main() {
   const me = (await call("GET", "/api/auth/me")).body.user;
   assert.match(me.id, /^[0-9a-f]{16}$/);
   assert.ok(!me.id.includes(googleSub));
-  assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false });
+  assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false, canShowFirstName: true });
   assert.deepEqual((await call("GET", "/api/profile")).body.profile, { name: null, country: null, gender: null, role: null, industries: null });
   assert.equal((await call("PUT", "/api/profile", { age: 3 })).body.error, "invalid_profile");
   assert.equal((await call("PUT", "/api/profile", { name: "x".repeat(101) })).body.error, "invalid_profile");
@@ -634,7 +634,7 @@ async function main() {
     assert.equal((await (await googleSignIn("/")).finish()).location, "/");
     await assertSpotter(firstName);
     assert.deepEqual((await call("GET", "/api/auth/me")).body.user,
-      { ...me, name: "张伟", profileComplete: true });
+      { ...me, name: "张伟", profileComplete: true, canShowFirstName: firstName !== "Spotter" });
   }
   googleNameClaims = { given_name: "Ada" };
 
@@ -769,6 +769,7 @@ async function main() {
     { "x-forwarded-for": "192.0.2.8" })).body.counted, true);
   const ranking = (await call("GET", "/api/leaderboard?period=all")).body.items;
   assert.deepEqual(ranking.find(({ problem }) => problem.id === namedCard.id)?.problem, namedCard);
+  await store.redis("DEL", `engagement:cache:spotters:${day()}:ready`);
   const spotterPeriods = ["all", "week"];
   const spotters = async (period) => (await call("GET", `/api/spotters?period=${period}`)).body.items;
   for (const period of spotterPeriods) {
@@ -784,7 +785,18 @@ async function main() {
     assert.ok(!items.some((entry) => entry.firstName === "Aoife"));
   }
   assert.match(await (await realFetch(`${base}/p/${namedCard.id}`)).text(), /Spotted by Aoife<\/p>/);
-  console.log("Spotter attribution passed (anonymous default, first name only, feed/ranking/share/OG, and private leaderboard).");
+  googleSub = `unattributable-${user}`;
+  googleNameClaims = { name: "Display Name", given_name: "A." };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Display Name", gender: "prefer_not_to_say" })).status, 200);
+  assert.equal((await call("GET", "/api/auth/me")).body.user.canShowFirstName, false);
+  const noFirstNameText = "Repair cafés run out of common parts because volunteers cannot see what is in stock.";
+  assert.deepEqual((await submission(noFirstNameText, { showFirstName: true })).body.problem,
+    toProblem(noFirstNameText, "community"));
+  assert.equal((await preferences()).showFirstName, false);
+  const noFirstNameId = (await store.redis("LRANGE", `submissions:user:g_${googleSub}`, 0, 0))[0];
+  assert.equal(JSON.parse(await store.redis("GET", `submission:${noFirstNameId}`)).showFirstName, false);
+  console.log("Spotter attribution passed (first-name eligibility, feed/ranking/share/OG, and private leaderboard).");
   await checkPublicReadGuards(base);
 
   aiDown = false;
