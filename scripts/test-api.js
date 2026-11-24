@@ -6,7 +6,9 @@
 const http = require("node:http");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const { writeFile } = require("node:fs/promises");
+const { join } = require("node:path");
 
 const redisUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 assert.ok(redisUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(redisUrl).hostname),
@@ -14,27 +16,51 @@ assert.ok(redisUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(redis
 
 process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.SUBMISSIONS_PER_HOUR = "13";
+process.env.GOOGLE_CLIENT_ID = "client-1";
+process.env.GOOGLE_CLIENT_SECRET = "secret-1";
+delete process.env.SHARE_CARD_DOMAIN;
+delete process.env.GENERATION_DAILY_CAP;
+delete process.env.SUBMISSION_CHECK_DAILY_CAP;
+let googleSub = "";
+let googleNameClaims = { given_name: "Ada" };
+let googleIdToken = null;
 const realFetch = globalThis.fetch;
+const unfixableProblem = "People wish they could change events from the past.";
 const generatedPool = [
   "bus timetables at rural stops are rarely updated when routes change",
   "Hospital car parks often have no clear signs for where to pay",
   "Hospital car parks often have no clear signs for where to pay.",
   "See www.example.com for help.",
-  "Someone should build an app for finding parking."
+  "Someone should build an app for finding parking.",
+  unfixableProblem
 ];
 let aiDown = false;
+let anthropicCalls = 0;
 globalThis.fetch = async (url, init) => {
+  if (String(url) === "https://oauth2.googleapis.com/token") {
+    const form = new URLSearchParams(String(init.body));
+    if (form.get("code") !== "good-code" || !form.get("code_verifier")) return new Response("{}", { status: 400 });
+    const claims = { iss: "https://accounts.google.com", aud: "client-1", sub: googleSub, ...googleNameClaims,
+      exp: Math.floor(Date.now() / 1000) + 600 };
+    const token = googleIdToken || `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
+    return new Response(JSON.stringify({ id_token: token }), { status: 200 });
+  }
   if (!String(url).startsWith("https://api.anthropic.com/")) return realFetch(url, init);
+  anthropicCalls++;
   if (aiDown) return new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 });
   const body = JSON.parse(init.body);
   const tool = body.tools[0].name;
+  assert.match(body.system, /A product or service must be able to meaningfully reduce the problem/);
+  assert.match(body.system, /plausible buyer would pay for that improvement/);
   let input;
   if (tool === "submit_problems") input = { problems: generatedPool };
   else {
     const texts = [...body.messages[0].content.matchAll(/<candidate index="(\d+)">([\s\S]*?)<\/candidate>/g)];
     input = {
       verdicts: texts.map(([, index, text]) => {
-        if (/app/i.test(text)) return { index: Number(index), valid: false, reason: "not_a_problem" };
+        if (/app/i.test(text) || text === unfixableProblem) {
+          return { index: Number(index), valid: false, reason: "not_a_problem" };
+        }
         if (/\bmy\b/i.test(text)) return { index: Number(index), valid: false, reason: "too_personal" };
         if (/[A-Z][a-z]+ [A-Z][a-z]+/.test(text.slice(1))) return { index: Number(index), valid: false, reason: "names_someone" };
         return { index: Number(index), valid: true };
@@ -46,25 +72,42 @@ globalThis.fetch = async (url, init) => {
 
 const routes = {
   "/api/problems": require("../api/problems"),
-  "/api/auth/signup": require("../api/auth/signup"),
-  "/api/auth/login": require("../api/auth/login"),
+  "/api/auth/google": require("../api/auth/google/index"),
+  "/api/auth/google/callback": require("../api/auth/google/callback"),
+  "/api/profile": require("../api/profile"),
   "/api/auth/logout": require("../api/auth/logout"),
   "/api/auth/me": require("../api/auth/me"),
   "/api/submissions": require("../api/submissions/index"),
+  "/api/auth/test-signin": require("../api/auth/test-signin"),
   "/api/reactions": require("../api/reactions/index"),
   "/api/reactions/top": require("../api/reactions/top"),
   "/api/share": require("../api/share"),
   "/api/og": require("../api/og")
 };
 const { rewrites } = require("../vercel.json");
-const { POOLS, seedProblems, toProblem } = require("../api/_lib/problems");
+const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save } = require("../api/_lib/problems");
+const { renderPng, renderSvg } = require("../api/_lib/og-card");
+const { checkProblems } = require("../api/_lib/ai");
+const { parse } = require("./build-problems");
 const store = require("../api/_lib/store");
+const { migrateLikes } = require("./migrate-likes");
+const { DAY_MS, day } = require("../api/_lib/engagement");
+const publishedSeedIds = [
+  "503738ea9f741d87", "13ddf3425e7248ec", "abacc2d3fbc61642", "50552681f3208e2e",
+  "28a9621abf253b03", "f1a95e8a1e792e86", "b9ac608c33805c76", "9d69e6a62b4cf087",
+  "24207f6715d8fdc3", "d524c338af27ea74", "0c8b9250dda3ea72", "0595b166e46005b8",
+  "6cd9abb6527e60c4", "77fc09051e73de1e", "d170c91a7b482da1"
+];
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   for (const { source, destination } of rewrites) {
     const match = url.pathname.match(new RegExp(`^${source.replace(":id", "([^/]+)")}$`));
     if (match) {
-      req.url = destination.replace(":id", match[1]);
+      const rewritten = new URL(destination.replace(":id", match[1]), url);
+      for (const [key, value] of url.searchParams) {
+        if (!rewritten.searchParams.has(key)) rewritten.searchParams.append(key, value);
+      }
+      req.url = rewritten.pathname + rewritten.search;
       break;
     }
   }
@@ -73,7 +116,136 @@ const server = http.createServer((req, res) => {
   route(req, res);
 });
 
+async function checkFlaggedRemoval(call) {
+  const cards = [
+    "Property managers overspend handling tenant disputes that could be resolved faster with a central communication platform.",
+    "Dental hygienists spend time each day recording patient notes by hand instead of voice recording, reducing efficiency.",
+    "Landlords lose rent money when tenants stop paying because they lack an easy system to send reminders before the due date.",
+    "Local governments struggle to allocate budget resources fairly because they lack comprehensive data on community needs across different neighborhoods."
+  ].map((text) => toProblem(text, "generated"));
+  const keep = toProblem("Small kitchens lose time when equipment repairs are not tracked.", "generated");
+  const hashKeys = ["reactions:haveThisToo", "reactions:wouldPay", "engagement:legacy:like",
+    "engagement:reactions:haveThisToo", "engagement:reactions:like", "engagement:reactions:repost"];
+  const scoreKeys = ["reactions:rank", "engagement:score:all", `engagement:score:day:${day()}`,
+    `engagement:score:day:${day() - 1}`, "engagement:cache:all", "engagement:cache:legacy",
+    `engagement:cache:legacy:${randomUUID()}`, `engagement:cache:week:${day()}`,
+    `engagement:cache:hot:${Math.floor(Date.now() / 30_000)}`];
+  const voterKeys = (id) => [`reactions:voters:${id}`, `engagement:voters:${id}`];
+  for (const problem of [...cards, keep]) {
+    assert.ok(await save(problem));
+    await Promise.all([
+      ...hashKeys.map((key) => store.redis("HSET", key, problem.id, 1)),
+      ...scoreKeys.map((key) => store.redis("ZADD", key, 100, problem.id)),
+      ...voterKeys(problem.id).map((key) => store.redis("SADD", key, "like:test"))
+    ]);
+  }
+  const run = (...args) => execFileSync(process.execPath, [join(__dirname, "remove-flagged-problems.js"), ...args],
+    { encoding: "utf8" });
+  async function checkStore(problem, present) {
+    assert.equal(await store.redis("HEXISTS", POOLS.generated, problem.id), present);
+    assert.equal(await store.redis("HEXISTS", INDEX, dedupeKey(problem.text)), present);
+    for (const key of hashKeys) assert.equal(await store.redis("HEXISTS", key, problem.id), present);
+    for (const key of scoreKeys) assert.equal(Number(await store.redis("ZSCORE", key, problem.id)), present * 100);
+    assert.equal(await store.redis("EXISTS", ...voterKeys(problem.id)), present * 2);
+  }
+  const dry = run();
+  assert.match(dry, /Dry run only/);
+  for (const card of cards) {
+    assert.ok(dry.includes(`${card.id} remove: ${card.text}`));
+    await checkStore(card, 1);
+  }
+  assert.match(run("--apply"), /Removal complete for 4 flagged IDs/);
+  assert.match(run("--apply"), /Removal complete for 4 flagged IDs/);
+  for (const card of cards) {
+    await checkStore(card, 0);
+    assert.equal((await call("GET", `/api/og/${card.id}`)).status, 404);
+  }
+  await checkStore(keep, 1);
+  const ids = new Set(cards.map(({ id }) => id));
+  const feed = (await call("GET", "/api/problems?count=20")).body.problems;
+  assert.ok(!feed.some(({ id }) => ids.has(id)));
+  for (const path of ["/api/leaderboard?period=today", "/api/leaderboard?period=week", "/api/leaderboard?period=all", "/api/hot"]) {
+    const { items } = (await call("GET", path)).body;
+    assert.ok(items.some(({ problem }) => problem.id === keep.id), path);
+    assert.ok(!items.some(({ problem }) => ids.has(problem.id)), path);
+  }
+  console.log("Flagged-card removal passed (dry run, apply, repeat, and feed/rankings).");
+}
+
+async function checkPublicReadGuards(base) {
+  const [seed] = seedProblems;
+  const blockedIp = "192.0.2.80";
+  const allowedIp = "192.0.2.81";
+  const openCache = "public, max-age=0, s-maxage=30";
+  const groups = [
+    ["feed", 120, [["/api/problems", "no-store"]]],
+    ["rankings", 180, [
+      ["/api/leaderboard?period=all", openCache], ["/api/hot", openCache],
+      ["/api/reactions/top", openCache], ["/api/spotters", "no-store"],
+      ["/api/spotters?period=week", "no-store"]
+    ]],
+    ["og", 90, [[`/api/og/${seed.id}`, "public, max-age=300, s-maxage=300", "HEAD"]]],
+    ["share", 180, [[`/p/${seed.id}`, "public, max-age=0, s-maxage=60"]]]
+  ];
+  const originalNow = Date.now;
+  const now = originalNow();
+  const request = (path, ip, method) => realFetch(base + path, { method, headers: { "x-forwarded-for": ip } });
+  try {
+    Date.now = () => now;
+    const bucket = Math.floor(now / 60000);
+    for (const [group, limit, paths] of groups) {
+      await store.redis("SET", `rl:read:${group}:${blockedIp}:${bucket}`, limit - 1, "EX", 60);
+      const [firstPath, , firstMethod] = paths[0];
+      assert.equal((await request(firstPath, blockedIp, firstMethod)).status, 200);
+      for (const [path, control, method] of paths) {
+        const denied = await request(path, blockedIp, method);
+        assert.equal(denied.status, 429, path);
+        assert.equal(denied.headers.get("cache-control"), "no-store", path);
+        assert.equal(denied.headers.get("retry-after"), "60", path);
+        const success = await request(path, allowedIp, method);
+        assert.equal(success.status, 200, path);
+        assert.equal(success.headers.get("cache-control"), control, path);
+      }
+      const ttl = await store.redis("TTL", `rl:read:${group}:${allowedIp}:${bucket}`);
+      assert.ok(ttl > 0 && ttl <= 60, group);
+    }
+    for (const path of ["/api/auth/me", `/api/reactions?ids=${seed.id}`, "/api/leaderboard?period=nope",
+      "/p/0000000000000000", "/api/og/0000000000000000"]) {
+      assert.equal((await request(path, allowedIp)).headers.get("cache-control"), "no-store", path);
+    }
+  } finally {
+    Date.now = originalNow;
+  }
+  console.log("Public-read limits and cache headers passed.");
+}
+
 async function main() {
+  for (const id of publishedSeedIds) assert.ok(seedProblems.some((seed) => seed.id === id), `Missing published seed ${id}`);
+  assert.deepEqual(seedProblems.map(({ text }) => text), require("../problems.json"));
+  const edited = "Restaurants need to estimate demand before preparing dinner.";
+  const added = "New farmers struggle to find affordable refrigerated storage.";
+  const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);
+  assert.deepEqual(oldId, { id: publishedSeedIds[0], text: edited, source: "seed" });
+  assert.deepEqual(parse(` \t ${oldId.id}\t${edited} \t `, [oldId]), [oldId]);
+  const hexStatement = `${oldId.id} ${edited}`;
+  assert.deepEqual(parse(hexStatement, [oldId]), [{
+    id: problemId(hexStatement), text: hexStatement, source: "seed"
+  }]);
+  assert.throws(() => parse(edited, [oldId]), /seed text already has pinned ID/);
+  assert.throws(() => parse(`${newId.id}\t${edited}`, [oldId]), /seed text already has pinned ID/);
+  for (const row of [`${oldId.id}\t`, ` \t ${oldId.id}\t  \t `, ` ${oldId.id} `]) {
+    assert.throws(() => parse(`\n${row}\r\n`, [oldId]),
+      { message: `Line 2: missing seed text for ID ${oldId.id}` });
+  }
+  assert.equal(newId.id, problemId(added));
+  const [tabbed] = parse(added.replace("struggle to", "struggle\tto"));
+  assert.deepEqual(tabbed, newId);
+  const upperPrefix = `${publishedSeedIds[0].toUpperCase()} ${added}`;
+  assert.deepEqual(parse(upperPrefix.replace(" ", "\t"))[0], {
+    id: problemId(upperPrefix), text: upperPrefix, source: "seed"
+  });
+  assert.throws(() => parse(`${publishedSeedIds[0]}\t${edited}\n${publishedSeedIds[0]}\t${added}\n`), /duplicate seed ID/);
+  assert.throws(() => parse(`${publishedSeedIds[0]}\t${edited}\n${edited.toUpperCase()}\n`), /duplicate seed text/);
   await new Promise((resolve) => server.listen(0, resolve));
   const base = `http://localhost:${server.address().port}`;
   let cookie = "";
@@ -81,40 +253,154 @@ async function main() {
     const res = await realFetch(base + path, {
       method,
       headers: { origin: base, "content-type": "application/json", cookie, ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "manual"
     });
-    const set = res.headers.get("set-cookie");
-    if (set) cookie = set.split(";")[0];
+    const cookies = res.headers.getSetCookie();
+    const session = cookies.find((c) => c.startsWith("ssft_session="));
+    if (session) cookie = session.split(";")[0];
     const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null, setCookie: set };
+    return { status: res.status, body: text && res.status !== 302 ? JSON.parse(text) : null, setCookie: session,
+      cookies, location: res.headers.get("location") };
+  }
+  async function googleSignIn(returnTo, code = "good-code") {
+    const start = await call("GET", `/api/auth/google?return=${encodeURIComponent(returnTo)}`);
+    assert.equal(start.status, 302);
+    const authorize = new URL(start.location);
+    assert.equal(authorize.origin + authorize.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+    assert.equal(authorize.searchParams.get("redirect_uri"), `${base}/api/auth/google/callback`);
+    assert.equal(authorize.searchParams.get("code_challenge_method"), "S256");
+    const stateCookie = start.cookies.find((c) => c.startsWith("ssft_oauth="));
+    assert.match(stateCookie, /HttpOnly/);
+    assert.match(stateCookie, /Path=\/api\/auth\/google/);
+    const state = authorize.searchParams.get("state");
+    return { state, stateCookie: stateCookie.split(";")[0], finish: (overrides = {}) => call("GET",
+      `/api/auth/google/callback?code=${code}&state=${overrides.state ?? state}${overrides.error ? `&error=${overrides.error}` : ""}`,
+      undefined, { cookie: [cookie, overrides.noCookie ? "" : stateCookie.split(";")[0]].filter(Boolean).join("; ") }) };
   }
   const user = `t${Date.now().toString(36)}`;
 
+  const defaultFeed = await call("GET", "/api/problems?count=10");
+  assert.equal(defaultFeed.status, 200);
+  assert.equal(defaultFeed.body.problems.length, 10);
+  assert.ok(defaultFeed.body.problems.every(({ source }) => source === "seed"));
+  assert.equal(anthropicCalls, 0);
+
+  process.env.GENERATION_DAILY_CAP = "200";
   let r = await call("GET", "/api/problems?count=50");
   assert.equal(r.status, 200);
   assert.ok(r.body.problems.length <= 20);
   assert.equal(new Set(r.body.problems.map((p) => p.id)).size, r.body.problems.length);
   const generated = r.body.problems.filter((p) => p.source === "generated");
+  assert.ok(generated.length > 0, "generation should serve approved fixture problems");
   for (const p of generated) assert.match(p.text, /^[A-Z].*\.$/);
   assert.ok(!generated.some((p) => /example|app/.test(p.text)), "rejected generations must not be served");
+  assert.equal(anthropicCalls, 2, "Sparse opt-in feed generates and moderates once");
+  const stockedFeed = await call("GET", "/api/problems?count=1");
+  assert.equal(stockedFeed.status, 200);
+  assert.equal(stockedFeed.body.problems[0].source, "generated");
+  assert.equal(anthropicCalls, 2, "A stocked feed must not call Anthropic even with opt-in");
+  assert.equal(await store.redis("HGET", POOLS.generated, problemId(unfixableProblem)), null);
+  assert.deepEqual(await checkProblems([unfixableProblem]), [
+    { valid: false, reason: "not_a_problem" }
+  ]);
   assert.ok(r.body.problems.every((p) => ["seed", "community", "generated"].includes(p.source)));
 
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
-  assert.equal((await call("POST", "/api/auth/signup", { username: "Bad Name!", password: "password123" })).body.error, "invalid_username");
-  assert.equal((await call("POST", "/api/auth/signup", { username: user, password: "1234567" })).body.error, "invalid_password");
-  assert.equal((await call("POST", "/api/auth/signup", { username: user, password: "password123" }, { origin: "https://evil.example" })).status, 403);
-  r = await call("POST", "/api/auth/signup", { username: user, password: "password123" });
-  assert.equal(r.status, 201);
+  assert.equal((await call("GET", "/api/profile")).status, 401);
+  googleSub = `sub-${user}`;
+
+  let flow = await googleSignIn("//evil.example/path");
+  r = await flow.finish();
+  assert.equal(r.location, "/", "open redirects must collapse to /");
+  assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+
+  const { safeReturn } = require("../api/_lib/google");
+  for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "https://evil.example", "x"]) {
+    assert.equal(safeReturn(bad), "/", JSON.stringify(bad));
+  }
+  assert.equal(safeReturn("/a/../b?x=1#top"), "/b?x=1#top");
+  const spaced = safeReturn(`/?q=${" ".repeat(60)}`);
+  assert.equal(safeReturn(spaced), spaced, "normalised return paths survive a second check");
+  assert.notEqual(spaced, "/");
+  flow = await googleSignIn("/x?add=1#form");
+  assert.equal((await flow.finish({ error: "access_denied" })).location, "/x?add=1&auth_error=cancelled#form");
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish({ state: "forged" })).location, "/x?auth_error=failed");
+  assert.equal((await call("GET", "/api/auth/me")).body.user, null);
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish({ noCookie: true })).location, "/?auth_error=failed");
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish({ error: "access_denied" })).location, "/x?auth_error=cancelled");
+  flow = await googleSignIn("/x", "bad-code");
+  assert.equal((await flow.finish()).location, "/x?auth_error=failed");
+  googleIdToken = `x.${Buffer.from(JSON.stringify({ iss: "https://accounts.google.com", aud: "other", sub: "s",
+    exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url")}.y`;
+  flow = await googleSignIn("/x");
+  assert.equal((await flow.finish()).location, "/x?auth_error=failed", "wrong audience must be rejected");
+  googleIdToken = null;
+
+  flow = await googleSignIn("/?add=1");
+  r = await flow.finish();
+  assert.equal(r.location, "/?add=1");
   assert.match(r.setCookie, /HttpOnly/i);
   assert.match(r.setCookie, /Secure/i);
   assert.match(r.setCookie, /SameSite=Lax/i);
-  assert.equal((await call("POST", "/api/auth/signup", { username: user, password: "password123" })).body.error, "username_taken");
-  assert.equal((await call("GET", "/api/auth/me")).body.user.username, user);
+  assert.ok(r.cookies.some((c) => c.startsWith("ssft_oauth=;") && /Max-Age=0/.test(c)), "state cookie is cleared");
+  const me = (await call("GET", "/api/auth/me")).body.user;
+  assert.match(me.id, /^[0-9a-f]{16}$/);
+  assert.ok(!me.id.includes(googleSub));
+  assert.deepEqual(me, { id: me.id, name: "Ada", provider: "google", profileComplete: false, canShowFirstName: true });
+  assert.deepEqual((await call("GET", "/api/profile")).body.profile, { name: null, country: null, gender: null, role: null, industries: null });
+  assert.equal((await call("PUT", "/api/profile", { age: 3 })).body.error, "invalid_profile");
+  assert.equal((await call("PUT", "/api/profile", { name: "x".repeat(101) })).body.error, "invalid_profile");
+  assert.equal((await call("PUT", "/api/profile", { industries: "retail" })).body.error, "invalid_profile");
+  for (const bad of [{ country: "Ireland" }, { country: "XX" }, { country: 353 }, { gender: "other" }, { gender: true }]) {
+    assert.equal((await call("PUT", "/api/profile", bad)).body.error, "invalid_profile", JSON.stringify(bad));
+  }
+  assert.equal((await call("PUT", "/api/profile", {}, { origin: "https://evil.example" })).status, 403);
+  r = await call("PUT", "/api/profile", {});
+  assert.deepEqual([r.status, r.body], [400, { error: "profile_required", missing: ["name", "gender"] }]);
+  r = await call("PUT", "/api/profile", { name: "Ada", gender: "" });
+  assert.deepEqual(r.body, { error: "profile_required", missing: ["gender"] });
+  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, false);
+  assert.equal((await call("POST", "/api/submissions", { text: "Train stations rarely say which carriage is quiet." })).body.error, "profile_incomplete");
+  r = await call("PUT", "/api/profile", { name: "  Ada  L ", country: " ie", gender: "non_binary", industries: ["Retail", " retail ", "", "Health"] });
+  assert.deepEqual(r.body.profile, { name: "Ada L", country: "IE", gender: "non_binary", role: null, industries: ["Retail", "retail", "Health"] });
+  assert.deepEqual((await call("GET", "/api/profile")).body.profile, r.body.profile);
+  assert.equal((await call("GET", "/api/auth/me")).body.user.name, "Ada L");
+  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, true);
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
   assert.equal((await call("POST", "/api/submissions", { text: "Train stations rarely say which carriage is quiet." })).status, 401);
-  assert.equal((await call("POST", "/api/auth/login", { username: user, password: "wrongpass1" })).status, 401);
-  assert.equal((await call("POST", "/api/auth/login", { username: user, password: "password123" })).status, 200);
+  r = await (await googleSignIn("/")).finish();
+  assert.deepEqual((await call("GET", "/api/auth/me")).body.user, { ...me, name: "Ada L", profileComplete: true },
+    "returning users keep their id and profile");
+
+  assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+  process.env.TEST_SIGNIN_SECRET = "qa-secret";
+  for (const env of [undefined, "production", "development"]) {
+    if (env) process.env.VERCEL_ENV = env; else delete process.env.VERCEL_ENV;
+    assert.equal((await call("POST", "/api/auth/test-signin", { secret: "qa-secret" })).status, 404, `test sign-in off in ${env}`);
+  }
+  process.env.VERCEL_ENV = "preview";
+  delete process.env.TEST_SIGNIN_SECRET;
+  assert.equal((await call("POST", "/api/auth/test-signin", { secret: "" })).status, 404, "test sign-in off without a secret");
+  process.env.TEST_SIGNIN_SECRET = "qa-secret";
+  assert.equal((await call("POST", "/api/auth/test-signin", { secret: "wrong" })).status, 401);
+  assert.equal((await call("POST", "/api/auth/test-signin", { secret: "qa-secret" }, { origin: "https://evil.example" })).status, 403);
+  r = await call("POST", "/api/auth/test-signin", { secret: "qa-secret" });
+  assert.equal(r.status, 204);
+  assert.match(r.setCookie, /HttpOnly/i);
+  const qaUser = (await call("GET", "/api/auth/me")).body.user;
+  assert.equal(qaUser.provider, "test");
+  assert.match(qaUser.id, /^[0-9a-f]{16}$/);
+  assert.notEqual(qaUser.id, me.id);
+  assert.equal(qaUser.profileComplete, false);
+  delete process.env.VERCEL_ENV;
+  delete process.env.TEST_SIGNIN_SECRET;
+  assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+  r = await (await googleSignIn("/")).finish();
 
   const unique = `train stations in ${user} rarely say which carriage will be least crowded `;
   r = await call("POST", "/api/submissions", { text: unique });
@@ -162,7 +448,11 @@ async function main() {
   const browserId = randomUUID();
   const vote = { problemId: seed.id, reaction: "haveThisToo", browserId };
   const react = (body, headers) => call("POST", "/api/reactions", body, { cookie: "", ...headers });
-  const zero = { haveThisToo: 0, wouldPay: 0 };
+  const counts = (haveThisToo, like, repost = 0) => ({ haveThisToo, like, repost });
+  const scored = (haveThisToo, like, repost = 0) => ({
+    ...counts(haveThisToo, like, repost), score: haveThisToo + 3 * like + 2 * repost
+  });
+  const zero = scored(0, 0);
   const top = () => call("GET", "/api/reactions/top");
   assert.deepEqual((await top()).body, { problem: null, counts: zero });
   assert.equal((await react(vote, { origin: "https://example.org" })).status, 403);
@@ -176,16 +466,19 @@ async function main() {
   assert.deepEqual(duplicates.map(({ body }) => body.counted).sort(), [false, false, true]);
   for (const { status, body } of duplicates) {
     assert.equal(status, 200);
-    assert.deepEqual(body.counts, { haveThisToo: 1, wouldPay: 0 });
+    assert.deepEqual(body.counts, counts(1, 0));
+    assert.equal(body.score, 1);
   }
   assert.deepEqual((await react({ ...vote, reaction: "wouldPay" })).body,
-    { counted: true, counts: { haveThisToo: 1, wouldPay: 1 } });
+    { counted: true, counts: counts(1, 1), score: 4 });
+  assert.deepEqual((await react({ ...vote, reaction: "like" })).body,
+    { counted: false, counts: counts(1, 1), score: 4 });
   assert.deepEqual((await react({ ...vote, browserId: randomUUID() })).body,
-    { counted: true, counts: { haveThisToo: 2, wouldPay: 1 } });
+    { counted: true, counts: counts(2, 1), score: 5 });
 
   r = await call("GET", `/api/reactions?ids=${seed.id},${unvoted.id}`);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { counts: { [seed.id]: { haveThisToo: 2, wouldPay: 1 }, [unvoted.id]: zero } });
+  assert.deepEqual(r.body, { counts: { [seed.id]: scored(2, 1), [unvoted.id]: zero } });
   assert.equal((await call("GET", "/api/reactions?ids=bad")).status, 400);
   assert.equal((await call("GET", `/api/reactions?ids=${Array(21).fill(seed.id).join(",")}`)).status, 400);
 
@@ -195,7 +488,10 @@ async function main() {
     const result = await react({ ...vote, problemId: translated.id, browserId: randomUUID() });
     assert.equal(result.body.counted, true);
   }
-  assert.deepEqual((await top()).body, { problem: translated, counts: { haveThisToo: 4, wouldPay: 0 } });
+  const repost = { ...vote, problemId: translated.id, reaction: "repost" };
+  assert.deepEqual((await react(repost)).body, { counted: true, counts: counts(4, 0, 1), score: 6 });
+  assert.equal((await react(repost)).body.counted, false);
+  assert.deepEqual((await top()).body, { problem: translated, counts: scored(4, 0, 1) });
 
   const share = await realFetch(`${base}/p/${translated.id}`);
   assert.equal(share.status, 200);
@@ -210,14 +506,48 @@ async function main() {
   assert.ok(html.includes(`<meta property="og:image" content="${base}/api/og/${translated.id}">`));
   assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'));
   assert.ok(html.includes('<a href="/">Browse more problems</a>'));
+  assert.ok(html.includes('<h1 class="wordmark" aria-label="Someone Should Fix This"><span>someone should fix this<span class="brand-period">.</span></span></h1>'));
 
   const og = await realFetch(`${base}/api/og/${seed.id}`);
   assert.equal(og.status, 200);
   assert.equal(og.headers.get("content-type"), "image/png");
+  assert.equal(og.headers.get("cache-control"), "public, max-age=300, s-maxage=300");
   const png = Buffer.from(await og.arrayBuffer());
   assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  assert.ok(png.equals(renderPng(seed.text, { counts: counts(2, 1), hot: true })));
   if (process.env.OG_SAMPLE_PATH) await writeFile(process.env.OG_SAMPLE_PATH, png);
+
+  const head = await realFetch(`${base}/api/og/${seed.id}`, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-type"), "image/png");
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+
+  const zeroOg = await realFetch(`${base}/api/og/${unvoted.id}`);
+  assert.equal(zeroOg.status, 200);
+  const zeroPng = Buffer.from(await zeroOg.arrayBuffer());
+  assert.ok(zeroPng.equals(renderPng(unvoted.text)));
+  assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|Same here|reposts?|Gaining momentum/);
+  const defaultSvg = renderSvg(unvoted.text);
+  assert.match(defaultSvg, /translate\(445 552\)[\s\S]*Could you fix this\?/);
+  assert.doesNotMatch(defaultSvg, /vercel\.app|text-anchor="end"/);
+  try {
+    process.env.SHARE_CARD_DOMAIN = "SomeoneShouldFixThis.example";
+    assert.match(renderSvg(unvoted.text), /text-anchor="end"[^>]*>someoneshouldfixthis\.example<\/text>/);
+    const branded = await realFetch(`${base}/api/og/${unvoted.id}`);
+    assert.equal(branded.status, 200);
+    const brandedPng = Buffer.from(await branded.arrayBuffer());
+    assert.ok(brandedPng.equals(renderPng(unvoted.text)));
+    assert.ok(!brandedPng.equals(zeroPng));
+    for (const domain of ["ssft-preview.vercel.app", "https://someoneshouldfixthis.example/path"]) {
+      process.env.SHARE_CARD_DOMAIN = domain;
+      assert.equal(renderSvg(unvoted.text), defaultSvg);
+    }
+  } finally {
+    delete process.env.SHARE_CARD_DOMAIN;
+  }
+  assert.match(renderSvg(seed.text, { counts: counts(1, 3, 2), hot: true }),
+    /3 would pay for a fix · Same here: 1 · 2 reposts/);
 
   const escapedOg = await realFetch(`${base}/api/og/${translated.id}`);
   assert.equal(escapedOg.status, 200);
@@ -226,17 +556,307 @@ async function main() {
   assert.equal(escapedPng.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.deepEqual([escapedPng.readUInt32BE(16), escapedPng.readUInt32BE(20)], [1200, 630]);
 
+  for (const letters of ["іїєґ", "άέήώ"]) {
+    const glyphs = Array.from(letters, (letter) => renderPng(letter));
+    for (const [i, png] of glyphs.entries()) {
+      assert.ok(glyphs.slice(0, i).every((other) => !other.equals(png)), `Missing glyph in ${letters}`);
+    }
+  }
+
+  const cjk = {
+    "zh-hans": "小餐馆每天晚上都会浪费食物因为他们无法预测接下来会有多少顾客进门也很难及时调整厨房准备的食材数量。",
+    "zh-hant": "小餐館每天晚上都會浪費食物因為他們無法預測接下來會有多少顧客進門也很難及時調整廚房準備的食材數量。",
+    ja: "小さなレストランは、何人のお客さんが来るか分からず、毎晩食材を無駄にしてしまいます。",
+    ko: "작은 식당은 손님이 몇 명이나 올지 예측하기 어려워 매일 밤 음식을 버립니다.",
+    mixed: `Order estimates: 餐館備貨 / レストランの仕込み / 식당 재료 준비 / restaurantstoragerequirementschangefrequently 漢${"W".repeat(34)}`,
+    "full-length": "餐館備貨難".repeat(40)
+  };
+  const longSvg = renderSvg(cjk["full-length"], { counts: counts(1, 3, 2), hot: true });
+  const fullText = [...longSvg.matchAll(/<tspan font-family="Noto Sans CJK JP" font-weight="400">([^<]+)<\/tspan>/g)];
+  assert.ok(fullText.length > 1);
+  assert.equal(fullText.map(([, text]) => text).join(""), cjk["full-length"]);
+  const images = [];
+  for (const [locale, text] of [...Object.entries(cjk), ["glyph-meal", "餐"], ["glyph-food", "食"]]) {
+    const problem = toProblem(text, "generated");
+    await store.redis("HSET", POOLS.generated, problem.id, problem.text);
+    try {
+      const image = await realFetch(`${base}/api/og/${problem.id}`);
+      assert.equal(image.status, 200, locale);
+      assert.equal(image.headers.get("content-type"), "image/png", locale);
+      const bytes = Buffer.from(await image.arrayBuffer());
+      assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", locale);
+      assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 630], locale);
+      assert.ok(images.every((other) => !other.equals(bytes)), `Duplicate rendering for ${locale}`);
+      images.push(bytes);
+      if (process.env.OG_CJK_SAMPLE_DIR && Object.hasOwn(cjk, locale)) {
+        await writeFile(join(process.env.OG_CJK_SAMPLE_DIR, `ssft-og-cjk-${locale}.png`), bytes);
+      }
+    } finally {
+      await store.redis("HDEL", POOLS.generated, problem.id);
+    }
+  }
+
   await store.redis("HDEL", POOLS.generated, translated.id);
-  assert.deepEqual((await top()).body, { problem: seed, counts: { haveThisToo: 2, wouldPay: 1 } });
+  assert.deepEqual((await top()).body, { problem: seed, counts: scored(2, 1) });
   const missing = await realFetch(`${base}/p/${translated.id}`);
   assert.equal(missing.status, 404);
   assert.match(await missing.text(), /Problem not found/);
   assert.equal((await realFetch(`${base}/api/og/${translated.id}`)).status, 404);
 
+  const approveVote = { ...vote, problemId: approved.id };
+  await react({ ...approveVote, reaction: "repost" });
+  await react(approveVote);
+  assert.deepEqual((await call("GET", "/api/spotters?period=all")).body, { items: [] });
+  await react({ ...approveVote, reaction: "like" });
+  await react({ ...approveVote, reaction: "wouldPay" });
+  for (const period of ["week", "all"]) {
+    assert.deepEqual((await call("GET", `/api/spotters?period=${period}`)).body,
+      { items: [{ firstName: "Ada", points: 3 }] });
+  }
+  assert.equal((await call("GET", "/api/spotters?period=today")).body.error, "invalid_period");
+  const spotterKey = `user:g_${googleSub}`;
+  const assertSpotter = async (firstName) => {
+    for (const period of ["week", "all"]) {
+      assert.deepEqual((await call("GET", `/api/spotters?period=${period}`)).body,
+        { items: [{ firstName, points: 3 }] });
+    }
+  };
+  await store.redis("HDEL", spotterKey, "providerGivenName");
+  await store.redis("HSET", spotterKey, "providerName", "JonathanKadiri");
+  assert.equal((await call("PUT", "/api/profile", { name: "张伟", gender: "non_binary" })).status, 200);
+  await assertSpotter("Spotter");
+  for (const [claims, firstName] of [
+    [{ given_name: "J.", name: "JonathanKadiri" }, "Spotter"],
+    [{ given_name: "Wei", name: "张伟" }, "Wei"],
+    [{ name: "JonathanKadiri" }, "Spotter"]
+  ]) {
+    googleNameClaims = claims;
+    assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+    await assertSpotter(firstName);
+    assert.deepEqual((await call("GET", "/api/auth/me")).body.user,
+      { ...me, name: "张伟", profileComplete: true, canShowFirstName: firstName !== "Spotter" });
+  }
+  googleNameClaims = { given_name: "Ada" };
+
+  const originalNow = Date.now;
+  const now = originalNow();
+  const laterCard = seedProblems[2];
+  try {
+    Date.now = () => now - 7 * DAY_MS;
+    await react({ ...vote, problemId: laterCard.id, reaction: "like" });
+    Date.now = () => now;
+    for (const period of ["today", "week", "all"]) {
+      const result = await call("GET", `/api/leaderboard?period=${period}&limit=5`);
+      assert.equal(result.status, 200);
+      const { items } = result.body;
+      assert.equal(items[0].problem.id, approved.id);
+      assert.equal(items[0].score, 6);
+      assert.ok(!items.some(({ problem }) => problem.id === translated.id));
+      assert.equal(items.find(({ problem }) => problem.id === laterCard.id)?.score,
+        period === "all" ? 1.5 : undefined);
+    }
+    // OG requests above may have warmed this bucket before the approved card received votes.
+    const hotCache = `engagement:cache:hot:${Math.floor(now / 30_000)}`;
+    await store.redis("DEL", hotCache, hotCache + ":ready");
+    const { items: hot } = (await call("GET", "/api/hot?limit=2")).body;
+    assert.equal(hot[0].problem.id, approved.id);
+    assert.ok(!hot.some(({ problem }) => [translated.id, laterCard.id].includes(problem.id)));
+    assert.equal((await call("GET", "/api/hot?limit=6")).body.error, "invalid_limit");
+    assert.equal((await call("GET", "/api/leaderboard?period=month")).body.error, "invalid_period");
+    assert.equal((await call("GET", "/api/leaderboard?limit=21")).body.error, "invalid_limit");
+  } finally {
+    Date.now = originalNow;
+  }
+
+  await store.redis("HSET", "reactions:wouldPay", unvoted.id, 1);
+  await store.redis("ZADD", "reactions:rank", 1, unvoted.id);
+  await store.redis("SADD", `reactions:voters:${unvoted.id}`, `wouldPay:${browserId}`);
+  const legacyVote = { ...vote, problemId: unvoted.id, reaction: "like" };
+  assert.deepEqual((await react(legacyVote)).body.counts, counts(0, 1));
+  assert.equal((await react(legacyVote)).body.counted, false);
+  assert.equal(await migrateLikes(), 1);
+  assert.equal(await migrateLikes(), 0);
+  assert.equal(await store.redis("SISMEMBER", `engagement:voters:${unvoted.id}`, `like:${browserId}`), 1);
+  assert.equal(await store.redis("HEXISTS", "reactions:wouldPay", unvoted.id), 0);
+  assert.deepEqual((await react(legacyVote)).body.counts, counts(0, 1));
+  assert.equal((await react(legacyVote)).body.counted, false);
+
+  const activity = (method, body, headers) => call(method,
+    method === "GET" ? `/api/activity?browserId=${browserId}` : "/api/activity", body, headers);
+  const seen = (streak, best, seenToday, seenTotal) => ({ streak, best, seenToday, seenTotal });
+  const view = { browserId, problemId: seed.id };
+  assert.deepEqual((await activity("GET")).body, seen(0, 0, 0, 0));
+  assert.equal((await activity("POST", view, { origin: "https://example.org" })).status, 403);
+  assert.equal((await activity("POST", { browserId: "bad" })).body.error, "invalid_browser_id");
+  assert.equal((await activity("POST", { ...view, problemId: "bad" })).body.error, "invalid_problem_id");
+  assert.equal((await activity("POST", { ...view, problemId: "0".repeat(16) })).status, 404);
+  try {
+    Date.now = () => now;
+    assert.deepEqual((await activity("POST", { browserId })).body, seen(1, 1, 0, 0));
+    for (const { body } of await Promise.all([activity("POST", view), activity("POST", view)])) {
+      assert.deepEqual(body, seen(1, 1, 1, 1));
+    }
+    assert.deepEqual((await activity("POST", { ...view, problemId: unvoted.id })).body, seen(1, 1, 2, 2));
+    Date.now = () => now + DAY_MS;
+    assert.deepEqual((await activity("GET")).body, seen(1, 1, 0, 2));
+    assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
+    assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
+    Date.now = () => now + 3 * DAY_MS;
+    assert.deepEqual((await activity("GET")).body, seen(0, 2, 0, 2));
+    assert.deepEqual((await activity("POST", view)).body, seen(1, 2, 1, 2));
+    const bucket = Math.floor(Date.now() / 1000 / 600);
+    await store.redis("SET", `rl:activity:192.0.2.4:${bucket}`, 180, "EX", 600);
+    assert.equal((await activity("POST", view, { "x-forwarded-for": "192.0.2.4" })).status, 429);
+  } finally {
+    Date.now = originalNow;
+  }
+
   const rateHeaders = { "x-forwarded-for": "192.0.2.2" };
   for (let i = 0; i < 60; i += 1) assert.equal((await react(vote, rateHeaders)).status, 200);
   assert.equal((await react(vote, rateHeaders)).status, 429);
 
+  await checkFlaggedRemoval(call);
+
+  aiDown = false;
+  googleSub = `attribution-${user}`;
+  googleNameClaims = { name: "Aoife Example", given_name: "Aoife", email: "fixture@example.test" };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Aoife Example", gender: "prefer_not_to_say" })).status, 200);
+  const displayedAccount = (await call("GET", "/api/auth/me")).body.user.id;
+  let accountId = displayedAccount;
+  const preferences = async () => (await call("GET", "/api/profile")).body.preferences;
+  assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: false });
+  const anonymousText = "Small bakeries waste bread when event orders change at short notice.";
+  const namedText = "Workshop owners lose time when customers miss their scheduled repair pickups.";
+  const submission = (text, fields) => call("POST", "/api/submissions", { text, accountId, ...fields });
+  assert.equal((await submission(namedText, { showFirstName: "true" })).status, 400);
+  const anonymousCard = (await submission(anonymousText, { spottedBy: "Untrusted Name" })).body.problem;
+  assert.deepEqual(anonymousCard, toProblem(anonymousText, "community"));
+  const namedCard = (await submission(namedText, { showFirstName: true, spottedBy: "Untrusted Name" })).body.problem;
+  assert.deepEqual(namedCard, { ...toProblem(namedText, "community"), spottedBy: "Aoife" });
+  assert.deepEqual(await preferences(), { showFirstName: true, anonymousSpotter: false });
+  const submitter = `g_${googleSub}`;
+  const submissionId = (await store.redis("LRANGE", `submissions:user:${submitter}`, 0, 0))[0];
+  const record = JSON.parse(await store.redis("GET", `submission:${submissionId}`));
+  assert.equal(record.showFirstName, true);
+  assert.deepEqual(record.problem, namedCard);
+  assert.deepEqual((await submission(namedText, { showFirstName: false })).body.problem, namedCard);
+  assert.equal((await preferences()).showFirstName, false);
+  const feed = (await call("GET", "/api/problems?count=20")).body.problems;
+  assert.deepEqual(feed.find(({ id }) => id === anonymousCard.id), anonymousCard);
+  assert.deepEqual(feed.find(({ id }) => id === namedCard.id), namedCard);
+
+  const namedShare = await realFetch(`${base}/p/${namedCard.id}`);
+  assert.equal(namedShare.status, 200);
+  const namedHtml = await namedShare.text();
+  assert.match(namedHtml, /Spotted by Aoife<\/p>/);
+  assert.doesNotMatch(namedHtml, /Aoife Example|fixture@example\.test|attribution-/);
+  assert.doesNotMatch(await (await realFetch(`${base}/p/${anonymousCard.id}`)).text(), /Spotted by/);
+  const namedOg = await realFetch(`${base}/api/og/${namedCard.id}`);
+  assert.equal(namedOg.headers.get("content-type"), "image/png");
+  assert.match(renderSvg(namedText, namedCard), /Spotted by Aoife/);
+  assert.doesNotMatch(renderSvg(anonymousText, anonymousCard), /Spotted by/);
+  for (const spottedBy of ["مريم", "יעל", "Aoifeि"]) {
+    assert.equal(renderSvg(namedText, { spottedBy }), renderSvg(namedText));
+  }
+  for (const spottedBy of ["Anaïs", "Ελένη", "Мария", "明子"]) {
+    assert.ok(renderSvg(namedText, { spottedBy }).includes(`Spotted by ${spottedBy}`));
+  }
+  const attributedPng = Buffer.from(await namedOg.arrayBuffer());
+  assert.ok(attributedPng.equals(renderPng(namedText, namedCard)));
+  assert.ok(!attributedPng.equals(renderPng(namedText)));
+  if (process.env.ATTRIBUTION_OG_SAMPLE_PATH) await writeFile(process.env.ATTRIBUTION_OG_SAMPLE_PATH, attributedPng);
+
+  assert.equal((await react({ ...vote, problemId: namedCard.id, reaction: "like", browserId: randomUUID() },
+    { "x-forwarded-for": "192.0.2.8" })).body.counted, true);
+  const ranking = (await call("GET", "/api/leaderboard?period=all")).body.items;
+  assert.deepEqual(ranking.find(({ problem }) => problem.id === namedCard.id)?.problem, namedCard);
+  await store.redis("DEL", `engagement:cache:spotters:${day()}:ready`);
+  const spotterPeriods = ["all", "week"];
+  const spotters = async (period) => (await call("GET", `/api/spotters?period=${period}`)).body.items;
+  for (const period of spotterPeriods) {
+    assert.ok((await spotters(period)).some((entry) => entry.firstName === "Aoife" && entry.points === 3));
+  }
+  assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: true }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await call("PATCH", "/api/profile", { anonymousSpotter: "true" })).status, 400);
+  assert.deepEqual((await call("PATCH", "/api/profile", { anonymousSpotter: true })).body, { anonymousSpotter: true });
+  assert.deepEqual(await preferences(), { showFirstName: false, anonymousSpotter: true });
+  for (const period of spotterPeriods) {
+    const items = await spotters(period);
+    assert.ok(items.some((entry) => entry.anonymous === true && !("firstName" in entry) && entry.points === 3));
+    assert.ok(!items.some((entry) => entry.firstName === "Aoife"));
+  }
+  assert.match(await (await realFetch(`${base}/p/${namedCard.id}`)).text(), /Spotted by Aoife<\/p>/);
+  googleSub = `unattributable-${user}`;
+  googleNameClaims = { name: "Display Name", given_name: "A." };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Display Name", gender: "prefer_not_to_say" })).status, 200);
+  const unattributableAccount = (await call("GET", "/api/auth/me")).body.user;
+  assert.equal(unattributableAccount.canShowFirstName, false);
+  accountId = unattributableAccount.id;
+  const noFirstNameText = "Repair cafés run out of common parts because volunteers cannot see what is in stock.";
+  assert.deepEqual((await submission(noFirstNameText, { showFirstName: true })).body.problem,
+    toProblem(noFirstNameText, "community"));
+  assert.equal((await preferences()).showFirstName, false);
+  const noFirstNameId = (await store.redis("LRANGE", `submissions:user:g_${googleSub}`, 0, 0))[0];
+  assert.equal(JSON.parse(await store.redis("GET", `submission:${noFirstNameId}`)).showFirstName, false);
+  await store.redis("HSET", `user:g_${googleSub}`, "showFirstName", "1");
+  for (const fields of [{}, { showFirstName: false }]) {
+    const result = (await submission(noFirstNameText, fields)).body;
+    assert.deepEqual(result.problem, toProblem(noFirstNameText, "community"));
+    assert.equal((await preferences()).showFirstName, true);
+  }
+  googleSub = `replacement-${user}`;
+  googleNameClaims = { name: "Nora Example", given_name: "Nora" };
+  assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+  assert.equal((await call("PUT", "/api/profile", { name: "Nora Example", gender: "prefer_not_to_say" })).status, 200);
+  const staleText = "Small hotels lose bookings when front desks miss room availability updates.";
+  const beforeStaleChecks = anthropicCalls;
+  const stale = await submission(staleText, { accountId: displayedAccount, showFirstName: true });
+  assert.deepEqual([stale.status, stale.body], [409, { error: "account_changed" }]);
+  assert.equal((await submission(staleText, { accountId: undefined, showFirstName: true })).status, 409);
+  assert.equal(anthropicCalls, beforeStaleChecks);
+  assert.equal((await preferences()).showFirstName, false);
+  assert.equal(await store.redis("LLEN", `submissions:user:g_${googleSub}`), 0);
+  assert.equal(await store.redis("GET", `rl:submit:g_${googleSub}:${Math.floor(Date.now() / 3600000)}`), null);
+  assert.equal(await store.redis("HGET", INDEX, problemId(staleText)), null);
+  console.log("Stale account consent rejected before quota use, AI checks or writes.");
+  console.log("Spotter attribution passed (first-name eligibility, feed/ranking/share/OG, and private leaderboard).");
+  await checkPublicReadGuards(base);
+
+  aiDown = false;
+  const nextDay = (day() + 1) * DAY_MS;
+  const submit = (text) => call("POST", "/api/submissions", { text });
+  const priorChecks = anthropicCalls;
+  try {
+    Date.now = () => nextDay;
+    await store.redis("SET", `rl:submission-checks:${day()}`, 299, "EX", DAY_MS / 1000);
+    assert.equal((await submit("Night shift cashiers miss updates about changes to store policy.")).body.status, "approved");
+    assert.equal(anthropicCalls, priorChecks + 1);
+
+    googleSub = `cap-${user}`;
+    assert.equal((await (await googleSignIn("/")).finish()).location, "/");
+    assert.equal((await call("PUT", "/api/profile", { name: "Sam", gender: "non_binary" })).status, 200);
+    const blockedText = "Small farms struggle to find refrigerated storage during peak harvest.";
+    const blocked = await submit(blockedText);
+    assert.deepEqual([blocked.status, blocked.body], [503, { error: "daily_limit_reached", retryAfter: 86400 }]);
+    const duplicate = (await submit(unique)).body;
+    assert.equal(duplicate.reason, "duplicate");
+    assert.equal(duplicate.problem.id, approved.id);
+    assert.equal((await submit("Why do rural stations close so early?")).body.reason, "question");
+    assert.equal(anthropicCalls, priorChecks + 1, "Exhausted, duplicate and invalid attempts must not call Anthropic");
+
+    Date.now = () => nextDay + DAY_MS;
+    process.env.SUBMISSION_CHECK_DAILY_CAP = "1";
+    assert.equal((await submit(blockedText)).body.status, "approved", "Quota resets at UTC midnight");
+    const capped = await submit("Market vendors lose money when borrowed stalls arrive damaged.");
+    assert.deepEqual([capped.status, capped.body.error], [503, "daily_limit_reached"]);
+    assert.equal(anthropicCalls, priorChecks + 2);
+  } finally {
+    Date.now = originalNow;
+    delete process.env.SUBMISSION_CHECK_DAILY_CAP;
+  }
+  console.log("Global submission-check cap passed (shared accounts, UTC reset, opt-in override).");
   console.log("All API checks passed.");
   server.close();
 }

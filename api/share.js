@@ -1,7 +1,8 @@
 "use strict";
 
 const { allowMethods, handler } = require("./_lib/http");
-const { findById } = require("./_lib/problems");
+const { allowPublicRead } = require("./_lib/public-read");
+const { findById, ID_PATTERN } = require("./_lib/problems");
 
 const SITE = "Someone Should Fix This";
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -26,6 +27,7 @@ function publicOrigin(req) {
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET", "HEAD"])) return;
   const id = new URL(req.url, "http://x").searchParams.get("id");
+  if (id && ID_PATTERN.test(id) && !await allowPublicRead(req, res, "share")) return;
   const problem = await findById(id);
   const title = problem ? SITE : "Problem not found";
   const statement = problem ? escapeHtml(problem.text) : "This problem is no longer available.";
@@ -51,7 +53,7 @@ module.exports = handler(async (req, res) => {
 
   res.statusCode = problem ? 200 : 404;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", problem ? "public, max-age=0, s-maxage=60" : "no-store");
   if (req.method === "HEAD") return res.end();
   res.end(`<!doctype html>
 <html lang="en">
@@ -64,9 +66,10 @@ module.exports = handler(async (req, res) => {
   </head>
   <body>
     <div class="page-shell">
-      <header class="site-header"><h1 class="wordmark">${title}</h1></header>
+      <header class="site-header">${problem ? `<h1 class="wordmark" aria-label="${SITE}"><span>someone should fix this<span class="brand-period">.</span></span></h1>` : `<h1 class="wordmark">${title}</h1>`}</header>
       <main class="main-content">
         <section class="problem-card" aria-label="Problem">
+          ${problem?.spottedBy ? `<p class="problem-source">Spotted by ${escapeHtml(problem.spottedBy)}</p>` : ""}
           <p class="problem-statement">${statement}</p>
         </section>
         <nav class="navigation"><a href="/">Browse more problems</a></nav>

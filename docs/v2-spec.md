@@ -39,7 +39,7 @@ Order: server-side pre-checks first, then the AI check, and accept only when bot
 
 **Result:** `approved`, or `rejected` with a `reason` that is one of the codes in §5. The frontend shows the copy for that code. For an unknown code it shows "It doesn't fit what we publish.", and it never shows raw validator text.
 
-**On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. The submitter's name and profile are never shown publicly.
+**On approval, normalise:** trim, collapse spaces, capitalise the first letter, and end with a full stop if there is none. Store it with `source: community` and the submitter's account. Cards show no submitter name; the first-name-only top spotters board is the exception described below. The rest of the profile stays private.
 
 **Generated problems** follow the copy.md rules for problem lines. They lean toward clear business opportunities: a costly, recurring problem shared by a defined group (businesses, workers, customers) that someone could plausibly build a product or service to fix. They are still one-sentence problem statements, never pitches: they name who has the problem and what it costs them, never a solution. This is the style Jonathan approved:
 - Small restaurants throw away fresh food daily because they can't predict how many customers will come.
@@ -83,7 +83,17 @@ The session lasts across reloads until "Sign out" or the session expires. It is 
 
 **Card:** no counter and no "AI-generated" label (Jonathan's decision). Community problems show one small line, `Added by a reader`, where the v1 counter was. Seed and generated problems show nothing there.
 
-No names, photos or emails are shown anywhere public.
+No full names, photos or emails are shown publicly. The approved top spotters board shows first names only.
+
+### Engagement and discovery (approved follow-up)
+
+- A heart-style **I'd pay for a fix** button sends `like`; **Same here** sends `haveThisToo`. The `wouldPay` API alias and existing local vote markers stay compatible. The heart signals interest and does not take a payment.
+- **Repost** uses the existing share link. Count only successful native share, clipboard copy or a WhatsApp/X action, not opening the share panel. Repeated shares stay available but count once per browser/problem.
+- Each card displays the server's weighted score: like × 3, same here × 1, repost × 2. Each vote's weight halves every 7 days.
+- Top problems has Today, This week and All time views, with explicit UTC windows and lifetime reaction counts. Selecting a ranked problem opens it in the existing shuffle history.
+- An unseen hot problem can occupy every fifth new-card slot; unavailable rankings never block the feed or its five-second exhausted-queue fallback.
+- Top spotters shows first names and points for This week / All time. Each **I'd pay for a fix** reaction on a submitted community card earns its submitter 3 points.
+- Daily streaks are browser-based and use UTC days. Activity records each distinct problem once per day and once overall; back/forward replay does not inflate it.
 
 ## 5. Copy
 
@@ -92,7 +102,7 @@ No names, photos or emails are shown anywhere public.
 | Header link | Add a problem |
 | Header, signed in | Sign out |
 | Panel title | Add a problem |
-| Signed-out prompt | Sign in to add a problem. Your name is never shown on the site. |
+| Signed-out prompt | Sign in to add a problem. Only your first name may appear on the top spotters board. |
 | Sign-in button | Continue with Google |
 | `auth_error=cancelled` | Sign-in was cancelled. Try again when you're ready. |
 | `auth_error=failed` | Sign-in didn't work. Try again. |
@@ -114,7 +124,7 @@ No names, photos or emails are shown anywhere public.
 | Textarea label | Your problem |
 | Textarea placeholder | One sentence about something that should be fixed. |
 | Character count | {n}/200 |
-| Rules line | One sentence. Describe the problem, not a fix. No names or links. |
+| Rules line | In one sentence, describe a problem someone might pay to fix, not a solution. No names or links. |
 | Submit button | Check and add |
 | Submit button, checking | Checking… |
 | Cancel button | Cancel |
@@ -142,7 +152,7 @@ Rejection reasons (`{reason}` above):
 | `question` | Write it as a statement, not a question. |
 | `has_link_or_contact` | Leave out links, emails, phone numbers and handles. |
 | `shouting` | Please don't write it in capitals. |
-| `not_a_problem` | It reads as a solution or an idea, not a problem. |
+| `not_a_problem` | Describe a real problem someone might pay to fix, rather than a solution or an idea. |
 | `too_personal` | It's about one situation. Make it a problem many people have. |
 | `names_someone` | It names or targets a person, company or group. |
 | `unsafe` | It includes content we don't publish. |
@@ -196,6 +206,7 @@ Run on the live URL on the same four targets as v1. Every v1 test must still pas
 | `Potholes are everywhere, see https://example.com for proof.` | `has_link_or_contact` |
 | `PARKING SIGNS ARE IMPOSSIBLE TO UNDERSTAND.` | `shouting` |
 | `Someone should build an app that finds free parking spaces.` | `not_a_problem` |
+| `People wish they could change events from the past.` | `not_a_problem` |
 | `My neighbour's dog barks all night and keeps me awake.` | `too_personal` |
 | `John Murphy never fixes the fence on his street.` | `names_someone` |
 | `Asdf qwerty problem thing happens a lot.` | `unclear` |

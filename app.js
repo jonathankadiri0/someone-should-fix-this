@@ -1,34 +1,111 @@
 "use strict";
 
-// History is separate from the bag: going back never consumes a fresh problem.
+async function apiRequest(path, options = {}, timeoutMs = 30000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(path, {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...options,
+      headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+      signal: controller.signal
+    });
+    const data = response.status === 204 ? null : await response.json();
+    if (!response.ok) {
+      const error = new Error(data?.error || "request_failed");
+      error.code = data?.error || "request_failed";
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeProblem(problem) {
+  const item = typeof problem === "string" ? { text: problem, source: "seed" } : problem;
+  if (!item || typeof item.text !== "string" || !item.text.trim()) return null;
+  const text = item.text.trim();
+  return {
+    id: typeof item.id === "string" ? item.id : text,
+    text,
+    source: ["community", "generated"].includes(item.source) ? item.source : "seed",
+    ...(item.source === "community" && typeof item.spottedBy === "string" && item.spottedBy
+      ? { spottedBy: item.spottedBy } : {})
+  };
+}
+
+// A growing bag and immutable visit history are intentionally separate.
 function createProblemDeck(problems, random = Math.random) {
-  let bag = [];
+  const catalog = [];
+  const byId = new Map();
+  const byText = new Map();
   const history = [];
+  const dealt = new Set();
+  let bag = [];
   let position = -1;
 
-  function refill() {
-    bag = problems.map((_, index) => index);
-    for (let i = bag.length - 1; i > 0; i -= 1) {
+  function shuffle(values) {
+    for (let i = values.length - 1; i > 0; i -= 1) {
       const j = Math.floor(random() * (i + 1));
-      [bag[i], bag[j]] = [bag[j], bag[i]];
+      [values[i], values[j]] = [values[j], values[i]];
     }
-    // pop() deals from the end. Swap its first draw to avoid a boundary repeat.
+    return values;
+  }
+
+  function indexOf(problem) {
+    const item = normalizeProblem(problem);
+    if (!item) return -1;
+    const known = byId.get(item.id) ?? byText.get(item.text.toLowerCase());
+    if (known !== undefined) return known;
+    const index = catalog.length;
+    byId.set(item.id, index);
+    byText.set(item.text.toLowerCase(), index);
+    catalog.push(item);
+    return index;
+  }
+
+  function add(incoming) {
+    const added = [];
+    for (const problem of incoming) {
+      const before = catalog.length;
+      const index = indexOf(problem);
+      if (catalog.length > before) added.push(index);
+    }
+    if (added.length) bag = shuffle([...bag.filter((index) => !dealt.has(index)), ...added]);
+    return added.length;
+  }
+
+  function refill() {
+    bag = shuffle(catalog.map((_, index) => index));
     const last = bag.length - 1;
-    if (bag.length > 1 && bag[last] === history[history.length - 1]) {
+    if (bag.length > 1 && bag[last] === history[position]) {
       const other = Math.floor(random() * last);
       [bag[last], bag[other]] = [bag[other], bag[last]];
     }
   }
 
   function current() {
-    return { problem: problems[history[position]], number: position + 1, canGoBack: position > 0 };
+    const item = catalog[history[position]];
+    return { item, problem: item?.text, number: position + 1, canGoBack: position > 0 };
   }
 
+  add(problems);
   return {
+    add,
+    get remaining() { return bag.length; },
+    get hasForward() { return position < history.length - 1; },
+    get texts() { return catalog.map((item) => item.text); },
     next() {
       if (position === history.length - 1) {
         if (!bag.length) refill();
-        history.push(bag.pop());
+        if (!bag.length) return null;
+        const index = bag.pop();
+        dealt.add(index);
+        history.push(index);
       }
       position += 1;
       return current();
@@ -36,23 +113,253 @@ function createProblemDeck(problems, random = Math.random) {
     back() {
       if (position > 0) position -= 1;
       return current();
+    },
+    show(problem) {
+      const index = indexOf(problem);
+      if (index < 0) return null;
+      if (history[position] === index) return current();
+      dealt.add(index);
+      bag = bag.filter((entry) => entry !== index);
+      if (history[position + 1] !== index) history.splice(position + 1, 0, index);
+      position += 1;
+      return current();
     }
   };
 }
 
 (() => {
-  const card = document.getElementById("problem-card");
-  const statement = document.getElementById("problem");
-  const counter = document.getElementById("counter");
-  const spokenCounter = document.getElementById("spoken-counter");
-  const nextButton = document.getElementById("next-button");
-  const backButton = document.getElementById("back-button");
+  const byId = (id) => document.getElementById(id);
+  const card = byId("problem-card");
+  const statement = byId("problem");
+  const problemSource = byId("problem-source");
+  const nextButton = byId("next-button");
+  const backButton = byId("back-button");
+  const dialog = byId("submission-dialog");
+  const addButton = byId("add-problem");
+  const signOutButton = byId("sign-out");
+  const accountPanel = byId("account-panel");
+  const googleSignIn = byId("google-sign-in");
+  const profilePanel = byId("profile-panel");
+  const profileForm = byId("profile-form");
+  const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
+    .map((key) => [key, byId(`profile-${key}`)]));
+  const genderGroup = byId("profile-gender");
+  const genderInputs = [...genderGroup.querySelectorAll("input")];
+  const profileMessage = byId("profile-message");
+  const profileSave = byId("profile-save");
+  // Keep country choices and the feed usable on browsers without Intl.DisplayNames.
+  const fallbackCountryNames = {
+    "AD": "Andorra", "AE": "United Arab Emirates", "AF": "Afghanistan", "AG": "Antigua & Barbuda",
+    "AI": "Anguilla", "AL": "Albania", "AM": "Armenia", "AO": "Angola",
+    "AQ": "Antarctica", "AR": "Argentina", "AS": "American Samoa", "AT": "Austria",
+    "AU": "Australia", "AW": "Aruba", "AX": "Åland Islands", "AZ": "Azerbaijan",
+    "BA": "Bosnia & Herzegovina", "BB": "Barbados", "BD": "Bangladesh", "BE": "Belgium",
+    "BF": "Burkina Faso", "BG": "Bulgaria", "BH": "Bahrain", "BI": "Burundi",
+    "BJ": "Benin", "BL": "St. Barthélemy", "BM": "Bermuda", "BN": "Brunei",
+    "BO": "Bolivia", "BQ": "Caribbean Netherlands", "BR": "Brazil", "BS": "Bahamas",
+    "BT": "Bhutan", "BV": "Bouvet Island", "BW": "Botswana", "BY": "Belarus",
+    "BZ": "Belize", "CA": "Canada", "CC": "Cocos (Keeling) Islands", "CD": "Congo - Kinshasa",
+    "CF": "Central African Republic", "CG": "Congo - Brazzaville", "CH": "Switzerland", "CI": "Côte d’Ivoire",
+    "CK": "Cook Islands", "CL": "Chile", "CM": "Cameroon", "CN": "China",
+    "CO": "Colombia", "CR": "Costa Rica", "CU": "Cuba", "CV": "Cape Verde",
+    "CW": "Curaçao", "CX": "Christmas Island", "CY": "Cyprus", "CZ": "Czechia",
+    "DE": "Germany", "DJ": "Djibouti", "DK": "Denmark", "DM": "Dominica",
+    "DO": "Dominican Republic", "DZ": "Algeria", "EC": "Ecuador", "EE": "Estonia",
+    "EG": "Egypt", "EH": "Western Sahara", "ER": "Eritrea", "ES": "Spain",
+    "ET": "Ethiopia", "FI": "Finland", "FJ": "Fiji", "FK": "Falkland Islands",
+    "FM": "Micronesia", "FO": "Faroe Islands", "FR": "France", "GA": "Gabon",
+    "GB": "United Kingdom", "GD": "Grenada", "GE": "Georgia", "GF": "French Guiana",
+    "GG": "Guernsey", "GH": "Ghana", "GI": "Gibraltar", "GL": "Greenland",
+    "GM": "Gambia", "GN": "Guinea", "GP": "Guadeloupe", "GQ": "Equatorial Guinea",
+    "GR": "Greece", "GS": "South Georgia & South Sandwich Islands", "GT": "Guatemala", "GU": "Guam",
+    "GW": "Guinea-Bissau", "GY": "Guyana", "HK": "Hong Kong SAR China", "HM": "Heard & McDonald Islands",
+    "HN": "Honduras", "HR": "Croatia", "HT": "Haiti", "HU": "Hungary",
+    "ID": "Indonesia", "IE": "Ireland", "IL": "Israel", "IM": "Isle of Man",
+    "IN": "India", "IO": "British Indian Ocean Territory", "IQ": "Iraq", "IR": "Iran",
+    "IS": "Iceland", "IT": "Italy", "JE": "Jersey", "JM": "Jamaica",
+    "JO": "Jordan", "JP": "Japan", "KE": "Kenya", "KG": "Kyrgyzstan",
+    "KH": "Cambodia", "KI": "Kiribati", "KM": "Comoros", "KN": "St. Kitts & Nevis",
+    "KP": "North Korea", "KR": "South Korea", "KW": "Kuwait", "KY": "Cayman Islands",
+    "KZ": "Kazakhstan", "LA": "Laos", "LB": "Lebanon", "LC": "St. Lucia",
+    "LI": "Liechtenstein", "LK": "Sri Lanka", "LR": "Liberia", "LS": "Lesotho",
+    "LT": "Lithuania", "LU": "Luxembourg", "LV": "Latvia", "LY": "Libya",
+    "MA": "Morocco", "MC": "Monaco", "MD": "Moldova", "ME": "Montenegro",
+    "MF": "St. Martin", "MG": "Madagascar", "MH": "Marshall Islands", "MK": "North Macedonia",
+    "ML": "Mali", "MM": "Myanmar (Burma)", "MN": "Mongolia", "MO": "Macao SAR China",
+    "MP": "Northern Mariana Islands", "MQ": "Martinique", "MR": "Mauritania", "MS": "Montserrat",
+    "MT": "Malta", "MU": "Mauritius", "MV": "Maldives", "MW": "Malawi",
+    "MX": "Mexico", "MY": "Malaysia", "MZ": "Mozambique", "NA": "Namibia",
+    "NC": "New Caledonia", "NE": "Niger", "NF": "Norfolk Island", "NG": "Nigeria",
+    "NI": "Nicaragua", "NL": "Netherlands", "NO": "Norway", "NP": "Nepal",
+    "NR": "Nauru", "NU": "Niue", "NZ": "New Zealand", "OM": "Oman",
+    "PA": "Panama", "PE": "Peru", "PF": "French Polynesia", "PG": "Papua New Guinea",
+    "PH": "Philippines", "PK": "Pakistan", "PL": "Poland", "PM": "St. Pierre & Miquelon",
+    "PN": "Pitcairn Islands", "PR": "Puerto Rico", "PS": "Palestinian Territories", "PT": "Portugal",
+    "PW": "Palau", "PY": "Paraguay", "QA": "Qatar", "RE": "Réunion",
+    "RO": "Romania", "RS": "Serbia", "RU": "Russia", "RW": "Rwanda",
+    "SA": "Saudi Arabia", "SB": "Solomon Islands", "SC": "Seychelles", "SD": "Sudan",
+    "SE": "Sweden", "SG": "Singapore", "SH": "St. Helena", "SI": "Slovenia",
+    "SJ": "Svalbard & Jan Mayen", "SK": "Slovakia", "SL": "Sierra Leone", "SM": "San Marino",
+    "SN": "Senegal", "SO": "Somalia", "SR": "Suriname", "SS": "South Sudan",
+    "ST": "São Tomé & Príncipe", "SV": "El Salvador", "SX": "Sint Maarten", "SY": "Syria",
+    "SZ": "Eswatini", "TC": "Turks & Caicos Islands", "TD": "Chad", "TF": "French Southern Territories",
+    "TG": "Togo", "TH": "Thailand", "TJ": "Tajikistan", "TK": "Tokelau",
+    "TL": "Timor-Leste", "TM": "Turkmenistan", "TN": "Tunisia", "TO": "Tonga",
+    "TR": "Türkiye", "TT": "Trinidad & Tobago", "TV": "Tuvalu", "TW": "Taiwan",
+    "TZ": "Tanzania", "UA": "Ukraine", "UG": "Uganda", "UM": "U.S. Outlying Islands",
+    "US": "United States", "UY": "Uruguay", "UZ": "Uzbekistan", "VA": "Vatican City",
+    "VC": "St. Vincent & Grenadines", "VE": "Venezuela", "VG": "British Virgin Islands", "VI": "U.S. Virgin Islands",
+    "VN": "Vietnam", "VU": "Vanuatu", "WF": "Wallis & Futuna", "WS": "Samoa",
+    "YE": "Yemen", "YT": "Mayotte", "ZA": "South Africa", "ZM": "Zambia",
+    "ZW": "Zimbabwe"
+  };
+  const countryCodes = Object.keys(fallbackCountryNames);
+  const countryNames = typeof Intl.DisplayNames === "function"
+    ? new Intl.DisplayNames(["en"], { type: "region" })
+    : { of: (code) => fallbackCountryNames[code] };
+  for (const code of ["IE", "GB"]) profileFields.country.add(new Option(countryNames.of(code), code));
+  const otherCountries = document.createElement("optgroup");
+  otherCountries.label = "Other countries";
+  for (const code of countryCodes.filter((code) => !["IE", "GB"].includes(code))
+    .sort((a, b) => countryNames.of(a).localeCompare(countryNames.of(b), "en"))) {
+    otherCountries.append(new Option(countryNames.of(code), code));
+  }
+  profileFields.country.append(otherCountries);
+  const accountMessage = byId("account-message");
+  const writingPanel = byId("writing-panel");
+  const submissionForm = byId("submission-form");
+  const writingFields = byId("writing-fields");
+  const submissionText = byId("submission-text");
+  const showFirstName = byId("show-first-name");
+  const attributionHint = byId("attribution-hint");
+  const anonymousSpotter = byId("anonymous-spotter");
+  const privacyMessage = byId("privacy-message");
+  const characterCount = byId("character-count");
+  const submissionMessage = byId("submission-message");
+  const submissionSubmit = byId("submission-submit");
+  const seeButton = byId("see-problem");
+  const addAnotherButton = byId("add-another");
+  const reasons = {
+    too_short: "It’s too short. Say a bit more about the problem.",
+    too_long: "Keep it under 200 characters.",
+    not_one_sentence: "Keep it to one sentence.",
+    question: "Write it as a statement, not a question.",
+    has_link_or_contact: "Leave out links, emails, phone numbers and handles.",
+    shouting: "Please don’t write it in capitals.",
+    not_a_problem: "Describe a real problem someone might pay to fix, rather than a solution or an idea.",
+    too_personal: "It’s about one situation. Make it a problem many people have.",
+    names_someone: "It names or targets a person, company or group.",
+    unsafe: "It includes content we don’t publish.",
+    unclear: "We couldn’t tell what the problem is. Try saying it more plainly."
+  };
+  const unavailable = "We couldn’t check it right now. Try again in a minute.";
   let deck = null;
-  let loading = false;
+  let nextFeedAttemptAt = 0;
+  let prefetchPromise = null;
+  let prefetchAttempted = false;
+  let navigating = false;
+  let navigationVersion = 0;
   let touchStart = null;
+  let user = null;
+  let authVersion = 0;
+  let profileDismissed = false;
+  let profileLoadedFor = null;
+  let profileVersion = 0;
+  let profileSaveRequest = null;
+  const dirtyProfileFields = new Set();
+  const draftStorageKey = "ssft-pending-draft";
+  let pendingDraft = null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(draftStorageKey));
+    sessionStorage.removeItem(draftStorageKey);
+    if (typeof saved?.owner === "string" && typeof saved?.text === "string" && saved.text.length <= 200) {
+      pendingDraft = saved;
+    }
+  } catch { /* Sign-in still works when session storage is unavailable. */ }
+  let submissionState = "writing";
+  let dailyLimitTimer;
+  let selectedProblem = null;
+  let draftOwner = null;
+  let activeAnimation = null;
+  let leavingCard = null;
+  let dragFrame = 0;
+  const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem });
+  const discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem, onSubmit: openDialog, onDiscover: reserveCardSpace });
 
-  // Reserve the tallest statement at this width so controls never jump.
-  function reserveCardSpace(problems) {
+  function selectProblem(problem) {
+    if (dialog.open) return;
+    ++navigationVersion;
+    navigating = false;
+    if (!deck) deck = createProblemDeck([problem]);
+    render(deck.show(problem), 1);
+    reserveCardSpace();
+    prefetch();
+  }
+
+  function reducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function paintDrag() {
+    dragFrame = 0;
+    if (!touchStart?.dragging || reducedMotion()) return;
+    const x = touchStart.baseX + touchStart.dx * .96;
+    const angle = touchStart.baseAngle + Math.max(-12, Math.min(12, touchStart.dx / 40));
+    card.style.transform = `translate3d(${x}px, 0, 0) rotate(${angle}deg)`;
+  }
+
+  function resetDrag(snapBack = true) {
+    const start = getComputedStyle(card).transform;
+    cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+    activeAnimation?.cancel();
+    activeAnimation = null;
+    touchStart = null;
+    card.style.transform = "";
+    card.classList.remove("is-dragging");
+    if (snapBack && start !== "none" && !reducedMotion() && card.animate) {
+      activeAnimation = card.animate([
+        { transform: start }, { transform: "translate3d(0, 0, 0) rotate(0deg)" }
+      ], { duration: 280, easing: "cubic-bezier(.22,1,.36,1)" });
+    }
+  }
+
+  function animateCard(direction) {
+    if (dragFrame) paintDrag();
+    const start = getComputedStyle(card).transform;
+    const speed = Math.abs(touchStart?.velocity || 0);
+    activeAnimation?.cancel();
+    leavingCard?.remove();
+    leavingCard = null;
+    if (!direction || reducedMotion() || !card.animate) {
+      resetDrag(false);
+      return;
+    }
+    const ghost = card.cloneNode(true);
+    ghost.removeAttribute("id");
+    ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    ghost.classList.add("leaving-card");
+    ghost.classList.remove("is-dragging");
+    card.parentElement.append(ghost);
+    leavingCard = ghost;
+    const distance = Math.max(window.innerWidth, card.clientWidth) * -direction * 1.1;
+    const outgoing = ghost.animate([
+      { transform: start, opacity: 1 },
+      { transform: `translate3d(${distance}px, 0, 0) rotate(${-direction * 14}deg)`, opacity: 0 }
+    ], { duration: Math.max(180, 300 - speed * 60), easing: "cubic-bezier(.2,.65,.3,1)", fill: "forwards" });
+    outgoing.onfinish = () => ghost.remove();
+    resetDrag(false);
+    activeAnimation = card.animate([
+      { transform: "scale(.985)" },
+      { transform: "scale(1)" }
+    ], { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" });
+  }
+
+  // Measure using the exact typography/width of the visible card.
+  function reserveCardSpace() {
+    if (!deck || !card.clientWidth) return;
     const measure = document.createElement("p");
     const cardStyle = getComputedStyle(card);
     measure.className = "problem-statement";
@@ -63,80 +370,628 @@ function createProblemDeck(problems, random = Math.random) {
     });
     document.body.append(measure);
     let height = 0;
-    for (const problem of problems) {
-      measure.textContent = problem;
+    for (const text of deck.texts) {
+      measure.textContent = text;
       height = Math.max(height, measure.getBoundingClientRect().height);
     }
     measure.remove();
     card.style.setProperty("--problem-height", `${Math.ceil(height)}px`);
   }
 
-  function render(state) {
+  // Self-hosted display fonts can finish loading after the initial API response.
+  // Reserve space again with their final metrics to keep shuffling stable.
+  if (document.fonts) document.fonts.ready.then(reserveCardSpace);
+
+  function render(state, direction = 0) {
+    if (!state) return;
+    animateCard(direction);
     statement.textContent = state.problem;
-    statement.classList.remove("is-status", "is-entering");
-    // Restart the small entrance animation even when navigating quickly.
-    void statement.offsetWidth;
-    statement.classList.add("is-entering");
-    counter.textContent = `No. ${state.number}`;
-    spokenCounter.textContent = `Problem number ${state.number}.`;
+    statement.classList.remove("is-status");
+    problemSource.hidden = state.item.source !== "community";
+    problemSource.textContent = state.item.spottedBy ? `Spotted by ${state.item.spottedBy}` : "Added by a reader";
+    byId("feed-message").textContent = "";
+    nextButton.disabled = false;
     backButton.disabled = !state.canGoBack;
+    card.setAttribute("aria-busy", "false");
+    engagement.show(state);
+    discovery.show(state);
   }
 
-  function next() {
-    if (deck) render(deck.next());
+  function readBatch(data) {
+    if (!Array.isArray(data?.problems)) throw new Error("Invalid problem batch");
+    const problems = data.problems.map(normalizeProblem).filter(Boolean);
+    if (!problems.length) throw new Error("Empty problem batch");
+    return problems;
+  }
+
+  async function loadSeeds() {
+    // IDs are generated with the backend helper at build time, not Web Crypto.
+    // That keeps the bundled feed usable on non-secure local/LAN HTTP origins.
+    return readBatch({ problems: await apiRequest("/seed-problems.json", {}, 5000) });
+  }
+
+  function prefetch() {
+    if (!deck || deck.remaining > 8 || prefetchAttempted || prefetchPromise || Date.now() < nextFeedAttemptAt) return prefetchPromise;
+    prefetchAttempted = true;
+    prefetchPromise = apiRequest("/api/problems?count=20")
+      .then(readBatch)
+      .then((problems) => {
+        if (deck.add(problems)) {
+          prefetchAttempted = false;
+          reserveCardSpace();
+        }
+        engagement.preload(problems);
+      })
+      .catch(async () => {
+        prefetchAttempted = false;
+        nextFeedAttemptAt = Date.now() + 10000;
+        try {
+          deck.add(await loadSeeds());
+          reserveCardSpace();
+        } catch { /* Keep already-loaded problems if both sources are down. */ }
+      })
+      .finally(() => { prefetchPromise = null; });
+    return prefetchPromise;
+  }
+
+  async function next() {
+    if (!deck || navigating || dialog.open || discovery.activeView !== "discover") return;
+    if (deck.hasForward) {
+      render(deck.next(), 1);
+      return;
+    }
+    const hotProblem = discovery.nextHot();
+    if (hotProblem) {
+      render(deck.show(hotProblem), 1);
+      reserveCardSpace();
+      prefetch();
+      return;
+    }
+    prefetch();
+    const version = ++navigationVersion;
+    let restoreNextFocus = false;
+    if (!deck.remaining && prefetchPromise) {
+      navigating = true;
+      resetDrag();
+      statement.textContent = "Finding another one…";
+      byId("feed-message").textContent = "Finding another one…";
+      statement.classList.add("is-status");
+      problemSource.hidden = true;
+      card.setAttribute("aria-busy", "true");
+      restoreNextFocus = document.activeElement === nextButton;
+      nextButton.disabled = true;
+      backButton.disabled = true;
+      engagement.pause();
+      let timer;
+      await Promise.race([
+        prefetchPromise,
+        new Promise((resolve) => { timer = setTimeout(resolve, 5000); })
+      ]);
+      clearTimeout(timer);
+      if (version !== navigationVersion) return;
+      navigating = false;
+    }
+    const refilling = !deck.remaining;
+    render(deck.next(), 1);
+    // Disabling a focused button can move focus to body. Don't strand Enter
+    // navigation, or steal focus if the reader moved to another control.
+    if (restoreNextFocus && document.activeElement === document.body && !dialog.open) {
+      nextButton.focus({ preventScroll: true });
+    }
+    if (refilling) prefetchAttempted = false;
+    prefetch();
   }
 
   function back() {
-    if (deck) render(deck.back());
+    if (deck && !navigating && !dialog.open && discovery.activeView === "discover" && !backButton.disabled) render(deck.back(), -1);
   }
 
   async function loadProblems() {
-    if (loading) return;
-    loading = true;
-    nextButton.disabled = true;
-    card.setAttribute("aria-busy", "true");
-    statement.textContent = "Loading…";
-    try {
-      const response = await fetch("/problems.json");
-      if (!response.ok) throw new Error("Problems could not be loaded.");
-      const data = await response.json();
-      if (!Array.isArray(data) || data.some((line) => typeof line !== "string")) {
-        throw new Error("Problems must be an array of strings.");
+    let initialBatch = null;
+    let fallbackFinished = false;
+    let timer;
+    function displayFirst(problems) {
+      if (deck) {
+        deck.add(problems);
+        reserveCardSpace();
+        engagement.preload(problems);
+        return;
       }
-      const problems = [...new Set(data.map((line) => line.trim()).filter(Boolean))];
+      deck = createProblemDeck(problems);
+      reserveCardSpace();
+      render(deck.next());
+      engagement.preload(problems);
+    }
+    // Keep a slow live request alive after the fast seed fallback; generation can exceed five seconds.
+    prefetchPromise = apiRequest("/api/problems?count=10")
+      .then(readBatch)
+      .then((problems) => {
+        initialBatch = problems;
+        if (fallbackFinished) {
+          if (!deck) displayFirst(problems);
+          else if (deck.add(problems)) reserveCardSpace();
+          engagement.preload(problems);
+        }
+        return problems;
+      })
+      .catch(() => {
+        nextFeedAttemptAt = Date.now() + 10000;
+        return null;
+      })
+      .finally(() => { prefetchPromise = null; });
+    try {
+      const live = await Promise.race([
+        prefetchPromise,
+        new Promise((resolve) => { timer = setTimeout(() => resolve(null), 5000); })
+      ]);
+      clearTimeout(timer);
+      const problems = live || [...await loadSeeds(), ...(initialBatch || [])];
       if (!problems.length) {
         statement.textContent = "No problems yet. Which is its own kind of problem.";
         return;
       }
-      deck = createProblemDeck(problems);
-      reserveCardSpace(problems);
-      let width = window.innerWidth;
-      window.addEventListener("resize", () => {
-        if (width === window.innerWidth) return;
-        width = window.innerWidth;
-        reserveCardSpace(problems);
-      });
-      render(deck.next());
+      displayFirst(problems);
+      prefetch();
+      if (live) loadSeeds().then((seeds) => { deck.add(seeds); reserveCardSpace(); }).catch(() => {});
     } catch {
-      deck = null;
-      statement.textContent = "Couldn't load the problems. Refresh to try again.";
+      statement.textContent = "Couldn’t load the problems. Refresh to try again.";
       statement.classList.add("is-status");
     } finally {
-      loading = false;
-      nextButton.disabled = !deck;
+      clearTimeout(timer);
+      fallbackFinished = true;
+      if (!deck && initialBatch) displayFirst(initialBatch);
       card.setAttribute("aria-busy", "false");
     }
   }
 
+  function needsProfile() {
+    return Boolean(user && !user.profileComplete && !profileDismissed);
+  }
+
+  function resetProfile() {
+    ++profileVersion;
+    profileDismissed = false;
+    profileLoadedFor = null;
+    profileSaveRequest = null;
+    dirtyProfileFields.clear();
+    showFirstName.checked = false;
+    anonymousSpotter.checked = false;
+    anonymousSpotter.disabled = true;
+    privacyMessage.textContent = "";
+    profileMessage.textContent = "";
+    profileForm.setAttribute("aria-busy", "false");
+    profileSave.disabled = false;
+    for (const field of Object.values(profileFields)) {
+      field.value = "";
+      field.removeAttribute("aria-invalid");
+    }
+    for (const input of genderInputs) input.checked = false;
+    genderGroup.removeAttribute("aria-invalid");
+    byId("profile-name-error").textContent = "";
+    byId("profile-gender-error").textContent = "";
+  }
+
+  function setUser(nextUser) {
+    nextUser = typeof nextUser?.id === "string" && ["google", "test"].includes(nextUser.provider) ? nextUser : null;
+    if (user?.id !== nextUser?.id) resetProfile();
+    if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
+    user = nextUser;
+    if (!user?.canShowFirstName) showFirstName.checked = false;
+    updateSubmissionControls();
+    if (user && needsProfile() && !dirtyProfileFields.has("name") && !profileFields.name.value) {
+      profileFields.name.value = typeof user.name === "string" ? user.name.trim().slice(0, 100) : "";
+    }
+    if (user && pendingDraft) {
+      if (pendingDraft.owner === user.id) {
+        submissionText.value = pendingDraft.text;
+        draftOwner = user.id;
+        updateSubmissionControls();
+      }
+      pendingDraft = null;
+    }
+  }
+
+  async function loadProfile() {
+    if (!user || profileLoadedFor === user.id) return;
+    const owner = user.id;
+    const version = authVersion;
+    profileLoadedFor = owner;
+    try {
+      const data = await apiRequest("/api/profile", {}, 5000);
+      if (version !== authVersion || user?.id !== owner) return;
+      if (!dirtyProfileFields.has("showFirstName")) {
+        showFirstName.checked = user.canShowFirstName === true && data?.preferences?.showFirstName === true;
+      }
+      anonymousSpotter.checked = data?.preferences?.anonymousSpotter === true;
+      anonymousSpotter.disabled = false;
+      privacyMessage.textContent = "";
+      if (!needsProfile()) return;
+      for (const [key, field] of Object.entries(profileFields)) {
+        if (dirtyProfileFields.has(key)) continue;
+        const value = data?.profile?.[key];
+        field.value = key === "industries" && Array.isArray(value)
+          ? value.join(", ") : typeof value === "string" ? value
+            : key === "name" && typeof user.name === "string" ? user.name.trim().slice(0, 100) : "";
+      }
+      if (!dirtyProfileFields.has("gender")) {
+        for (const input of genderInputs) input.checked = input.value === data?.profile?.gender;
+      }
+    } catch {
+      if (version !== authVersion || user?.id !== owner) return;
+      profileLoadedFor = null;
+      privacyMessage.textContent = "Couldn’t load your privacy settings. Reopen this panel to try again.";
+    }
+  }
+
+  function showPanel() {
+    const profileNeeded = needsProfile();
+    accountPanel.hidden = Boolean(user);
+    profilePanel.hidden = !profileNeeded;
+    writingPanel.hidden = !user || profileNeeded;
+    signOutButton.hidden = !user;
+    byId("dialog-title").textContent = profileNeeded ? "A bit about you" : "Add a problem";
+    if (dialog.open) loadProfile();
+    if (dialog.open) focusPanel();
+  }
+
+  function focusPanel() {
+    if (!dialog.open) return;
+    if (!user) googleSignIn.focus();
+    else if (needsProfile()) profileFields.name.focus();
+    else if (submissionState === "approved") seeButton.focus();
+    else submissionText.focus();
+  }
+
+  function openDialog() {
+    showPanel();
+    if (!dialog.open) dialog.showModal();
+    loadProfile();
+    focusPanel();
+  }
+
+  function updateSubmissionControls() {
+    const length = submissionText.value.trim().length;
+    const checking = submissionState === "checking";
+    const dailyLimited = submissionState === "daily-limit";
+    characterCount.textContent = `${submissionText.value.length}/200`;
+    submissionText.readOnly = checking;
+    const canShowFirstName = user?.canShowFirstName === true;
+    showFirstName.disabled = checking || !canShowFirstName;
+    attributionHint.textContent = canShowFirstName
+      ? "Your first name from Google will appear on this card and its share preview. We remember your choice for next time."
+      : "Add a first name to your Google profile, then sign in again to show it on cards.";
+    submissionForm.setAttribute("aria-busy", String(checking));
+    submissionSubmit.disabled = checking || dailyLimited || length < 10 || length > 200;
+    submissionSubmit.hidden = dailyLimited || submissionState === "approved";
+    submissionSubmit.textContent = checking ? "Checking…"
+      : submissionState === "rejected" || submissionState === "duplicate" ? "Try again" : "Check and add";
+  }
+
+  function resetSubmission() {
+    clearTimeout(dailyLimitTimer);
+    submissionState = "writing";
+    selectedProblem = null;
+    draftOwner = null;
+    submissionText.value = "";
+    submissionMessage.textContent = "";
+    writingFields.hidden = false;
+    submissionSubmit.hidden = false;
+    seeButton.hidden = true;
+    addAnotherButton.hidden = true;
+    updateSubmissionControls();
+    if (dialog.open) submissionText.focus();
+  }
+
+  function showSubmissionResult(result) {
+    selectedProblem = normalizeProblem(result.problem);
+    if (result.status === "approved" && selectedProblem) {
+      submissionState = "approved";
+      submissionMessage.textContent = "Added. It’s in the shuffle now.";
+      writingFields.hidden = true;
+      submissionSubmit.hidden = true;
+      seeButton.hidden = false;
+      addAnotherButton.hidden = false;
+      if (deck) {
+        deck.add([selectedProblem]);
+        reserveCardSpace();
+      }
+      if (dialog.open && user) seeButton.focus();
+    } else if (result.reason === "duplicate" && selectedProblem) {
+      submissionState = "duplicate";
+      submissionMessage.textContent = "That one’s already on the site.";
+      seeButton.hidden = false;
+    } else {
+      submissionState = "rejected";
+      selectedProblem = null;
+      const reason = Object.prototype.hasOwnProperty.call(reasons, result.reason)
+        ? reasons[result.reason] : "It doesn’t fit what we publish.";
+      submissionMessage.textContent = `Not added: ${reason}`;
+    }
+    updateSubmissionControls();
+  }
+
+  addButton.addEventListener("click", openDialog);
+  byId("dialog-cancel").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    touchStart = null;
+    addButton.focus();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const controls = [...dialog.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)")]
+      .filter((control) => control.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  googleSignIn.addEventListener("click", () => {
+    const draft = draftOwner && submissionText.value
+      ? { owner: draftOwner, text: submissionText.value } : pendingDraft;
+    try {
+      if (draft) sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
+      else sessionStorage.removeItem(draftStorageKey);
+    } catch { /* No auth tokens or provider credentials are stored in the browser. */ }
+    const returnUrl = new URL(window.location.href);
+    returnUrl.searchParams.delete("auth_error");
+    returnUrl.searchParams.set("add", "1");
+    const returnPath = returnUrl.pathname + returnUrl.search + returnUrl.hash;
+    window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnPath)}`);
+  });
+
+  for (const [key, field] of [...Object.entries(profileFields), ["gender", genderGroup]]) {
+    field.addEventListener("input", () => {
+      dirtyProfileFields.add(key);
+      field.removeAttribute("aria-invalid");
+      if (["name", "gender"].includes(key)) byId(`profile-${key}-error`).textContent = "";
+      profileMessage.textContent = "";
+    });
+  }
+
+  function finishProfile() {
+    profileDismissed = true;
+    if (user) user.profileComplete = true;
+    profileMessage.textContent = "";
+    showPanel();
+    focusPanel();
+  }
+
+  function showRequiredProfileErrors(missing) {
+    for (const key of ["name", "gender"]) {
+      const invalid = missing.includes(key);
+      const field = key === "gender" ? genderGroup : profileFields.name;
+      if (invalid) field.setAttribute("aria-invalid", "true");
+      else field.removeAttribute("aria-invalid");
+      byId(`profile-${key}-error`).textContent = invalid
+        ? key === "name" ? "Add your name." : "Choose an option." : "";
+    }
+    if (missing.includes("name")) profileFields.name.focus();
+    else if (missing.includes("gender")) genderInputs[0].focus();
+  }
+
+  profileForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!user || profileSaveRequest) return;
+    profileMessage.textContent = "";
+    showRequiredProfileErrors([]);
+    const profile = {};
+    for (const key of ["name", "country", "role"]) {
+      const value = profileFields[key].value.trim();
+      if (value.length > 100) {
+        profileMessage.textContent = "Keep this under 100 characters.";
+        profileFields[key].setAttribute("aria-invalid", "true");
+        profileFields[key].focus();
+        return;
+      }
+      if (value) profile[key] = value;
+    }
+    const gender = genderInputs.find((input) => input.checked)?.value;
+    const missing = [!profile.name && "name", !gender && "gender"].filter(Boolean);
+    if (missing.length) {
+      showRequiredProfileErrors(missing);
+      return;
+    }
+    profile.gender = gender;
+    const industries = [...new Map(profileFields.industries.value.split(",")
+      .map((value) => value.trim()).filter(Boolean)
+      .map((value) => [value.toLowerCase(), value])).values()];
+    if (industries.length > 10 || industries.some((value) => value.length > 40)) {
+      profileMessage.textContent = industries.length > 10
+        ? "Keep it to 10 industries or fewer." : "Keep this under 40 characters.";
+      profileFields.industries.setAttribute("aria-invalid", "true");
+      profileFields.industries.focus();
+      return;
+    }
+    if (industries.length) profile.industries = industries;
+    const version = authVersion;
+    const operation = ++profileVersion;
+    profileSave.disabled = true;
+    profileForm.setAttribute("aria-busy", "true");
+    const request = apiRequest("/api/profile", { method: "PUT", body: JSON.stringify(profile) }, 10000);
+    profileSaveRequest = request;
+    try {
+      await request;
+      if (version !== authVersion || operation !== profileVersion) return;
+      finishProfile();
+    } catch (error) {
+      if (version !== authVersion || operation !== profileVersion) return;
+      const missing = Array.isArray(error.data?.missing)
+        ? error.data.missing.filter((key) => ["name", "gender"].includes(key)) : [];
+      if (error.code === "profile_required" && missing.length) showRequiredProfileErrors(missing);
+      else profileMessage.textContent = "We couldn’t save that. Try again.";
+    } finally {
+      if (version === authVersion && profileSaveRequest === request) {
+        profileSaveRequest = null;
+        profileSave.disabled = false;
+        profileForm.setAttribute("aria-busy", "false");
+      }
+    }
+  });
+
+  signOutButton.addEventListener("click", async () => {
+    signOutButton.disabled = true;
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
+      ++authVersion;
+      setUser(null);
+      resetProfile();
+      resetSubmission();
+      pendingDraft = null;
+      try { sessionStorage.removeItem(draftStorageKey); } catch { /* Storage is optional. */ }
+      accountMessage.textContent = "";
+      showPanel();
+      const version = authVersion;
+      apiRequest("/api/auth/me").then((data) => {
+        if (version !== authVersion) return;
+        setUser(data?.user || null);
+        showPanel();
+      }).catch(() => { /* Logout already cleared the server session. */ });
+    } catch {
+      openDialog();
+      const message = user ? (needsProfile() ? profileMessage : submissionMessage) : accountMessage;
+      message.textContent = "Sign-out didn’t work. Try again.";
+    } finally {
+      signOutButton.disabled = false;
+    }
+  });
+
+  submissionText.addEventListener("input", () => {
+    draftOwner = user?.id || null;
+    if (submissionText.value.length > 200) submissionText.value = submissionText.value.slice(0, 200);
+    if (submissionState === "duplicate" || submissionState === "daily-limit") {
+      clearTimeout(dailyLimitTimer);
+      submissionState = "writing";
+      selectedProblem = null;
+      seeButton.hidden = true;
+      submissionMessage.textContent = "";
+    }
+    updateSubmissionControls();
+  });
+
+  showFirstName.addEventListener("change", () => dirtyProfileFields.add("showFirstName"));
+  anonymousSpotter.addEventListener("change", async () => {
+    const owner = user?.id;
+    const version = authVersion;
+    const value = anonymousSpotter.checked;
+    const current = () => user?.id === owner && authVersion === version;
+    if (!owner) return;
+    anonymousSpotter.disabled = true;
+    privacyMessage.textContent = "Saving…";
+    try {
+      await apiRequest("/api/profile", { method: "PATCH", body: JSON.stringify({ anonymousSpotter: value }) });
+      if (current()) privacyMessage.textContent = "Saved.";
+    } catch {
+      if (!current()) return;
+      anonymousSpotter.checked = !value;
+      privacyMessage.textContent = "Couldn’t save your privacy setting. Try again.";
+    } finally {
+      if (current()) anonymousSpotter.disabled = false;
+    }
+  });
+
+  submissionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = submissionText.value.trim();
+    if (["checking", "daily-limit"].includes(submissionState) || text.length < 10 || text.length > 200) return;
+    if (!user) {
+      showPanel();
+      focusPanel();
+      return;
+    }
+    const submission = { text, accountId: user.id };
+    if (!showFirstName.disabled) {
+      submission.showFirstName = showFirstName.checked;
+      dirtyProfileFields.add("showFirstName");
+    }
+    submissionState = "checking";
+    draftOwner = user.id;
+    const version = authVersion;
+    submissionMessage.textContent = "Checking…";
+    seeButton.hidden = true;
+    selectedProblem = null;
+    updateSubmissionControls();
+    try {
+      const data = await apiRequest("/api/submissions", { method: "POST", body: JSON.stringify(submission) });
+      if (version !== authVersion) return;
+      if (!["approved", "rejected"].includes(data?.status)) throw new Error("Invalid submission result");
+      showSubmissionResult(data);
+    } catch (error) {
+      if (version !== authVersion) return;
+      submissionState = "rejected";
+      if (error.code === "daily_limit_reached") {
+        submissionState = "daily-limit";
+        submissionMessage.textContent = "Today’s limit for new problems has been reached. Please try again tomorrow.";
+        const retryAfter = Number(error.data?.retryAfter);
+        if (Number.isFinite(retryAfter) && retryAfter > 0 && retryAfter <= 86400) {
+          dailyLimitTimer = setTimeout(() => {
+            if (submissionState !== "daily-limit") return;
+            submissionState = "writing";
+            submissionMessage.textContent = "";
+            updateSubmissionControls();
+          }, retryAfter * 1000);
+        }
+      } else if (error.code === "account_changed") {
+        submissionState = "checking";
+        const refreshVersion = ++authVersion;
+        const session = await apiRequest("/api/auth/me", {}, 5000).catch(() => null);
+        if (refreshVersion !== authVersion) return;
+        if (user?.id === session?.user?.id) resetProfile();
+        setUser(session?.user);
+        resetSubmission();
+        showFirstName.checked = false;
+        dirtyProfileFields.add("showFirstName");
+        if (user) {
+          const message = needsProfile() ? profileMessage : submissionMessage;
+          message.textContent = "Your account changed. Review your details before submitting.";
+        } else {
+          accountMessage.textContent = "Your account changed. Sign in again to add a problem.";
+        }
+        showPanel();
+      } else if (error.code === "profile_incomplete") {
+        resetProfile();
+        setUser({ ...user, profileComplete: false });
+        submissionState = "writing";
+        submissionMessage.textContent = "";
+        showPanel();
+        focusPanel();
+      } else if (error.status === 401 || error.code === "not_signed_in") {
+        ++authVersion;
+        setUser(null);
+        submissionMessage.textContent = "";
+        accountMessage.textContent = "Your sign-in expired. Sign in again to add a problem.";
+        showPanel();
+        focusPanel();
+      } else {
+        submissionMessage.textContent = error.code === "rate_limited"
+          ? "That’s the limit for now. Try again in an hour."
+          : error.code === "invalid_text" ? "Keep it between 10 and 200 characters." : unavailable;
+      }
+      updateSubmissionControls();
+    }
+  });
+
+  seeButton.addEventListener("click", () => {
+    if (!selectedProblem) return;
+    dialog.close();
+    discovery.openProblem(selectedProblem);
+  });
+  addAnotherButton.addEventListener("click", resetSubmission);
+
   nextButton.addEventListener("click", next);
   backButton.addEventListener("click", back);
-
   document.addEventListener("keydown", (event) => {
-    if (!deck || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
-    // Suppress native Space activation too: the shortcut always deals once,
-    // including when the previous-problem button has focus.
+    if (dialog.open || !deck || discovery.activeView !== "discover" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+    if (event.code === "Space" && event.target instanceof Element) {
+      const button = event.target.closest("button");
+      if (button && button !== nextButton && button !== backButton) return;
+    }
     if (event.code === "Space" || event.key === "ArrowRight") {
       event.preventDefault();
       if (!event.repeat) next();
@@ -146,22 +1001,87 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  card.addEventListener("touchstart", (event) => {
-    touchStart = event.touches.length === 1
-      ? { x: event.touches[0].clientX, y: event.touches[0].clientY }
-      : null;
-  }, { passive: true });
+  card.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || navigating || dialog.open || !deck) return;
+    if (event.target instanceof Element && event.target.closest("a, button")) return;
+    const transform = getComputedStyle(card).transform;
+    const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
+    activeAnimation?.cancel();
+    card.style.transform = matrix.toString();
+    touchStart = {
+      x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0,
+      baseX: matrix.m41, baseAngle: Math.atan2(matrix.b, matrix.a) * 180 / Math.PI,
+      lastX: event.clientX, lastTime: event.timeStamp, velocity: 0
+    };
+    card.setPointerCapture(event.pointerId);
+  });
+  card.addEventListener("pointermove", (event) => {
+    if (!touchStart || event.pointerId !== touchStart.id) return;
+    const dx = event.clientX - touchStart.x;
+    const dy = event.clientY - touchStart.y;
+    if (!touchStart.dragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { resetDrag(); return; }
+    if (Math.abs(dx) < 8 && !touchStart.dragging) return;
+    touchStart.dragging = true;
+    const elapsed = event.timeStamp - touchStart.lastTime;
+    if (elapsed > 0) touchStart.velocity = touchStart.velocity * .35 + (event.clientX - touchStart.lastX) / elapsed * .65;
+    touchStart.lastX = event.clientX;
+    touchStart.lastTime = event.timeStamp;
+    touchStart.dx = dx;
+    card.classList.add("is-dragging");
+    if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
+  });
+  card.addEventListener("pointerup", (event) => {
+    if (!touchStart || event.pointerId !== touchStart.id) return;
+    const dx = event.clientX - touchStart.x;
+    const dy = event.clientY - touchStart.y;
+    const velocity = event.timeStamp - touchStart.lastTime < 100 ? touchStart.velocity : 0;
+    const threshold = 50;
+    const flick = Math.abs(dx) >= 24 && Math.abs(velocity) >= .5 && Math.sign(velocity) === Math.sign(dx);
+    const swipe = (Math.abs(dx) >= threshold || flick) && Math.abs(dx) >= Math.abs(dy) * 1.5;
+    if (swipe && dx < 0) next();
+    else if (swipe && !backButton.disabled) back();
+    if (touchStart) resetDrag();
+  });
+  card.addEventListener("pointercancel", () => { if (touchStart) resetDrag(); });
+  card.addEventListener("lostpointercapture", () => { if (touchStart) resetDrag(); });
 
-  card.addEventListener("touchend", (event) => {
-    if (!touchStart || event.changedTouches.length !== 1) return;
-    const dx = event.changedTouches[0].clientX - touchStart.x;
-    const dy = event.changedTouches[0].clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (dx < 0) next();
-    else back();
-  }, { passive: true });
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  window.addEventListener("resize", () => {
+    if (width === window.innerWidth && height === window.innerHeight) return;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    reserveCardSpace();
+  });
+  function fitDialog() {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    dialog.style.setProperty("--dialog-height", `${Math.max(200, viewport.height - 24)}px`);
+    dialog.style.setProperty("--keyboard-offset", `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+  }
+  window.visualViewport?.addEventListener("resize", fitDialog);
+  window.visualViewport?.addEventListener("scroll", fitDialog);
+  fitDialog();
 
-  card.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
+  const returnUrl = new URL(window.location.href);
+  const authError = returnUrl.searchParams.get("auth_error");
+  const reopenDialog = returnUrl.searchParams.get("add") === "1" || authError !== null;
+  if (reopenDialog) {
+    returnUrl.searchParams.delete("add");
+    returnUrl.searchParams.delete("auth_error");
+    window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
+  }
+  if (authError !== null) {
+    accountMessage.textContent = authError === "cancelled"
+      ? "Sign-in was cancelled. Try again when you’re ready." : "Sign-in didn’t work. Try again.";
+  }
+  const initialAuthVersion = authVersion;
+  apiRequest("/api/auth/me").then((data) => {
+    if (initialAuthVersion !== authVersion) return;
+    setUser(data?.user || null);
+    showPanel();
+  }).catch(() => { /* Browsing still works without the account service. */ }).finally(() => {
+    if (reopenDialog && initialAuthVersion === authVersion) openDialog();
+  });
   loadProblems();
 })();
