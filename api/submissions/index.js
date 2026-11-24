@@ -14,6 +14,7 @@ module.exports = handler(async (req, res) => {
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
   const user = await auth.currentUser(req);
   if (!user) return fail(res, 401, "not_signed_in");
+  if (!user.profileComplete) return fail(res, 403, "profile_incomplete");
   const body = await readJsonOrFail(req, res);
   if (!body) return;
 

@@ -5,7 +5,22 @@ const { redis } = require("./store");
 
 const COOKIE = "ssft_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
-const PROFILE_TEXT = ["name", "country", "role"];
+const PROFILE_TEXT = ["name", "role"];
+const REQUIRED = ["name", "gender"];
+const GENDERS = ["female", "male", "non_binary", "prefer_not_to_say"];
+// ISO 3166-1 alpha-2.
+const COUNTRIES = new Set(`
+  AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ
+  BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR
+  CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR
+  GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU
+  ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ
+  LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ
+  MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF
+  PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI
+  SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR
+  TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
+`.trim().split(/\s+/));
 
 function readCookie(req, name) {
   for (const part of String(req.headers.cookie || "").split(";")) {
@@ -59,7 +74,7 @@ async function currentUser(req) {
     provider: record.provider,
     name: profile.name || record.providerName || null,
     profile,
-    profileComplete: record.profileSeen === "1"
+    profileComplete: Boolean(profile.name && profile.gender)
   };
 }
 
@@ -68,15 +83,16 @@ function readProfile(json) {
   try { stored = JSON.parse(json || "{}") || {}; } catch {}
   return {
     name: stored.name ?? null,
-    country: stored.country ?? null,
+    country: COUNTRIES.has(stored.country) ? stored.country : null,
+    gender: stored.gender ?? null,
     role: stored.role ?? null,
     industries: stored.industries ?? null
   };
 }
 
-// Every field is optional; returns null for anything outside the contract.
+// Returns null for anything outside the contract.
 function parseProfile(body) {
-  const allowed = [...PROFILE_TEXT, "industries"];
+  const allowed = [...PROFILE_TEXT, "country", "gender", "industries"];
   if (Object.keys(body).some((key) => !allowed.includes(key))) return null;
   const profile = {};
   for (const key of PROFILE_TEXT) {
@@ -87,6 +103,14 @@ function parseProfile(body) {
     if (text.length > 100) return null;
     profile[key] = text || null;
   }
+  const country = typeof body.country === "string" ? body.country.trim().toUpperCase() : body.country;
+  if (country === undefined || country === null || country === "") profile.country = null;
+  else if (COUNTRIES.has(country)) profile.country = country;
+  else return null;
+  const gender = body.gender;
+  if (gender === undefined || gender === null || gender === "") profile.gender = null;
+  else if (GENDERS.includes(gender)) profile.gender = gender;
+  else return null;
   const industries = body.industries;
   if (industries === undefined || industries === null) profile.industries = null;
   else {
@@ -103,6 +127,10 @@ function parseProfile(body) {
   return profile;
 }
 
+function missingFields(profile) {
+  return REQUIRED.filter((key) => !profile[key]);
+}
+
 async function saveProfile(userId, profile) {
   await redis("HSET", `user:${userId}`, "profile", JSON.stringify(profile), "profileSeen", "1");
 }
@@ -115,5 +143,5 @@ function publicUser(user) {
 
 module.exports = {
   readCookie, addCookie, startSession, endSession, upsertUser, currentUser,
-  parseProfile, saveProfile, publicUser
+  parseProfile, missingFields, saveProfile, publicUser
 };

@@ -16,6 +16,8 @@ module.exports = handler(async (req, res) => {
   if (!body) return;
   const profile = auth.parseProfile(body);
   if (!profile) return fail(res, 400, "invalid_profile");
+  const missing = auth.missingFields(profile);
+  if (missing.length) return send(res, 400, { error: "profile_required", missing });
   await auth.saveProfile(user.id, profile);
   send(res, 200, { profile });
 });
