@@ -23,14 +23,34 @@ async function until(probe, message, timeout) {
 }
 
 export function makeChecks(config, scorePage) {
-  const { url, dataMatch, timeout } = config;
+  const { url, apiMatch, dataMatch, timeout } = config;
+  const catalogSource = (requestUrl) => apiMatch(requestUrl) ? 'API'
+    : dataMatch(requestUrl.href) ? 'seed JSON' : undefined;
   const screenshot = async (page, save, name) => save(name, await page.screenshot({ timeout }));
   const displayed = async (problem) => normalize(await problem.innerText({ timeout }));
 
   async function open(page, requireCatalog = false) {
-    const observed = page.waitForResponse((response) => dataMatch(response.url()), {
-      timeout,
-    }).catch(() => null);
+    const catalogs = [];
+    const observe = async (response) => {
+      const source = catalogSource(new URL(response.url()));
+      if (!source || !response.ok()) return;
+      try {
+        const data = await response.json();
+        if (source === 'API' && !Array.isArray(data?.problems)) return;
+        catalogs.push({ source, catalog: entries(data) });
+      } catch {
+        // A failed or unusable response may be followed by a successful fallback.
+      }
+    };
+    page.on('response', observe);
+    try {
+      return await openPage(page, requireCatalog, catalogs);
+    } finally {
+      page.off('response', observe);
+    }
+  }
+
+  async function openPage(page, requireCatalog, catalogs) {
     const navigation = await page.goto(url, { waitUntil: 'load', timeout });
     assert(navigation?.ok(), `Page returned HTTP ${navigation?.status() ?? 'unknown'}`);
     const next = page.getByRole('button', { name: config.nextName, exact: true });
@@ -47,40 +67,31 @@ export function makeChecks(config, scorePage) {
         }
       }
     }
-    let catalog;
-    if (requireCatalog || !problem) {
-      const response = await observed;
-      if (requireCatalog) {
-        assert(response, 'No response matched the configured problems JSON URL');
-        assert(response.ok(), `Problems JSON returned HTTP ${response.status()}`);
-        catalog = entries(await response.json());
-      } else if (response?.ok()) {
-        try {
-          catalog = entries(await response.json());
-        } catch {
-          // The catalog checks report unusable data; other checks can still inspect the UI.
-        }
-      }
-    }
+    const isProblemText = (value) => value && !/^loading(?: problems?)?[.…]*$/i.test(value);
+    const matchingCatalog = (value) => catalogs.find(({ catalog }) => catalog.includes(value));
     if (!problem) {
+      if (!requireCatalog) await until(() => catalogs.length, 'No catalog response', timeout).catch(() => {});
       problem = await until(async () => {
         for (const selector of ['[data-testid="problem"]', '#problem', '[aria-label="Problem"]',
           'main blockquote', 'main h1', 'main h2', 'main p']) {
           for (const candidate of await page.locator(selector).all()) {
             if (!await candidate.isVisible()) continue;
             const value = await displayed(candidate);
-            if (value && (!catalog || catalog.includes(value))) return candidate;
+            if (isProblemText(value) && (matchingCatalog(value) || (!requireCatalog && catalogs.length === 0))) {
+              return candidate;
+            }
           }
         }
       }, 'No visible problem found; set --problem-selector', timeout);
     }
     await problem.waitFor({ state: 'visible', timeout });
-    const initial = await until(async () => {
-      const value = await displayed(problem);
-      if (value && !/^loading(?: problems?)?[.…]*$/i.test(value) &&
-          (!requireCatalog || catalog.includes(value))) return value;
+    const { initial, source, catalog } = await until(async () => {
+      const initial = await displayed(problem);
+      if (!isProblemText(initial)) return;
+      const matching = matchingCatalog(initial);
+      if (!requireCatalog || matching) return { initial, ...matching };
     }, requireCatalog ? 'No catalog problem was displayed on load' : 'No initial problem text was displayed', timeout);
-    return { page, next, back, problem, catalog, initial };
+    return { page, next, back, problem, catalog, initial, source };
   }
 
   async function move(ui, action, from, expected) {
@@ -130,18 +141,18 @@ export function makeChecks(config, scorePage) {
         const ui = await open(page, true);
         await delay(350);
         assert(!errors.length, errors.join('; '));
-        return `Problem visible (${ui.initial.length} characters); no console errors.`;
+        return `Problem from ${ui.source} visible (${ui.initial.length} characters); no console errors.`;
       },
     },
     {
       title: 'Shuffle and reshuffle',
-      steps: 'Open the page, then click Another one as many times as the JSON problem count plus five.',
+      steps: 'Open the page, then click Another one as many times as the loaded catalog count plus five.',
       expected: 'Every problem appears exactly once per bag, with no adjacent duplicate across reshuffles.',
       run: async ({ page }) => {
         const ui = await open(page, true);
         const clicks = ui.catalog.length + 5;
         await bag(ui, clicks);
-        return `${clicks} clicks for ${ui.catalog.length} problems; no early repeats or adjacent duplicates.`;
+        return `${clicks} clicks for ${ui.catalog.length} problems from ${ui.source}; no early repeats or adjacent duplicates.`;
       },
     },
     {
@@ -320,16 +331,16 @@ export function makeChecks(config, scorePage) {
     },
     {
       title: 'Friendly JSON-load error',
-      steps: 'Block the configured problems JSON request and reload the page.',
+      steps: 'Block requests to both the API feed and the configured seed catalog, then reload the page.',
       expected: 'A friendly, visible error message appears instead of a blank or stuck page.',
       run: async ({ page }) => {
         let blocked = 0;
-        await page.route((requestUrl) => dataMatch(requestUrl.href), (route) => {
+        await page.route((requestUrl) => Boolean(catalogSource(requestUrl)), (route) => {
           blocked++;
           return route.abort('failed');
         });
         await page.goto(url, { waitUntil: 'load', timeout });
-        await until(() => blocked, 'No problems JSON request was intercepted', timeout);
+        await until(() => blocked, 'No problem catalog request was intercepted', timeout);
         const error = config.errorSelector
           ? page.locator(config.errorSelector)
           : page.getByText(config.errorText);
@@ -340,7 +351,7 @@ export function makeChecks(config, scorePage) {
               if (value && config.errorText.test(value)) return value;
             }
           }
-        }, 'JSON request was blocked but no visible friendly error text matched', timeout);
+        }, 'Problem catalog requests were blocked but no visible friendly error text matched', timeout);
         return `Blocked ${blocked} request(s); visible message: ${message}`;
       },
     },
