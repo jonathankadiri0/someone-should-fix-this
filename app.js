@@ -137,14 +137,15 @@ function createProblemDeck(problems, random = Math.random) {
   const addButton = byId("add-problem");
   const signOutButton = byId("sign-out");
   const accountPanel = byId("account-panel");
-  const accountForm = byId("account-form");
-  const username = byId("username");
-  const password = byId("password");
-  const usernameError = byId("username-error");
-  const passwordError = byId("password-error");
+  const googleSignIn = byId("google-sign-in");
+  const profilePanel = byId("profile-panel");
+  const profileForm = byId("profile-form");
+  const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
+    .map((key) => [key, byId(`profile-${key}`)]));
+  const profileMessage = byId("profile-message");
+  const profileSave = byId("profile-save");
+  const skipProfile = byId("skip-profile");
   const accountMessage = byId("account-message");
-  const accountSubmit = byId("account-submit");
-  const accountSwitch = byId("account-switch");
   const writingPanel = byId("writing-panel");
   const submissionForm = byId("submission-form");
   const writingFields = byId("writing-fields");
@@ -177,8 +178,20 @@ function createProblemDeck(problems, random = Math.random) {
   let touchStart = null;
   let user = null;
   let authVersion = 0;
-  let creatingAccount = false;
-  let accountBusy = false;
+  let profileDismissed = false;
+  let profileLoadedFor = null;
+  let profileVersion = 0;
+  let profileSaveRequest = null;
+  const dirtyProfileFields = new Set();
+  const draftStorageKey = "ssft-pending-draft";
+  let pendingDraft = null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(draftStorageKey));
+    sessionStorage.removeItem(draftStorageKey);
+    if (typeof saved?.owner === "string" && typeof saved?.text === "string" && saved.text.length <= 200) {
+      pendingDraft = saved;
+    }
+  } catch { /* Sign-in still works when session storage is unavailable. */ }
   let submissionState = "writing";
   let selectedProblem = null;
   let draftOwner = null;
@@ -315,16 +328,72 @@ function createProblemDeck(problems, random = Math.random) {
     }
   }
 
+  function needsProfile() {
+    return Boolean(user && !user.profileComplete && !profileDismissed);
+  }
+
+  function resetProfile() {
+    ++profileVersion;
+    profileDismissed = false;
+    profileLoadedFor = null;
+    profileSaveRequest = null;
+    dirtyProfileFields.clear();
+    profileMessage.textContent = "";
+    profileForm.setAttribute("aria-busy", "false");
+    profileSave.disabled = false;
+    for (const field of Object.values(profileFields)) {
+      field.value = "";
+      field.removeAttribute("aria-invalid");
+    }
+  }
+
+  function setUser(nextUser) {
+    nextUser = typeof nextUser?.id === "string" && nextUser.provider === "google" ? nextUser : null;
+    if (user?.id !== nextUser?.id) resetProfile();
+    if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
+    user = nextUser;
+    if (user && pendingDraft) {
+      if (pendingDraft.owner === user.id) {
+        submissionText.value = pendingDraft.text;
+        draftOwner = user.id;
+        updateSubmissionControls();
+      }
+      pendingDraft = null;
+    }
+  }
+
+  async function loadProfile() {
+    if (!user || profileLoadedFor === user.id) return;
+    const owner = user.id;
+    const version = authVersion;
+    profileLoadedFor = owner;
+    try {
+      const data = await apiRequest("/api/profile", {}, 5000);
+      if (version !== authVersion || user?.id !== owner || !needsProfile()) return;
+      for (const [key, field] of Object.entries(profileFields)) {
+        if (dirtyProfileFields.has(key)) continue;
+        const value = data?.profile?.[key];
+        field.value = key === "industries" && Array.isArray(value)
+          ? value.join(", ") : typeof value === "string" ? value : "";
+      }
+    } catch { /* An optional profile must never block writing or skipping. */ }
+  }
+
   function showPanel() {
+    const optionalProfile = needsProfile();
     accountPanel.hidden = Boolean(user);
-    writingPanel.hidden = !user;
+    profilePanel.hidden = !optionalProfile;
+    writingPanel.hidden = !user || optionalProfile;
     signOutButton.hidden = !user;
+    byId("dialog-title").textContent = optionalProfile ? "A bit about you" : "Add a problem";
+    if (optionalProfile && dialog.open) loadProfile();
     if (dialog.open) focusPanel();
   }
 
   function focusPanel() {
     if (!dialog.open) return;
-    if (!user) username.focus();
+    if (!user) googleSignIn.focus();
+    else if (needsProfile()) skipProfile.focus();
     else if (submissionState === "approved") seeButton.focus();
     else submissionText.focus();
   }
@@ -332,15 +401,8 @@ function createProblemDeck(problems, random = Math.random) {
   function openDialog() {
     showPanel();
     if (!dialog.open) dialog.showModal();
+    if (needsProfile()) loadProfile();
     focusPanel();
-  }
-
-  function clearAccountErrors() {
-    usernameError.textContent = "";
-    passwordError.textContent = "";
-    accountMessage.textContent = "";
-    username.removeAttribute("aria-invalid");
-    password.removeAttribute("aria-invalid");
   }
 
   function updateSubmissionControls() {
@@ -399,7 +461,6 @@ function createProblemDeck(problems, random = Math.random) {
   addButton.addEventListener("click", openDialog);
   byId("dialog-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
-    password.value = "";
     touchStart = null;
     addButton.focus();
   });
@@ -418,67 +479,94 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  accountSwitch.addEventListener("click", () => {
-    if (accountBusy) return;
-    creatingAccount = !creatingAccount;
-    clearAccountErrors();
-    password.value = "";
-    password.autocomplete = creatingAccount ? "new-password" : "current-password";
-    accountSubmit.textContent = creatingAccount ? "Create account" : "Sign in";
-    accountSwitch.textContent = creatingAccount ? "Sign in instead" : "Create an account";
-    username.focus();
+  googleSignIn.addEventListener("click", () => {
+    const draft = draftOwner && submissionText.value
+      ? { owner: draftOwner, text: submissionText.value } : pendingDraft;
+    try {
+      if (draft) sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
+      else sessionStorage.removeItem(draftStorageKey);
+    } catch { /* No auth tokens or provider credentials are stored in the browser. */ }
+    const returnUrl = new URL(window.location.href);
+    returnUrl.searchParams.delete("auth_error");
+    returnUrl.searchParams.set("add", "1");
+    const returnPath = returnUrl.pathname + returnUrl.search + returnUrl.hash;
+    window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnPath)}`);
   });
 
-  accountForm.addEventListener("submit", async (event) => {
+  for (const [key, field] of Object.entries(profileFields)) {
+    field.addEventListener("input", () => {
+      dirtyProfileFields.add(key);
+      field.removeAttribute("aria-invalid");
+      profileMessage.textContent = "";
+    });
+  }
+
+  function finishProfile() {
+    profileDismissed = true;
+    if (user) user.profileComplete = true;
+    profileMessage.textContent = "";
+    showPanel();
+    focusPanel();
+  }
+
+  skipProfile.addEventListener("click", () => {
+    if (!user) return;
+    const version = authVersion;
+    const previousSave = profileSaveRequest;
+    ++profileVersion;
+    finishProfile();
+    // Persist Skip last if Save was in flight, so an older save cannot undo it.
+    Promise.resolve(previousSave).catch(() => {}).then(() => {
+      if (version !== authVersion || !user) return;
+      return apiRequest("/api/profile", { method: "PUT", body: "{}" }, 10000);
+    }).catch(() => { /* Skipping stays non-blocking even if the profile service is down. */ });
+  });
+
+  profileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (accountBusy) return;
-    clearAccountErrors();
-    const name = username.value.trim();
-    if (!/^[a-z0-9_]{3,20}$/.test(name)) {
-      usernameError.textContent = "Use 3–20 lowercase letters, numbers or _.";
-      username.setAttribute("aria-invalid", "true");
-      password.value = "";
-      username.focus();
-      return;
-    }
-    if (password.value.length < 8) {
-      passwordError.textContent = "Use at least 8 characters.";
-      password.setAttribute("aria-invalid", "true");
-      password.value = "";
-      password.focus();
-      return;
-    }
-    accountBusy = true;
-    const version = ++authVersion;
-    accountForm.setAttribute("aria-busy", "true");
-    accountSubmit.disabled = accountSwitch.disabled = username.disabled = password.disabled = true;
-    try {
-      const data = await apiRequest(`/api/auth/${creatingAccount ? "signup" : "login"}`, {
-        method: "POST", body: JSON.stringify({ username: name, password: password.value })
-      });
-      if (!data?.user) throw new Error("Invalid session");
-      if (version !== authVersion) return;
-      if (draftOwner && draftOwner !== data.user.username) resetSubmission();
-      user = data.user;
-      showPanel();
-      focusPanel();
-    } catch (error) {
-      if (error.code === "username_taken" || error.code === "invalid_username") {
-        usernameError.textContent = error.code === "username_taken"
-          ? "That username is taken." : "Use 3–20 lowercase letters, numbers or _.";
-        username.setAttribute("aria-invalid", "true");
-      } else if (error.code === "invalid_password") {
-        passwordError.textContent = "Use at least 8 characters.";
-        password.setAttribute("aria-invalid", "true");
-      } else {
-        accountMessage.textContent = error.code === "invalid_credentials"
-          ? "That username and password don't match." : "Sign-in didn't work. Try again.";
+    if (!user || profileSaveRequest) return;
+    profileMessage.textContent = "";
+    const profile = {};
+    for (const key of ["name", "country", "role"]) {
+      const value = profileFields[key].value.trim();
+      if (value.length > 100) {
+        profileMessage.textContent = "Keep this under 100 characters.";
+        profileFields[key].setAttribute("aria-invalid", "true");
+        profileFields[key].focus();
+        return;
       }
+      if (value) profile[key] = value;
+    }
+    const industries = [...new Map(profileFields.industries.value.split(",")
+      .map((value) => value.trim()).filter(Boolean)
+      .map((value) => [value.toLowerCase(), value])).values()];
+    if (industries.length > 10 || industries.some((value) => value.length > 40)) {
+      profileMessage.textContent = industries.length > 10
+        ? "Keep it to 10 industries or fewer." : "Keep this under 40 characters.";
+      profileFields.industries.setAttribute("aria-invalid", "true");
+      profileFields.industries.focus();
+      return;
+    }
+    if (industries.length) profile.industries = industries;
+    const version = authVersion;
+    const operation = ++profileVersion;
+    profileSave.disabled = true;
+    profileForm.setAttribute("aria-busy", "true");
+    const request = apiRequest("/api/profile", { method: "PUT", body: JSON.stringify(profile) }, 10000);
+    profileSaveRequest = request;
+    try {
+      await request;
+      if (version !== authVersion || operation !== profileVersion) return;
+      finishProfile();
+    } catch {
+      if (version !== authVersion || operation !== profileVersion) return;
+      profileMessage.textContent = "We couldn't save that. Try again, or skip for now.";
     } finally {
-      password.value = "";
-      accountBusy = false;
-      accountForm.setAttribute("aria-busy", "false");
-      accountSubmit.disabled = accountSwitch.disabled = username.disabled = password.disabled = false;
+      if (version === authVersion && profileSaveRequest === request) {
+        profileSaveRequest = null;
+        profileSave.disabled = false;
+        profileForm.setAttribute("aria-busy", "false");
+      }
     }
   });
 
@@ -487,28 +575,30 @@ function createProblemDeck(problems, random = Math.random) {
     try {
       await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
       ++authVersion;
-      user = null;
+      setUser(null);
+      resetProfile();
       resetSubmission();
-      username.value = "";
-      password.value = "";
+      pendingDraft = null;
+      try { sessionStorage.removeItem(draftStorageKey); } catch { /* Storage is optional. */ }
+      accountMessage.textContent = "";
       showPanel();
-      clearAccountErrors();
       const version = authVersion;
       apiRequest("/api/auth/me").then((data) => {
         if (version !== authVersion) return;
-        user = data?.user || null;
+        setUser(data?.user || null);
         showPanel();
       }).catch(() => { /* Logout already cleared the server session. */ });
     } catch {
       openDialog();
-      submissionMessage.textContent = "Sign-out didn't work. Try again.";
+      const message = user ? (needsProfile() ? profileMessage : submissionMessage) : accountMessage;
+      message.textContent = "Sign-out didn't work. Try again.";
     } finally {
       signOutButton.disabled = false;
     }
   });
 
   submissionText.addEventListener("input", () => {
-    draftOwner = user?.username || null;
+    draftOwner = user?.id || null;
     if (submissionText.value.length > 200) submissionText.value = submissionText.value.slice(0, 200);
     if (submissionState === "duplicate") {
       submissionState = "writing";
@@ -529,7 +619,7 @@ function createProblemDeck(problems, random = Math.random) {
       return;
     }
     submissionState = "checking";
-    draftOwner = user.username;
+    draftOwner = user.id;
     const version = authVersion;
     submissionMessage.textContent = "Checking…";
     seeButton.hidden = true;
@@ -545,7 +635,7 @@ function createProblemDeck(problems, random = Math.random) {
       submissionState = "rejected";
       if (error.status === 401 || error.code === "not_signed_in") {
         ++authVersion;
-        user = null;
+        setUser(null);
         submissionMessage.textContent = "";
         accountMessage.textContent = "Your sign-in expired. Sign in again to add a problem.";
         showPanel();
@@ -622,11 +712,25 @@ function createProblemDeck(problems, random = Math.random) {
   window.visualViewport?.addEventListener("scroll", fitDialog);
   fitDialog();
 
+  const returnUrl = new URL(window.location.href);
+  const authError = returnUrl.searchParams.get("auth_error");
+  const reopenDialog = returnUrl.searchParams.get("add") === "1" || authError !== null;
+  if (reopenDialog) {
+    returnUrl.searchParams.delete("add");
+    returnUrl.searchParams.delete("auth_error");
+    window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
+  }
+  if (authError !== null) {
+    accountMessage.textContent = authError === "cancelled"
+      ? "Sign-in was cancelled. Try again when you're ready." : "Sign-in didn't work. Try again.";
+  }
   const initialAuthVersion = authVersion;
   apiRequest("/api/auth/me").then((data) => {
     if (initialAuthVersion !== authVersion) return;
-    user = data?.user || null;
+    setUser(data?.user || null);
     showPanel();
-  }).catch(() => { /* Browsing still works without the account service. */ });
+  }).catch(() => { /* Browsing still works without the account service. */ }).finally(() => {
+    if (reopenDialog && initialAuthVersion === authVersion) openDialog();
+  });
   loadProblems();
 })();
