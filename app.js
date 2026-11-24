@@ -129,7 +129,7 @@ function createProblemDeck(problems, random = Math.random) {
   const byId = (id) => document.getElementById(id);
   const card = byId("problem-card");
   const statement = byId("problem");
-  const counter = byId("counter");
+  const problemSource = byId("problem-source");
   const nextButton = byId("next-button");
   const backButton = byId("back-button");
   const dialog = byId("submission-dialog");
@@ -273,6 +273,53 @@ function createProblemDeck(problems, random = Math.random) {
   let submissionState = "writing";
   let selectedProblem = null;
   let draftOwner = null;
+  let activeAnimation = null;
+  let leavingCard = null;
+  const engagement = createEngagement({ request: apiRequest, showProblem(problem) {
+    if (!deck || dialog.open) return;
+    ++navigationVersion;
+    navigating = false;
+    render(deck.show(problem), 1);
+    reserveCardSpace();
+    prefetch();
+  } });
+
+  function resetDrag() {
+    touchStart = null;
+    card.style.transform = "";
+    card.classList.remove("is-dragging");
+  }
+
+  function animateCard(direction) {
+    activeAnimation?.cancel();
+    leavingCard?.remove();
+    leavingCard = null;
+    if (!direction || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !card.animate) {
+      resetDrag();
+      return;
+    }
+    const ghost = card.cloneNode(true);
+    ghost.removeAttribute("id");
+    ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    ghost.classList.add("leaving-card");
+    ghost.classList.remove("is-dragging");
+    card.parentElement.append(ghost);
+    leavingCard = ghost;
+    const start = card.style.transform || "translateX(0) rotate(0deg)";
+    const distance = Math.min(window.innerWidth, 900) * -direction;
+    const outgoing = ghost.animate([
+      { transform: start, opacity: 1 },
+      { transform: `translateX(${distance}px) rotate(${-direction * 12}deg)`, opacity: 0 }
+    ], { duration: 260, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" });
+    outgoing.onfinish = () => ghost.remove();
+    resetDrag();
+    activeAnimation = card.animate([
+      { transform: `translateX(${direction * 32}px) scale(.97)`, opacity: .5 },
+      { transform: "translateX(0) scale(1)", opacity: 1 }
+    ], { duration: 260, easing: "cubic-bezier(.2,.7,.3,1)" });
+  }
 
   // Measure using the exact typography/width of the visible card.
   function reserveCardSpace() {
@@ -299,19 +346,17 @@ function createProblemDeck(problems, random = Math.random) {
   // Reserve space again with their final metrics to keep shuffling stable.
   if (document.fonts) document.fonts.ready.then(reserveCardSpace);
 
-  function render(state) {
+  function render(state, direction = 0) {
     if (!state) return;
+    animateCard(direction);
     statement.textContent = state.problem;
-    statement.classList.remove("is-status", "is-entering");
-    void statement.offsetWidth;
-    statement.classList.add("is-entering");
-    const source = state.item.source === "community" ? "Added by a reader" : "";
-    counter.textContent = source;
-    counter.hidden = !source;
+    statement.classList.remove("is-status");
+    problemSource.hidden = state.item.source !== "community";
     byId("feed-message").textContent = "";
     nextButton.disabled = false;
     backButton.disabled = !state.canGoBack;
     card.setAttribute("aria-busy", "false");
+    engagement.show(state);
   }
 
   function readBatch(data) {
@@ -322,21 +367,22 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   async function loadSeeds() {
-    const data = await apiRequest("/problems.json", {}, 5000);
-    if (!Array.isArray(data) || data.some((line) => typeof line !== "string")) throw new Error("Invalid problems");
-    return data.map(normalizeProblem).filter(Boolean);
+    // IDs are generated with the backend helper at build time, not Web Crypto.
+    // That keeps the bundled feed usable on non-secure local/LAN HTTP origins.
+    return readBatch({ problems: await apiRequest("/seed-problems.json", {}, 5000) });
   }
 
   function prefetch() {
-    if (!deck || deck.remaining > 3 || prefetchAttempted || prefetchPromise || Date.now() < nextFeedAttemptAt) return prefetchPromise;
+    if (!deck || deck.remaining > 8 || prefetchAttempted || prefetchPromise || Date.now() < nextFeedAttemptAt) return prefetchPromise;
     prefetchAttempted = true;
-    prefetchPromise = apiRequest("/api/problems?count=10")
+    prefetchPromise = apiRequest("/api/problems?count=20")
       .then(readBatch)
       .then((problems) => {
         if (deck.add(problems)) {
           prefetchAttempted = false;
           reserveCardSpace();
         }
+        engagement.preload(problems);
       })
       .catch(async () => {
         prefetchAttempted = false;
@@ -353,19 +399,24 @@ function createProblemDeck(problems, random = Math.random) {
   async function next() {
     if (!deck || navigating || dialog.open) return;
     if (deck.hasForward) {
-      render(deck.next());
+      render(deck.next(), 1);
       return;
     }
     prefetch();
     const version = ++navigationVersion;
+    let restoreNextFocus = false;
     if (!deck.remaining && prefetchPromise) {
       navigating = true;
+      resetDrag();
       statement.textContent = "Finding another one…";
       byId("feed-message").textContent = "Finding another one…";
       statement.classList.add("is-status");
+      problemSource.hidden = true;
       card.setAttribute("aria-busy", "true");
+      restoreNextFocus = document.activeElement === nextButton;
       nextButton.disabled = true;
       backButton.disabled = true;
+      engagement.pause();
       let timer;
       await Promise.race([
         prefetchPromise,
@@ -376,13 +427,18 @@ function createProblemDeck(problems, random = Math.random) {
       navigating = false;
     }
     const refilling = !deck.remaining;
-    render(deck.next());
+    render(deck.next(), 1);
+    // Disabling a focused button can move focus to body. Don't strand Enter
+    // navigation, or steal focus if the reader moved to another control.
+    if (restoreNextFocus && document.activeElement === document.body && !dialog.open) {
+      nextButton.focus({ preventScroll: true });
+    }
     if (refilling) prefetchAttempted = false;
     prefetch();
   }
 
   function back() {
-    if (deck && !navigating && !dialog.open) render(deck.back());
+    if (deck && !navigating && !dialog.open && !backButton.disabled) render(deck.back(), -1);
   }
 
   async function loadProblems() {
@@ -393,6 +449,7 @@ function createProblemDeck(problems, random = Math.random) {
       deck = createProblemDeck(problems);
       reserveCardSpace();
       render(deck.next());
+      engagement.preload(problems);
     }
     // Keep a slow live request alive after the fast seed fallback; generation can exceed five seconds.
     prefetchPromise = apiRequest("/api/problems?count=10")
@@ -402,6 +459,7 @@ function createProblemDeck(problems, random = Math.random) {
         if (fallbackFinished) {
           if (!deck) displayFirst(problems);
           else if (deck.add(problems)) reserveCardSpace();
+          engagement.preload(problems);
         }
         return problems;
       })
@@ -423,6 +481,7 @@ function createProblemDeck(problems, random = Math.random) {
       }
       displayFirst(problems);
       prefetch();
+      if (live) loadSeeds().then((seeds) => { deck.add(seeds); reserveCardSpace(); }).catch(() => {});
     } catch {
       statement.textContent = "Couldn't load the problems. Refresh to try again.";
       statement.classList.add("is-status");
@@ -790,7 +849,7 @@ function createProblemDeck(problems, random = Math.random) {
     ++navigationVersion;
     navigating = false;
     if (!deck) deck = createProblemDeck([selectedProblem]);
-    render(deck.show(selectedProblem));
+    render(deck.show(selectedProblem), 1);
     reserveCardSpace();
     dialog.close();
     prefetch();
@@ -815,20 +874,35 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  card.addEventListener("touchstart", (event) => {
-    touchStart = !dialog.open && event.touches.length === 1
-      ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
-  }, { passive: true });
-  card.addEventListener("touchend", (event) => {
-    if (dialog.open || !touchStart || event.changedTouches.length !== 1) return;
-    const dx = event.changedTouches[0].clientX - touchStart.x;
-    const dy = event.changedTouches[0].clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (dx < 0) next();
-    else back();
-  }, { passive: true });
-  card.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
+  card.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || navigating || dialog.open || !deck) return;
+    activeAnimation?.cancel();
+    touchStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    card.setPointerCapture(event.pointerId);
+  });
+  card.addEventListener("pointermove", (event) => {
+    if (!touchStart || event.pointerId !== touchStart.id) return;
+    const dx = event.clientX - touchStart.x;
+    const dy = event.clientY - touchStart.y;
+    if (!touchStart.dragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { resetDrag(); return; }
+    if (Math.abs(dx) < 8 && !touchStart.dragging) return;
+    touchStart.dragging = true;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      card.classList.add("is-dragging");
+      card.style.transform = `translateX(${dx * .7}px) rotate(${dx / 35}deg)`;
+    }
+  });
+  card.addEventListener("pointerup", (event) => {
+    if (!touchStart || event.pointerId !== touchStart.id) return;
+    const dx = event.clientX - touchStart.x;
+    const dy = event.clientY - touchStart.y;
+    const swipe = Math.abs(dx) >= 50 && Math.abs(dx) >= Math.abs(dy) * 1.5;
+    if (swipe && dx < 0) next();
+    else if (swipe && !backButton.disabled) back();
+    resetDrag();
+  });
+  card.addEventListener("pointercancel", resetDrag);
+  card.addEventListener("lostpointercapture", resetDrag);
 
   let width = window.innerWidth;
   let height = window.innerHeight;

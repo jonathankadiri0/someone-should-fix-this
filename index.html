@@ -13,6 +13,7 @@
     <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
+    <script src="/engagement.js" defer></script>
     <script src="/app.js" defer></script>
     <noscript><style>.problem-area { display: none; }</style></noscript>
   </head>
@@ -42,7 +43,7 @@
             <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
             <div class="problem-stack">
               <div class="problem-card" id="problem-card" aria-busy="true">
-                <div class="card-top"><p class="counter" id="counter" hidden></p><span class="card-label">BUSINESS PROBLEM</span></div>
+                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="card-label">BUSINESS PROBLEM</span></div>
                 <div class="problem-copy" aria-live="polite" aria-atomic="true">
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
@@ -52,6 +53,24 @@
               <p class="hint"><span class="desktop-hint"><kbd>space</kbd> for another <span class="hint-divider">·</span> <kbd>←</kbd> to go back</span><span class="touch-hint">Swipe for a fresh perspective <span aria-hidden="true">↔</span></span></p>
               <div class="navigation-actions"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">↗</span></button></div>
             </div>
+            <div class="engagement-actions" role="group" aria-label="React to this problem">
+              <button class="reaction-button" id="have-this-too" type="button" aria-pressed="false" disabled>I have this too <span id="have-this-too-count">—</span></button>
+              <button class="reaction-button" id="would-pay" type="button" aria-pressed="false" disabled>I'd pay for a fix <span id="would-pay-count">—</span></button>
+              <button class="share-button" id="share-problem" type="button" disabled>Share</button>
+            </div>
+            <p class="engagement-message" id="engagement-message" role="status"></p>
+            <div class="share-panel" id="share-panel" hidden>
+              <label for="share-link">Link to this problem</label>
+              <input id="share-link" type="url" readonly>
+              <a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+            </div>
+            <aside class="milestone" id="milestone" aria-label="Browsing milestone" hidden>
+              <button class="text-button milestone-dismiss" id="dismiss-milestone" type="button" aria-label="Dismiss milestone">×</button>
+              <p id="milestone-title" role="status"></p>
+              <p class="milestone-description" id="milestone-description"></p>
+              <button class="secondary-button" id="show-top-problem" type="button" hidden>See the top-voted problem</button>
+            </aside>
           </section>
 
         </div>

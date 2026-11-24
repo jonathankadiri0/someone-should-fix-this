@@ -27,7 +27,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; overflow-x: clip; }
 button, input, select, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { cursor: pointer; }
@@ -67,11 +67,13 @@ svg { display: block; }
 .problem-stack { position: relative; isolation: isolate; }
 .problem-card { --card-padding: 32px; --card-min-height: 282px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; position: relative; min-height: max(var(--card-min-height), calc(var(--problem-height, 0px) + var(--card-padding) * 2 + 54px)); padding: 24px var(--card-padding) 32px; border: 1px solid var(--card-border); border-radius: var(--panel-radius); color: var(--card-ink); background: var(--card); touch-action: pan-y pinch-zoom; overscroll-behavior-x: contain; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 29px; }
-.counter { margin: 0; padding: 6px 10px; border: 1px solid #d1c18b; border-radius: 6px; font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.problem-source { margin: 0; padding: 6px 10px; border: 1px solid #d1c18b; border-radius: 6px; font-size: 10px; font-weight: 500; }
+.problem-card { cursor: grab; user-select: none; transition: transform 180ms ease-out; }
+.problem-card.is-dragging { cursor: grabbing; transition: none; }
+.problem-card.leaving-card { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .problem-copy { width: 100%; margin: auto 0; }
 .problem-statement { margin: 0; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: clamp(27px, 2.7vw, 35px); line-height: 1.24; font-weight: 600; letter-spacing: -.9px; overflow-wrap: anywhere; text-wrap: pretty; }
 .problem-statement.is-status { font-size: 26px; font-weight: 500; letter-spacing: -.5px; }
-.problem-statement.is-entering { animation: appear 220ms ease-out; }
 .navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 25px; }
 .navigation-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .back-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--back-border); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 22px; line-height: 1; }
@@ -81,6 +83,23 @@ svg { display: block; }
 .next-button > span { font-size: 20px; font-weight: 400; line-height: 1; }
 .next-button:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
 .next-button:disabled { opacity: .45; }
+.engagement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.reaction-button, .share-button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--back-border); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 12px; }
+.reaction-button:hover:not(:disabled), .share-button:hover:not(:disabled), .reaction-button[aria-pressed="true"] { background: var(--lilac); }
+.reaction-button[aria-pressed="true"] { border-color: var(--accent); }
+.reaction-button[aria-busy="true"], .reaction-button:disabled, .share-button:disabled { opacity: .6; }
+.reaction-button span { display: inline-block; min-width: 1.3em; margin-left: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.share-button { margin-left: auto; }
+.engagement-message { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.engagement-message:empty { margin: 0; }
+.share-panel, .milestone { margin-top: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); font-size: 13px; }
+.share-panel label { display: block; margin-bottom: 8px; }
+.share-panel input { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--back-border); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.share-panel a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 16px; color: var(--accent); }
+.milestone { position: relative; }
+.milestone p { margin: 0 32px 8px 0; line-height: 1.5; }
+.milestone-description { color: var(--muted); }
+.milestone .milestone-dismiss { position: absolute; top: 4px; right: 4px; width: 44px; min-height: 44px; font-size: 24px; }
 .hint { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
 kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); text-align: center; font: inherit; font-size: 9px; }
 .hint-divider { margin: 0 6px; }
@@ -164,7 +183,7 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
   .section-heading h2 { font-size: 8px; letter-spacing: 1.1px; }
   .section-heading > span { font-size: 8px; }
   .problem-card { --card-padding: 23px; --card-min-height: 292px; gap: 22px; padding-top: 20px; padding-bottom: 24px; min-height: max(var(--card-min-height), calc(var(--problem-height, 0px) + var(--card-padding) * 2 + 54px)); border-radius: var(--panel-radius); }
-  .counter { max-width: calc(100% - 44px); font-size: 9px; padding: 5px 8px; }
+  .problem-source { max-width: calc(100% - 44px); font-size: 9px; padding: 5px 8px; }
   .problem-statement { font-size: 29px; line-height: 1.25; letter-spacing: -.7px; }
   .problem-statement.is-status { font-size: 23px; }
   .navigation { flex-wrap: wrap; justify-content: center; gap: 17px; margin-top: 23px; }
@@ -203,7 +222,7 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
   .section-heading { margin-bottom: 9px; }
   .problem-card { --card-padding: 18px; --card-min-height: 0px; min-height: calc(var(--problem-height, 0px) + 80px); gap: 12px; padding: 12px var(--card-padding); }
   .card-top { min-height: 24px; }
-  .counter { padding: 4px 8px; }
+  .problem-source { padding: 4px 8px; }
   .problem-statement, .problem-statement.is-status { font-size: clamp(17px, 5svh, 22px); line-height: 1.2; letter-spacing: -.3px; }
   .navigation { margin-top: 14px; }
   .navigation-actions { width: 100%; justify-content: space-between; }

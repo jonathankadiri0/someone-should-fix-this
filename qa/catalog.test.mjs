@@ -14,38 +14,9 @@ const asset = (name) => readFile(new URL(`../${name}`, import.meta.url));
 const runner = fileURLToPath(new URL('./run.mjs', import.meta.url));
 
 test('API-first runs use the rendered catalog and never hit the upstream feed', async () => {
-  const feedFirst = `
-    await (async () => {
-      try {
-        const response = await fetch("/api/problems?count=10");
-        const {problems} = await response.json();
-        if (problems.length) {
-          const texts = problems.map(({text}) => text);
-          if (location.pathname !== '/') {
-            const seeds = await (await fetch("/seed-problems.json")).json();
-            texts.push(...seeds.map(({text}) => text));
-          }
-          return new Response(JSON.stringify([...new Set(texts)]));
-        }
-      } catch {}
-      if (location.pathname === '/') return fetch("/problems.json");
-      const seeds = await (await fetch("/seed-problems.json")).json();
-      return new Response(JSON.stringify(seeds.map(({text}) => text)));
-    })()
-  `;
-  const app = (await asset('app.js')).toString()
-    .replace('await fetch("/problems.json")', feedFirst)
-    // The v2 client starts with the API rather than the legacy seed loader.
-    // Make the combined fixture consume both catalogs on that path as well.
-    .replaceAll('prefetchPromise = apiRequest("/api/problems?count=10")', `prefetchPromise = (async () => {
-      const batch = await apiRequest("/api/problems?count=10");
-      if (location.pathname === '/') return batch;
-      const seeds = await (await fetch("/seed-problems.json")).json();
-      return { problems: [...batch.problems, ...seeds] };
-    })()`);
-  const seed = await asset('problems.json');
+  const seed = await asset('seed-problems.json');
   const { problems } = JSON.parse(await readFile(new URL('./api-problems.json', import.meta.url), 'utf8'));
-  const html = (await asset('index.html')).toString().replace('</head>', '<style>#counter {display:none}</style></head>');
+  const html = (await asset('index.html')).toString();
   const seedOnly = 'When local libraries change their opening hours, people waste a trip because websites, door signs and public listings all get updated at different times.';
   const combinedSeeds = [
     { ...problems[0], source: 'seed' },
@@ -53,21 +24,27 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
   ];
   const assets = {
     '/': ['text/html', html],
+    '/fallback': ['text/html', html],
     '/combined': ['text/html', html.replace('</main>', '<p>Added by a reader</p></main>')],
     '/forbidden': ['text/html', html.replace('</main>', '<p>AI-generated</p></main>')],
-    '/app.js': ['text/javascript', app],
+    '/app.js': ['text/javascript', await asset('app.js')],
+    '/engagement.js': ['text/javascript', await asset('engagement.js')],
     '/favicon.ico': ['image/x-icon', await asset('favicon.ico')],
-    '/problems.json': ['application/json', seed],
-    '/seed-problems.json': ['application/json', JSON.stringify(combinedSeeds)],
     '/style.css': ['text/css', await asset('style.css')],
     '/assets/fonts/bricolage-grotesque-latin.woff2': ['font/woff2', await asset('assets/fonts/bricolage-grotesque-latin.woff2')],
     '/assets/fonts/dm-sans-latin.woff2': ['font/woff2', await asset('assets/fonts/dm-sans-latin.woff2')],
     '/api/auth/me': ['application/json', '{"user":null}'],
+    '/api/reactions': ['application/json', '{"counts":{}}'],
   };
   let upstream = 0;
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     if (pathname === '/api/problems') upstream++;
+    if (pathname === '/seed-problems.json') {
+      const from = new URL(request.headers.referer || '/', 'http://localhost').pathname;
+      const body = from === '/fallback' ? seed : JSON.stringify(from === '/' ? [] : combinedSeeds);
+      return response.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
+    }
     if (!Object.hasOwn(assets, pathname)) return response.writeHead(404).end();
     const [type, body] = assets[pathname];
     response.writeHead(200, { 'Content-Type': type }).end(body);
@@ -87,7 +64,7 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
     assert.match(replay.stdout, /Feed: [1-9]\d* request\(s\) replayed/);
     const invalid = path.join(output, 'invalid.json');
     await writeFile(invalid, JSON.stringify(problems));
-    const fallback = await invoke('--api-fixture', invalid);
+    const fallback = await run(process.execPath, [runner, `${url}fallback`, '--output-dir', output, '--api-fixture', invalid]);
     assert.match(fallback.stdout, /PASS 01 .*Problem from seed JSON visible/);
     assert.match(fallback.stdout, new RegExp(`PASS 02 .*clicks for ${JSON.parse(seed).length} problems from seed JSON`));
     assert.match(fallback.stdout, /PASS 06 /);
