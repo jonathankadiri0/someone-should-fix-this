@@ -32,24 +32,33 @@ function createReactionClient(request, storage, makeId) {
     const voteKey = key(id, reaction);
     try {
       if (storage.getItem(`ssft:reaction:${voteKey}`) === "1") votes.add(voteKey);
+      // Keep likes saved by the original "I'd pay" control selected after upgrade.
+      if (reaction === "like" && storage.getItem(`ssft:reaction:${key(id, "wouldPay")}`) === "1") votes.add(voteKey);
     } catch { /* Keep in-memory markers when storage is blocked. */ }
+    if (reaction === "like" && votes.has(key(id, "wouldPay"))) votes.add(voteKey);
     return votes.has(voteKey);
   }
   function clean(value) {
     return {
       haveThisToo: Math.max(0, Number(value?.haveThisToo) || 0),
-      wouldPay: Math.max(0, Number(value?.wouldPay) || 0)
+      like: Math.max(0, Number(value?.like ?? value?.wouldPay) || 0),
+      repost: Math.max(0, Number(value?.repost) || 0),
+      score: typeof value?.score === "number" && Number.isFinite(value.score) ? Math.max(0, value.score) : null
     };
   }
   function saveCounts(id, value) {
     const previous = counts.get(id);
     const incoming = clean(value);
+    const isCurrent = !previous || ["haveThisToo", "like", "repost"].every((name) => incoming[name] >= previous[name]);
     counts.set(id, {
       haveThisToo: Math.max(previous?.haveThisToo || 0, incoming.haveThisToo),
-      wouldPay: Math.max(previous?.wouldPay || 0, incoming.wouldPay)
+      like: Math.max(previous?.like || 0, incoming.like),
+      repost: Math.max(previous?.repost || 0, incoming.repost),
+      score: isCurrent ? incoming.score : previous.score
     });
   }
   return {
+    browserId,
     counts,
     voted,
     pending: (id, reaction) => pending.has(key(id, reaction)),
@@ -72,7 +81,7 @@ function createReactionClient(request, storage, makeId) {
           method: "POST", body: JSON.stringify({ problemId: id, reaction, browserId })
         }, 8000);
         if (typeof data?.counted !== "boolean" || !data.counts) throw new Error("Invalid reaction response");
-        saveCounts(id, data.counts);
+        saveCounts(id, { ...data.counts, score: data.score ?? data.counts.score });
         votes.add(voteKey); // counted:false means this browser already voted.
         revisions.set(id, (revisions.get(id) || 0) + 1);
         // Independent keys avoid two tabs overwriting one another's markers.
@@ -90,8 +99,8 @@ function createEngagement({ request, showProblem }) {
   let storage;
   try { storage = window.localStorage; } catch { storage = { getItem() {}, setItem() {} }; }
   const client = createReactionClient(request, storage, createBrowserId);
-  const reactions = { haveThisToo: byId("have-this-too"), wouldPay: byId("would-pay") };
-  const countNodes = { haveThisToo: byId("have-this-too-count"), wouldPay: byId("would-pay-count") };
+  const reactions = { haveThisToo: byId("have-this-too"), like: byId("would-pay") };
+  const countNodes = { haveThisToo: byId("have-this-too-count"), like: byId("would-pay-count") };
   const message = byId("engagement-message");
   const shareButton = byId("share-problem");
   const milestone = byId("milestone");
@@ -117,9 +126,14 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
       countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count.toLocaleString();
-      const label = reaction === "wouldPay" ? "I'd pay for this — like" : "Same here — I have this problem too";
+      const label = reaction === "like" ? "I'd pay for this — like" : "Same here — I have this problem too";
       button.setAttribute("aria-label", `${label}${count === null ? "" : `, ${count.toLocaleString()} interested`}${voted ? ", saved" : ""}`);
     }
+    byId("repost-count").textContent = counts ? counts.repost.toLocaleString() : "—";
+    const score = counts?.score;
+    byId("problem-score").textContent = score == null ? "Score —" : `${score.toLocaleString(undefined, { maximumFractionDigits: 1 })} score`;
+    shareButton.setAttribute("aria-label", `Repost this problem${counts ? `, ${counts.repost.toLocaleString()} reposts` : ""}`);
+    shareButton.classList.toggle("is-reposted", client.voted(current.id, "repost"));
     shareButton.disabled = false;
   }
   window.addEventListener("storage", render);
@@ -152,13 +166,22 @@ function createEngagement({ request, showProblem }) {
     });
   }
 
+  async function recordRepost(problem) {
+    try { await client.react(problem.id, "repost"); }
+    catch { if (current?.id === problem.id) message.textContent = "Your share is ready, but its repost count couldn't be saved."; }
+    render();
+  }
+  for (const id of ["share-whatsapp", "share-x"]) {
+    byId(id).addEventListener("click", () => { if (current) recordRepost(current); });
+  }
+
   shareButton.addEventListener("click", async () => {
     if (!current) return;
     const problem = current;
     const url = `${location.origin}/p/${encodeURIComponent(problem.id)}`;
     const text = `${problem.text}\nSomeone should fix this.`;
     if (navigator.share) {
-      try { await navigator.share({ title: "Someone Should Fix This", text, url }); return; }
+      try { await navigator.share({ title: "Someone Should Fix This", text, url }); await recordRepost(problem); return; }
       catch (error) { if (error.name === "AbortError") return; }
     }
     if (current?.id !== problem.id) return;
@@ -170,6 +193,7 @@ function createEngagement({ request, showProblem }) {
     try {
       await navigator.clipboard.writeText(url);
       if (current?.id === problem.id) message.textContent = "Link copied. Repost it wherever your people are.";
+      await recordRepost(problem);
     } catch {
       if (current?.id === problem.id) { input.focus(); input.select(); message.textContent = "Copy this link to share the card."; }
     }
@@ -187,7 +211,7 @@ function createEngagement({ request, showProblem }) {
       if (version !== milestoneVersion) return;
       if (!data?.problem?.id || !data.problem.text) throw new Error("No top problem");
       topProblem = data.problem;
-      byId("milestone-description").textContent = `The community's top-voted problem: ${Number(data.counts?.haveThisToo || 0).toLocaleString()} have this too · ${Number(data.counts?.wouldPay || 0).toLocaleString()} would pay for a fix.`;
+      byId("milestone-description").textContent = `The community's top-voted problem: ${Number(data.counts?.haveThisToo || 0).toLocaleString()} have this too · ${Number(data.counts?.like ?? data.counts?.wouldPay ?? 0).toLocaleString()} would pay for a fix.`;
       topButton.hidden = false;
     } catch {
       if (version === milestoneVersion) byId("milestone-description").textContent = "A little perspective goes a long way. Keep exploring — the next one might be yours to fix.";
@@ -198,6 +222,7 @@ function createEngagement({ request, showProblem }) {
     if (topProblem) { milestone.hidden = true; showProblem(topProblem); }
   });
   return {
+    browserId: client.browserId,
     preload,
     pause() {
       current = null;

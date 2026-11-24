@@ -53,7 +53,7 @@ test('server deduplication is authoritative even without a local vote marker', a
   const client = createReactionClient(async () => ({ counted: false, counts: { haveThisToo: 3, wouldPay: 9 } }), storage(), () => uuid);
   await client.react('same', 'wouldPay');
   assert(client.voted('same', 'wouldPay'));
-  assert.deepEqual(plain(client.counts.get('same')), { haveThisToo: 3, wouldPay: 9 });
+  assert.deepEqual(plain(client.counts.get('same')), { haveThisToo: 3, like: 9, repost: 0, score: null });
 });
 
 test('failed votes are not recorded and can be retried', async () => {
@@ -91,7 +91,7 @@ test('two different reactions resolving out of order retain both authoritative c
   await b;
   first.resolve({ counted: true, counts: { haveThisToo: 6, wouldPay: 3 } });
   await a;
-  assert.deepEqual(plain(client.counts.get('parallel')), { haveThisToo: 6, wouldPay: 4 });
+  assert.deepEqual(plain(client.counts.get('parallel')), { haveThisToo: 6, like: 4, repost: 0, score: null });
 });
 
 test('blocked browser storage still supports in-memory deduplication', async () => {
@@ -119,4 +119,52 @@ test('count preloads respect the 20-id API limit', async () => {
   const client = createReactionClient(async (url) => { requested = url; return { counts: {} }; }, storage(), () => uuid);
   await client.preload(Array.from({ length: 30 }, (_, id) => ({ id: String(id) })));
   assert.equal(new URL(requested, 'https://example.test').searchParams.get('ids').split(',').length, 20);
+});
+
+test('canonical like responses preserve server score and repost counts', async () => {
+  let sent;
+  const client = createReactionClient(async (url, options) => {
+    sent = JSON.parse(options.body);
+    return { counted: true, counts: { haveThisToo: 2, like: 4, repost: 3 }, score: 18.9 };
+  }, storage(), () => uuid);
+  await client.react('canonical', 'like');
+  assert.equal(sent.reaction, 'like');
+  assert.equal(sent.browserId, client.browserId);
+  assert.deepEqual(plain(client.counts.get('canonical')), { haveThisToo: 2, like: 4, repost: 3, score: 18.9 });
+});
+
+test('legacy independent and serialized wouldPay votes stay liked without another POST', async () => {
+  for (const serialized of [false, true]) {
+    const disk = storage();
+    if (serialized) disk.setItem('ssft:reactions', JSON.stringify(['old:wouldPay']));
+    else disk.setItem('ssft:reaction:old:wouldPay', '1');
+    const client = createReactionClient(() => assert.fail('Duplicate migrated like'), disk, () => uuid);
+    assert(client.voted('old', 'like'));
+    await client.react('old', 'like');
+  }
+});
+
+test('repost counting is independently deduped without blocking likes', async () => {
+  let posts = 0;
+  const client = createReactionClient(async () => {
+    posts += 1;
+    return { counted: true, counts: { haveThisToo: 0, like: 0, repost: 1 }, score: 2 };
+  }, storage(), () => uuid);
+  await client.react('shared', 'repost');
+  await client.react('shared', 'repost');
+  assert.equal(posts, 1);
+  assert(!client.voted('shared', 'like'));
+  assert(client.voted('shared', 'repost'));
+});
+
+test('late older reaction responses cannot roll back a newer weighted score', async () => {
+  const first = deferred(), second = deferred();
+  const client = createReactionClient(async (url, options) => JSON.parse(options.body).reaction === 'haveThisToo' ? first.promise : second.promise, storage(), () => uuid);
+  const a = client.react('score-race', 'haveThisToo');
+  const b = client.react('score-race', 'like');
+  second.resolve({ counted: true, counts: { haveThisToo: 2, like: 2, repost: 1 }, score: 10 });
+  await b;
+  first.resolve({ counted: true, counts: { haveThisToo: 2, like: 1, repost: 1 }, score: 7 });
+  await a;
+  assert.equal(client.counts.get('score-race').score, 10);
 });

@@ -13,6 +13,7 @@
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
     <script src="/engagement.js" defer></script>
+    <script src="/discovery.js" defer></script>
     <script src="/app.js" defer></script>
     <noscript><style>.problem-area { display: none; }</style></noscript>
   </head>
@@ -36,16 +37,26 @@
           <p class="intro-description">Real business problems, one at a time.<br> Find the one that makes you think, <strong>“I could fix that.”</strong></p>
         </section>
 
-        <div class="workspace">
+        <div class="discovery-toolbar">
+          <nav class="view-navigation" aria-label="Explore problems">
+            <a href="#discover" data-view="discover" aria-current="page">Discover</a>
+            <a href="#top-problems" data-view="top-problems">Top problems</a>
+            <a href="#top-spotters" data-view="top-spotters">Top spotters</a>
+          </nav>
+          <span class="streak-badge" id="streak-badge" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 3c1 5-3 5-3 9-1-1-2-2-2-4-3 3-4 5-4 7a8 8 0 0 0 16 0c0-4-3-8-7-12Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span id="streak-text"></span></span>
+        </div>
+
+        <div class="workspace" id="discover-view">
           <section class="problem-area" aria-labelledby="shuffle-title">
             <div class="section-heading"><h2 id="shuffle-title"><span class="status-dot" aria-hidden="true"></span> THE PROBLEM SHUFFLE</h2><span>One at a time. All worth a thought.</span></div>
             <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
             <div class="problem-stack">
               <div class="problem-card" id="problem-card" aria-busy="true">
-                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="card-label">BUSINESS PROBLEM</span></div>
+                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="hot-badge" id="hot-badge" hidden>Gaining momentum</span><span class="card-label">BUSINESS PROBLEM</span></div>
                 <div class="problem-copy" aria-live="polite" aria-atomic="true">
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
+                <div class="card-bottom"><span class="problem-score" id="problem-score" title="Likes × 3 + same here × 1 + reposts × 2. Each vote's weight halves every 7 days.">Score —</span><a href="#top-problems" class="card-ranking-link">See what's rising <span aria-hidden="true">↗</span></a></div>
               </div>
             </div>
             <div class="engagement-actions" role="group" aria-label="React to this problem">
@@ -59,7 +70,7 @@
               </button>
               <button class="share-button" id="share-problem" type="button" title="Repost — share this problem" disabled>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 8 3-3 3 3M7 5v11a3 3 0 0 0 3 3h3m7-3-3 3-3-3m3 3V8a3 3 0 0 0-3-3h-3"/></svg>
-                <span class="action-label">Repost</span>
+                <span class="action-label">Repost</span><span class="action-count" id="repost-count">—</span>
               </button>
             </div>
             <p class="engagement-message" id="engagement-message" role="status"></p>
@@ -83,6 +94,33 @@
 
         </div>
 
+        <section class="ranking-view" id="top-problems-view" aria-labelledby="top-problems-title" hidden>
+          <p class="eyebrow">THE ONES PEOPLE WANT FIXED</p>
+          <h1 id="top-problems-title" class="board-title" tabindex="-1">Small problems.<br><span>Big signals.</span></h1>
+          <p class="board-description">The problems people relate to, would pay to fix, and pass along.</p>
+          <div class="ranking-filters" role="group" aria-label="Rank problems by time">
+            <button type="button" data-period="today" aria-pressed="true">Today</button><button type="button" data-period="week" aria-pressed="false">This week</button><button type="button" data-period="all" aria-pressed="false">All time</button>
+          </div>
+          <p class="ranking-note">Likes × 3 · Same here × 1 · Reposts × 2. Vote weight halves every 7 days. Today and week use UTC; counts are lifetime totals.</p>
+          <p id="problem-rank-status" class="ranking-status" role="status"></p>
+          <ol class="ranking-list" id="problem-ranking" aria-label="Top problems"></ol>
+          <button class="secondary-button" id="retry-problems" type="button" hidden>Try again</button>
+          <a class="back-to-discover" href="#discover">Back to the shuffle <span aria-hidden="true">↗</span></a>
+        </section>
+
+        <section class="ranking-view" id="top-spotters-view" aria-labelledby="top-spotters-title" hidden>
+          <p class="eyebrow">GOOD EYES. BETTER QUESTIONS.</p>
+          <h1 id="top-spotters-title" class="board-title" tabindex="-1">Meet the<br><span>problem spotters.</span></h1>
+          <p class="board-description">Spot a real problem. Help someone see a possibility.</p>
+          <div class="spotter-invite"><p>Every like on a problem you add earns you <strong>3 spotter points.</strong> Only first names appear here.</p><button class="secondary-button" id="spotter-submit" type="button">Add your problem <span aria-hidden="true">↗</span></button></div>
+          <div class="ranking-filters" role="group" aria-label="Rank spotters by time"><button type="button" data-spotter-period="week" aria-pressed="true">This week</button><button type="button" data-spotter-period="all" aria-pressed="false">All time</button></div>
+          <p class="ranking-note">This week includes today and the previous 6 UTC days.</p>
+          <p id="spotter-rank-status" class="ranking-status" role="status"></p>
+          <ol class="ranking-list" id="spotter-ranking" aria-label="Top spotters"></ol>
+          <button class="secondary-button" id="retry-spotters" type="button" hidden>Try again</button>
+          <a class="back-to-discover" href="#discover">Find a little inspiration <span aria-hidden="true">↗</span></a>
+        </section>
+
         <noscript><p class="noscript-message">This page needs JavaScript to shuffle problems.</p></noscript>
       </main>
       <footer class="site-footer"><p>Real problems. Room for better businesses.</p><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
@@ -92,7 +130,7 @@
       <span class="dialog-eyebrow">SHARE A PROBLEM</span>
       <h2 id="dialog-title">Add a problem</h2>
       <div id="account-panel">
-        <p class="panel-description">Sign in to add a problem. Your name is never shown on the site.</p>
+        <p class="panel-description">Sign in to add a problem. Only your first name may appear on the top spotters board.</p>
         <p class="panel-message" id="account-message" role="status" aria-live="polite"></p>
         <button class="provider-button" id="google-sign-in" type="button"><svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.8-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.8l-6.6-5.1c-1.8 1.2-4 1.9-6.6 1.9-5.2 0-9.7-3.5-11.3-8.2H5.9v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.8a12 12 0 0 1 0-7.6v-5.3H5.9a20 20 0 0 0 0 18.2l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c2.9 0 5.5 1 7.5 3l5.6-5.6A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.9 14.9l6.8 5.3C14.3 15.5 18.8 12 24 12Z"/></svg>Continue with Google</button>
       </div>
@@ -123,7 +161,7 @@
           <label for="profile-industries">Industries you care about (optional)</label>
           <textarea id="profile-industries" name="industries" rows="2" maxlength="1009" aria-describedby="industries-hint"></textarea>
           <p class="field-hint" id="industries-hint">Separate with commas, up to 10.</p>
-          <p class="field-hint">We never show your profile on the site or share it.</p>
+          <p class="field-hint">Only your first name may appear on the top spotters board. The rest of your profile stays private.</p>
           <p class="panel-message" id="profile-message" role="status" aria-live="polite"></p>
           <div class="panel-actions">
             <button class="next-button" id="profile-save" type="submit">Save and continue</button>

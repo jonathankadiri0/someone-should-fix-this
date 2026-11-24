@@ -276,14 +276,18 @@ function createProblemDeck(problems, random = Math.random) {
   let activeAnimation = null;
   let leavingCard = null;
   let dragFrame = 0;
-  const engagement = createEngagement({ request: apiRequest, showProblem(problem) {
-    if (!deck || dialog.open) return;
+  const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem });
+  const discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem, onSubmit: openDialog, onDiscover: reserveCardSpace });
+
+  function selectProblem(problem) {
+    if (dialog.open) return;
     ++navigationVersion;
     navigating = false;
+    if (!deck) deck = createProblemDeck([problem]);
     render(deck.show(problem), 1);
     reserveCardSpace();
     prefetch();
-  } });
+  }
 
   function reducedMotion() {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -348,7 +352,7 @@ function createProblemDeck(problems, random = Math.random) {
 
   // Measure using the exact typography/width of the visible card.
   function reserveCardSpace() {
-    if (!deck) return;
+    if (!deck || !card.clientWidth) return;
     const measure = document.createElement("p");
     const cardStyle = getComputedStyle(card);
     measure.className = "problem-statement";
@@ -382,6 +386,7 @@ function createProblemDeck(problems, random = Math.random) {
     backButton.disabled = !state.canGoBack;
     card.setAttribute("aria-busy", "false");
     engagement.show(state);
+    discovery.show(state);
   }
 
   function readBatch(data) {
@@ -422,9 +427,16 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   async function next() {
-    if (!deck || navigating || dialog.open) return;
+    if (!deck || navigating || dialog.open || discovery.activeView !== "discover") return;
     if (deck.hasForward) {
       render(deck.next(), 1);
+      return;
+    }
+    const hotProblem = discovery.nextHot();
+    if (hotProblem) {
+      render(deck.show(hotProblem), 1);
+      reserveCardSpace();
+      prefetch();
       return;
     }
     prefetch();
@@ -463,7 +475,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function back() {
-    if (deck && !navigating && !dialog.open && !backButton.disabled) render(deck.back(), -1);
+    if (deck && !navigating && !dialog.open && discovery.activeView === "discover" && !backButton.disabled) render(deck.back(), -1);
   }
 
   async function loadProblems() {
@@ -471,6 +483,12 @@ function createProblemDeck(problems, random = Math.random) {
     let fallbackFinished = false;
     let timer;
     function displayFirst(problems) {
+      if (deck) {
+        deck.add(problems);
+        reserveCardSpace();
+        engagement.preload(problems);
+        return;
+      }
       deck = createProblemDeck(problems);
       reserveCardSpace();
       render(deck.next());
@@ -871,20 +889,15 @@ function createProblemDeck(problems, random = Math.random) {
 
   seeButton.addEventListener("click", () => {
     if (!selectedProblem) return;
-    ++navigationVersion;
-    navigating = false;
-    if (!deck) deck = createProblemDeck([selectedProblem]);
-    render(deck.show(selectedProblem), 1);
-    reserveCardSpace();
     dialog.close();
-    prefetch();
+    discovery.openProblem(selectedProblem);
   });
   addAnotherButton.addEventListener("click", resetSubmission);
 
   nextButton.addEventListener("click", next);
   backButton.addEventListener("click", back);
   document.addEventListener("keydown", (event) => {
-    if (dialog.open || !deck || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (dialog.open || !deck || discovery.activeView !== "discover" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
     if (event.code === "Space" && event.target instanceof Element) {
       const button = event.target.closest("button");
@@ -901,6 +914,7 @@ function createProblemDeck(problems, random = Math.random) {
 
   card.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || navigating || dialog.open || !deck) return;
+    if (event.target instanceof Element && event.target.closest("a, button")) return;
     const transform = getComputedStyle(card).transform;
     const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
     activeAnimation?.cancel();
