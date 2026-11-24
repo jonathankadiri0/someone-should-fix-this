@@ -170,7 +170,7 @@ function createProblemDeck(problems, random = Math.random) {
   };
   const unavailable = "We couldn't check it right now. Try again in a minute.";
   let deck = null;
-  let useApi = false;
+  let nextFeedAttemptAt = 0;
   let prefetchPromise = null;
   let prefetchAttempted = false;
   let navigating = false;
@@ -251,7 +251,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function prefetch() {
-    if (!useApi || !deck || deck.remaining > 3 || prefetchAttempted || prefetchPromise) return prefetchPromise;
+    if (!deck || deck.remaining > 3 || prefetchAttempted || prefetchPromise || Date.now() < nextFeedAttemptAt) return prefetchPromise;
     prefetchAttempted = true;
     prefetchPromise = apiRequest("/api/problems?count=10")
       .then(readBatch)
@@ -262,7 +262,8 @@ function createProblemDeck(problems, random = Math.random) {
         }
       })
       .catch(async () => {
-        useApi = false;
+        prefetchAttempted = false;
+        nextFeedAttemptAt = Date.now() + 10000;
         try {
           deck.add(await loadSeeds());
           reserveCardSpace();
@@ -308,26 +309,50 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   async function loadProblems() {
-    let problems;
+    let initialBatch = null;
+    let fallbackFinished = false;
+    let timer;
+    function displayFirst(problems) {
+      deck = createProblemDeck(problems);
+      reserveCardSpace();
+      render(deck.next());
+    }
+    // Keep a slow live request alive after the fast seed fallback; generation can exceed five seconds.
+    prefetchPromise = apiRequest("/api/problems?count=10")
+      .then(readBatch)
+      .then((problems) => {
+        initialBatch = problems;
+        if (fallbackFinished) {
+          if (!deck) displayFirst(problems);
+          else if (deck.add(problems)) reserveCardSpace();
+        }
+        return problems;
+      })
+      .catch(() => {
+        nextFeedAttemptAt = Date.now() + 10000;
+        return null;
+      })
+      .finally(() => { prefetchPromise = null; });
     try {
-      try {
-        problems = readBatch(await apiRequest("/api/problems?count=10", {}, 5000));
-        useApi = true;
-      } catch {
-        problems = await loadSeeds();
-      }
+      const live = await Promise.race([
+        prefetchPromise,
+        new Promise((resolve) => { timer = setTimeout(() => resolve(null), 5000); })
+      ]);
+      clearTimeout(timer);
+      const problems = live || [...await loadSeeds(), ...(initialBatch || [])];
       if (!problems.length) {
         statement.textContent = "No problems yet. Which is its own kind of problem.";
         return;
       }
-      deck = createProblemDeck(problems);
-      reserveCardSpace();
-      render(deck.next());
+      displayFirst(problems);
       prefetch();
     } catch {
       statement.textContent = "Couldn't load the problems. Refresh to try again.";
       statement.classList.add("is-status");
     } finally {
+      clearTimeout(timer);
+      fallbackFinished = true;
+      if (!deck && initialBatch) displayFirst(initialBatch);
       card.setAttribute("aria-busy", "false");
     }
   }
