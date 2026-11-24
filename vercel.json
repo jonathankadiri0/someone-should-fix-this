@@ -3,5 +3,9 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": ".",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/p/:id", "destination": "/api/share?id=:id" },
+    { "source": "/api/og/:id", "destination": "/api/og?id=:id" }
+  ]
 }
