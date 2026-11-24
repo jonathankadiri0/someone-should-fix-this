@@ -102,7 +102,7 @@ No names, photos or emails are shown anywhere public.
 | Profile primary button | Save and continue |
 | Profile skip | Skip for now |
 | Too many industries | Keep it to 10 industries or fewer. |
-| Field too long (name, country, what you do ≤ 60; each industry ≤ 40) | Keep this under {n} characters. |
+| Field too long (name, country, what you do ≤ 100; each industry ≤ 40) | Keep this under {n} characters. |
 | Profile save failed | We couldn't save that. Try again, or skip for now. |
 | Sign-out failed | Sign-out didn't work. Try again. |
 | Textarea label | Your problem |
