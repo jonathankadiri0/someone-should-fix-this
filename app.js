@@ -605,9 +605,11 @@ function createProblemDeck(problems, random = Math.random) {
   card.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
 
   let width = window.innerWidth;
+  let height = window.innerHeight;
   window.addEventListener("resize", () => {
-    if (width === window.innerWidth) return;
+    if (width === window.innerWidth && height === window.innerHeight) return;
     width = window.innerWidth;
+    height = window.innerHeight;
     reserveCardSpace();
   });
   function fitDialog() {
