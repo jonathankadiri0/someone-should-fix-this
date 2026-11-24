@@ -117,8 +117,9 @@ desktop Chrome, desktop Safari, iOS Safari, Android Chrome — all on the live V
 ## H2. Modes, motion and quality
 
 **AT-25 Light and dark mode**
-- With the OS set to light, then to dark (`prefers-color-scheme`)
-- Then the page follows the OS setting, and every string (card, hint, button, error) is readable with contrast of at least 4.5:1 in both modes.
+- With no saved choice, the page starts in light mode regardless of the OS setting.
+- The header theme button switches between light and dark. The choice persists after reload and on legal and share pages.
+- Every string (card, hint, button, error) is readable with contrast of at least 4.5:1 in both modes.
 - Disabled controls (Back on the first problem, "Another one" in the error or empty state) are exempt from the 4.5:1 check, as in WCAG 1.4.3. AT-06 covers how they look: visibly dimmed.
 
 **AT-26 Reduced motion**

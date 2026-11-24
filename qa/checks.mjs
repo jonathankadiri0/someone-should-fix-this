@@ -349,19 +349,33 @@ export function makeChecks(config, scorePage) {
       },
     },
     {
-      title: 'Color schemes and reduced motion',
-      steps: 'Emulate both color schemes, then enable prefers-reduced-motion and navigate to another problem.',
-      expected: 'Problem text meets WCAG AA contrast in both schemes and navigation does not animate with reduced motion.',
+      title: 'Theme choice and reduced motion',
+      steps: 'Emulate a dark device preference, switch to dark mode with the header button, reload, then enable reduced motion and navigate.',
+      expected: 'Light is the default, the chosen dark theme survives reload, problem text meets WCAG AA contrast in both themes, and navigation respects reduced motion.',
       run: async ({ page, save }) => {
+        await page.emulateMedia({ colorScheme: 'dark' });
         const ui = await open(page);
+        const toggle = page.getByRole('button', { name: 'Dark mode' });
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'false', 'Expected light mode even on a device set to dark');
         const results = [];
         const failures = [];
         for (const scheme of ['light', 'dark']) {
-          await page.emulateMedia({ colorScheme: scheme });
+          if (scheme === 'dark') {
+            await toggle.click();
+            assert.equal(await toggle.getAttribute('aria-pressed'), 'true', 'Dark mode toggle did not turn on');
+            await page.reload({ waitUntil: 'load', timeout });
+            assert.equal(await toggle.getAttribute('aria-pressed'), 'true', 'Dark mode did not persist after reloading');
+            await until(() => ui.next.isEnabled(), 'Problem did not load after reloading', timeout);
+          }
           try {
             await until(() => ui.problem.evaluate(problemMotionSettled),
               'Problem animation or transition did not settle', timeout);
-            const { ratio, threshold } = await ui.problem.evaluate(measureContrast);
+            const { ratio, threshold, pageLightness, textBackgroundLightness } = await ui.problem.evaluate(measureContrast);
+            if (scheme === 'dark') {
+              assert(pageLightness < 0.15 && textBackgroundLightness < 0.15, 'Page and problem backgrounds must both be dark');
+            } else {
+              assert(pageLightness > 0.5 && textBackgroundLightness > 0.5, 'Page and problem backgrounds must start light');
+            }
             assert(ratio >= threshold, `${ratio.toFixed(2)}:1 is below ${threshold}:1`);
             results.push(`${scheme} ${ratio.toFixed(2)}:1`);
           } catch (error) {
@@ -371,12 +385,12 @@ export function makeChecks(config, scorePage) {
         }
         await page.emulateMedia({ reducedMotion: 'reduce' });
         let motion = await ui.problem.evaluate(nonzeroMotion);
-        await move(ui, () => ui.next.click(), ui.initial);
+        await move(ui, () => ui.next.click(), await displayed(ui.problem));
         motion = [...new Set([...motion, ...await ui.problem.evaluate(nonzeroMotion)])];
         if (motion.length) failures.push(`Reduced-motion durations are nonzero: ${motion.join(', ')}`);
         await screenshot(page, save, 'reduced-motion');
         assert(!failures.length, failures.join('; '));
-        return `${results.join('; ')}; reduced-motion animation and transition durations are zero.`;
+        return `${results.join('; ')}; dark choice persisted after reload; reduced-motion durations are zero.`;
       },
     },
     {
@@ -448,6 +462,7 @@ function measureContrast(el) {
   }, 0);
   let ratio = Infinity;
   let threshold = 0;
+  let textBackgroundLightness = 0;
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
     const range = document.createRange();
@@ -471,6 +486,7 @@ function measureContrast(el) {
     const background = stack.reverse().reduce((under, bg) => over(bg, under), [255, 255, 255]);
     const fg = luminance(over(color(style.color), background));
     const bg = luminance(background);
+    textBackgroundLightness = Math.max(textBackgroundLightness, bg);
     const measured = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
     const size = parseFloat(style.fontSize);
     const minimum = size >= 24 || (size >= 18.6667 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
@@ -480,7 +496,8 @@ function measureContrast(el) {
     }
   }
   if (!threshold) throw new Error('No visible problem text to measure');
-  return { ratio, threshold };
+  const pageLightness = luminance(over(color(getComputedStyle(document.documentElement).backgroundColor), [255, 255, 255]));
+  return { ratio, threshold, pageLightness, textBackgroundLightness };
 }
 
 function nonzeroMotion(el) {

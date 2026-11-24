@@ -28,6 +28,8 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
     '/combined': ['text/html', html.replace('</main>', '<p>Added by a reader</p></main>')],
     '/forbidden': ['text/html', html.replace('</main>', '<p>AI-generated</p></main>')],
     '/app.js': ['text/javascript', await asset('app.js')],
+    '/theme.js': ['text/javascript', await asset('theme.js')],
+    '/discovery.js': ['text/javascript', await asset('discovery.js')],
     '/engagement.js': ['text/javascript', await asset('engagement.js')],
     '/favicon.ico': ['image/x-icon', await asset('favicon.ico')],
     '/style.css': ['text/css', await asset('style.css')],
@@ -35,6 +37,8 @@ test('API-first runs use the rendered catalog and never hit the upstream feed', 
     '/assets/fonts/dm-sans-latin.woff2': ['font/woff2', await asset('assets/fonts/dm-sans-latin.woff2')],
     '/api/auth/me': ['application/json', '{"user":null}'],
     '/api/reactions': ['application/json', '{"counts":{}}'],
+    '/api/activity': ['application/json', '{}'],
+    '/api/hot': ['application/json', '{"items":[]}'],
   };
   let upstream = 0;
   const server = createServer((request, response) => {

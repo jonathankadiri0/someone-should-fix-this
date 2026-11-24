@@ -2,7 +2,7 @@
 @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/assets/fonts/dm-sans-latin.woff2") format("woff2"); }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #f8f6ef;
   --ink: #292b26;
   --muted: #6b6d62;
@@ -13,13 +13,14 @@
   font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #20221f; --ink: #f2f0e6; --muted: #b4b7a9; --accent: #c5b4ef; --border: #43483b; }
-}
+:root[data-theme="dark"] { color-scheme: dark; --paper: #1c1724; --ink: #f3edf7; --muted: #c4b8d0; --accent: #c9b4fa; --border: #837493; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 .legal { width: min(40rem, 100%); margin: 0 auto; padding: 36px 20px 56px; font-size: 16px; line-height: 1.65; }
 .legal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.legal-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.theme-toggle { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 9px; color: var(--accent); background: var(--paper); cursor: pointer; }
+.theme-toggle[hidden] { display: none; }
 .wordmark, .back-link { color: var(--muted); font-size: 14px; font-weight: 500; text-decoration: none; }
 .wordmark { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 700; }
 .wordmark:hover, .back-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
@@ -31,6 +32,7 @@ p, ul { margin: 0 0 14px; }
 ul { padding-left: 1.25rem; }
 li { margin-bottom: 8px; }
 a { color: var(--accent); text-underline-offset: 3px; }
-a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+a:focus-visible, .theme-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+a:focus-visible { border-radius: 2px; }
 .legal-footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
 .legal-footer a { color: inherit; }

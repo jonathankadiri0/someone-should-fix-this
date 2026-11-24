@@ -3,7 +3,20 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#ffffff" data-dark="#1c1724">
+    <script>
+      try {
+        if (localStorage.getItem("ssft:theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="color-scheme"]').content = "dark";
+          const themeColor = document.querySelector('meta[name="theme-color"]');
+          themeColor.dataset.light = themeColor.content;
+          themeColor.content = themeColor.dataset.dark;
+        }
+      } catch {}
+    </script>
+    <script src="/theme.js" defer></script>
     <meta name="description" content="Small frustrations. Big possibilities. Find real-world problems that could spark your next business idea.">
     <meta property="og:title" content="Someone Should Fix This">
     <meta property="og:description" content="Small frustrations. Big possibilities. One real-world problem worth solving, one at a time.">
@@ -26,6 +39,7 @@
           <span>someone should<br>fix this<span class="brand-period">.</span></span>
         </a>
         <div class="header-actions">
+          <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden></button>
           <button class="add-button" id="add-problem" type="button"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Add a problem</button>
           <button class="text-button" id="sign-out" type="button" hidden>Sign out</button>
         </div>
