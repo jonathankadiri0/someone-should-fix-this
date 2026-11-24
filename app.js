@@ -135,8 +135,8 @@ function createProblemDeck(problems, random = Math.random) {
     if (!deck || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target;
     if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
-    // Native Space activation must remain intact on a focused button.
-    if (event.code === "Space" && target instanceof Element && target.closest("button, a[href]")) return;
+    // Suppress native Space activation too: the shortcut always deals once,
+    // including when the previous-problem button has focus.
     if (event.code === "Space" || event.key === "ArrowRight") {
       event.preventDefault();
       if (!event.repeat) next();
