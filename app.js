@@ -135,6 +135,7 @@ function createProblemDeck(problems, random = Math.random) {
   const backButton = byId("back-button");
   const dialog = byId("submission-dialog");
   const addButton = byId("add-problem");
+  const signInButton = byId("sign-in");
   const signOutButton = byId("sign-out");
   const accountPanel = byId("account-panel");
   const accountForm = byId("account-form");
@@ -319,6 +320,7 @@ function createProblemDeck(problems, random = Math.random) {
     accountPanel.hidden = Boolean(user);
     writingPanel.hidden = !user;
     signOutButton.hidden = !user;
+    signInButton.hidden = !!user;
     if (dialog.open) focusPanel();
   }
 
@@ -397,6 +399,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   addButton.addEventListener("click", openDialog);
+  signInButton.addEventListener("click", openDialog);
   byId("dialog-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     password.value = "";
