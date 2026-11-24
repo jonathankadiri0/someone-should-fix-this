@@ -11,23 +11,29 @@ const inputPath = path.join(root, 'content', 'problems.txt');
 const outputPath = path.join(root, 'problems.json');
 const recordsPath = path.join(root, 'seed-problems.json');
 
-function parse(text) {
+function parse(text, pinnedSeeds = []) {
+  const pinnedIdsByText = new Map(pinnedSeeds.map(({ id, text }) => [clean(text), id]));
   const seenIds = new Set();
   const seenTexts = new Set();
   const problems = [];
 
   for (const [index, raw] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
-    if (!raw.trim()) continue;
-    const separator = raw.indexOf('\t');
-    const prefix = separator < 0 ? '' : raw.slice(0, separator);
+    const row = raw.trimStart();
+    if (!row) continue;
+    const separator = row.search(/\s/u);
+    const prefix = separator < 0 ? '' : row.slice(0, separator);
     const hasId = ID_PATTERN.test(prefix);
-    const statement = clean(hasId ? raw.slice(separator + 1) : raw);
+    const statement = clean(hasId ? row.slice(separator + 1) : row);
     const id = hasId ? prefix : problemId(statement);
     const key = dedupeKey(statement);
     const line = index + 1;
     if (!key) throw new Error(`Line ${line}: missing seed text`);
     if (seenIds.has(id)) throw new Error(`Line ${line}: duplicate seed ID ${id}`);
     if (seenTexts.has(key)) throw new Error(`Line ${line}: duplicate seed text`);
+    const pinnedId = pinnedIdsByText.get(statement);
+    if (pinnedId && id !== pinnedId) {
+      throw new Error(`Line ${line}: seed text already has pinned ID ${pinnedId}, not ${id}`);
+    }
     seenIds.add(id);
     seenTexts.add(key);
     problems.push({ id, text: statement, source: 'seed' });
@@ -43,7 +49,8 @@ function main() {
   }
 
   const input = fs.readFileSync(inputPath, 'utf8');
-  const problems = parse(input);
+  const pinnedSeeds = fs.existsSync(recordsPath) ? JSON.parse(fs.readFileSync(recordsPath, 'utf8')) : [];
+  const problems = parse(input, pinnedSeeds);
 
   if (problems.length < 2) {
     console.error(`Need at least 2 problems for the shuffle, found ${problems.length}.`);
