@@ -34,6 +34,7 @@ module.exports = handler(async (req, res) => {
   const id = crypto.randomUUID();
   let reason = problems.precheck(text);
   let problem = null;
+  let published = problems.normalize(text);
   if (!reason) {
     const existing = await problems.findExisting(text);
     if (existing) {
@@ -52,14 +53,25 @@ module.exports = handler(async (req, res) => {
         res.setHeader("Retry-After", retryAfter);
         return send(res, 503, { error: "daily_limit_reached", retryAfter });
       }
-      [{ reason }] = await ai.checkProblems([text], 14000);
+      const [verdict] = await ai.checkProblems([text], 14000);
+      reason = verdict.reason;
+      if (!reason && problems.wordCount(text) > ai.SHORTEN_OVER_WORDS) {
+        published = problems.acceptShortened(text, verdict.shortened) || published;
+      }
     } catch (error) {
       console.error(error);
       return fail(res, 503, "check_unavailable");
     }
   }
   if (!reason) {
-    problem = problems.toProblem(problems.normalize(text), "community");
+    const shorterDuplicate = published !== problems.normalize(text) && await problems.findExisting(published);
+    if (shorterDuplicate) {
+      reason = "duplicate";
+      problem = problems.publicProblem(shorterDuplicate);
+    }
+  }
+  if (!reason) {
+    problem = problems.toProblem(published, "community");
     if (showFirstName) problem.spottedBy = user.attributionName;
     if (!(await problems.save(problem, { userId: user.id, submissionId: id }))) {
       const existing = await problems.findExisting(problem.text);
@@ -68,7 +80,8 @@ module.exports = handler(async (req, res) => {
     }
   }
 
-  const result = { status: reason ? "rejected" : "approved", reason: reason || null, problem };
+  const shortened = !reason && published !== problems.normalize(text);
+  const result = { status: reason ? "rejected" : "approved", reason: reason || null, problem, ...(shortened ? { shortened: true } : {}) };
   const record = { id, text, ...result, showFirstName, userId: user.id, createdAt: new Date().toISOString() };
   if (data.enabled) await data.saveSubmission(record);
   else {

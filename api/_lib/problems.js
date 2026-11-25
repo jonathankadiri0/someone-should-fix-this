@@ -76,10 +76,29 @@ const US_WORDS = new RegExp(`\\b(?:${[
   "paycheck\\w*", "airplane\\w*", "check(?:book|books)", "draft beer"
 ]).join("|")})\\b`, "i");
 
+// Consultant-speak that makes a card read like a slide, not something a business owner would say.
+const JARGON = /\b(optimal|optimi[sz](e|es|ed|ing|ation)|leverag(e|es|ed|ing)|streamlin(e|es|ed|ing)|stakeholders?|synerg(y|ies)|scalab(le|ility)|holistic|end-to-end|actionable|data-driven|demand patterns|product mix|operational efficienc(y|ies)|inefficienc(y|ies)|resource allocation|workflows?|utili[sz](e|es|ed|ing|ation))\b/i;
+
 function generatedStyleIssue(text) {
   if (MISSING_PRODUCT.test(text)) return "missing_product";
   if (US_WORDS.test(text)) return "us_spelling";
+  if (JARGON.test(text)) return "jargon";
   return null;
+}
+
+function wordCount(text) {
+  return clean(text).split(" ").filter(Boolean).length;
+}
+
+// The model's shorter wording is only used when it is a clean, genuinely shorter
+// sentence that still reads as a full problem; otherwise the reader's words stand.
+function acceptShortened(original, shortened) {
+  if (typeof shortened !== "string") return null;
+  const text = normalize(clean(shortened));
+  const words = wordCount(text);
+  if (precheck(text) || words < 8 || words >= wordCount(original) || text.length >= clean(original).length) return null;
+  if (dedupeKey(text) === dedupeKey(original)) return null;
+  return text;
 }
 
 async function findExisting(text) {
@@ -154,5 +173,5 @@ async function save(problem, extra = {}) {
 
 module.exports = {
   MIN_LENGTH, MAX_LENGTH, INDEX, POOLS, ID_PATTERN, clean, dedupeKey, problemId, toProblem, normalize,
-  seedProblems, precheck, generatedStyleIssue, findExisting, findById, findByIds, publicProblem, withAttribution, save
+  seedProblems, precheck, generatedStyleIssue, wordCount, acceptShortened, findExisting, findById, findByIds, publicProblem, withAttribution, save
 };

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 
-test('required profile cannot be skipped or saved without a name and gender', async () => {
+test('required profile cannot be skipped or saved without a name; gender is optional', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -37,16 +37,12 @@ test('required profile cannot be skipped or saved without a name and gender', as
     const save = panel.locator('#profile-save');
     await save.click();
     await panel.locator('#profile-name-error').waitFor();
-    await panel.locator('#profile-gender-error').waitFor();
+    assert.equal(await panel.locator('#profile-gender-error').textContent(), '');
     assert.deepEqual(saves, []);
     await panel.locator('#profile-name').fill('Aoife');
     await save.click();
-    await panel.locator('#profile-gender-error').waitFor();
-    assert.deepEqual(saves, []);
-    await panel.getByRole('radio', { name: 'Woman', exact: true }).check();
-    await save.click();
     await page.locator('#writing-panel').waitFor();
-    assert.deepEqual(saves, [{ name: 'Aoife', gender: 'female' }]);
+    assert.deepEqual(saves, [{ name: 'Aoife' }]);
   } finally {
     await browser.close();
   }

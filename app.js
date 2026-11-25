@@ -303,8 +303,12 @@ function createProblemDeck(problems, random = Math.random) {
   function paintDrag() {
     dragFrame = 0;
     if (!touchStart?.dragging || reducedMotion()) return;
-    const x = touchStart.baseX + touchStart.dx * .96;
-    const angle = touchStart.baseAngle + Math.max(-12, Math.min(12, touchStart.dx / 40));
+    let dx = touchStart.dx;
+    // There is nothing to go back to on the first card, so resist like a
+    // rubber band instead of following the finger and then doing nothing.
+    if (dx > 0 && backButton.disabled) dx = Math.sqrt(dx) * 4;
+    const x = touchStart.baseX + dx * .96;
+    const angle = touchStart.baseAngle + Math.max(-12, Math.min(12, dx / 40));
     card.style.transform = `translate3d(${x}px, 0, 0) rotate(${angle}deg)`;
   }
 
@@ -316,6 +320,7 @@ function createProblemDeck(problems, random = Math.random) {
     activeAnimation = null;
     touchStart = null;
     card.style.transform = "";
+    card.style.willChange = "";
     card.classList.remove("is-dragging");
     if (snapBack && start !== "none" && !reducedMotion() && card.animate) {
       activeAnimation = card.animate([
@@ -352,8 +357,8 @@ function createProblemDeck(problems, random = Math.random) {
     outgoing.onfinish = () => ghost.remove();
     resetDrag(false);
     activeAnimation = card.animate([
-      { transform: "scale(.985)" },
-      { transform: "scale(1)" }
+      { transform: "scale(.97)", opacity: .5 },
+      { transform: "scale(1)", opacity: 1 }
     ], { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" });
   }
 
@@ -686,7 +691,9 @@ function createProblemDeck(problems, random = Math.random) {
     selectedProblem = normalizeProblem(result.problem);
     if (result.status === "approved" && selectedProblem) {
       submissionState = "approved";
-      submissionMessage.textContent = "Added. It’s in the shuffle now.";
+      submissionMessage.textContent = result.shortened
+        ? `Added. We tightened the wording a little so it fits the card: “${selectedProblem.text}”`
+        : "Added. It’s in the shuffle now.";
       writingFields.hidden = true;
       submissionSubmit.hidden = true;
       seeButton.hidden = false;
@@ -792,12 +799,11 @@ function createProblemDeck(problems, random = Math.random) {
       if (value) profile[key] = value;
     }
     const gender = genderInputs.find((input) => input.checked)?.value;
-    const missing = [!profile.name && "name", !gender && "gender"].filter(Boolean);
-    if (missing.length) {
-      showRequiredProfileErrors(missing);
+    if (!profile.name) {
+      showRequiredProfileErrors(["name"]);
       return;
     }
-    profile.gender = gender;
+    if (gender) profile.gender = gender;
     const industries = [...new Map(profileFields.industries.value.split(",")
       .map((value) => value.trim()).filter(Boolean)
       .map((value) => [value.toLowerCase(), value])).values()];
@@ -1008,6 +1014,8 @@ function createProblemDeck(problems, random = Math.random) {
     const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
     activeAnimation?.cancel();
     card.style.transform = matrix.toString();
+    // Promote the layer before the drag starts, not on its first frame.
+    card.style.willChange = "transform";
     touchStart = {
       x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0,
       baseX: matrix.m41, baseAngle: Math.atan2(matrix.b, matrix.a) * 180 / Math.PI,
@@ -1019,14 +1027,18 @@ function createProblemDeck(problems, random = Math.random) {
     if (!touchStart || event.pointerId !== touchStart.id) return;
     const dx = event.clientX - touchStart.x;
     const dy = event.clientY - touchStart.y;
-    if (!touchStart.dragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { resetDrag(); return; }
-    if (Math.abs(dx) < 8 && !touchStart.dragging) return;
-    touchStart.dragging = true;
+    if (!touchStart.dragging) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { resetDrag(); return; }
+      if (Math.abs(dx) < 8) return;
+      touchStart.dragging = true;
+      // Start the card from the finger's position, without jumping the 8px slop.
+      touchStart.x += Math.sign(dx) * 8;
+    }
     const elapsed = event.timeStamp - touchStart.lastTime;
     if (elapsed > 0) touchStart.velocity = touchStart.velocity * .35 + (event.clientX - touchStart.lastX) / elapsed * .65;
     touchStart.lastX = event.clientX;
     touchStart.lastTime = event.timeStamp;
-    touchStart.dx = dx;
+    touchStart.dx = event.clientX - touchStart.x;
     card.classList.add("is-dragging");
     if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
   });
@@ -1035,13 +1047,32 @@ function createProblemDeck(problems, random = Math.random) {
     const dx = event.clientX - touchStart.x;
     const dy = event.clientY - touchStart.y;
     const velocity = event.timeStamp - touchStart.lastTime < 100 ? touchStart.velocity : 0;
-    const threshold = 50;
+    // Scale the distance with the card so tablets don't fire on tiny drags.
+    const threshold = Math.min(80, Math.max(50, card.clientWidth * .15));
     const flick = Math.abs(dx) >= 24 && Math.abs(velocity) >= .5 && Math.sign(velocity) === Math.sign(dx);
-    const swipe = (Math.abs(dx) >= threshold || flick) && Math.abs(dx) >= Math.abs(dy) * 1.5;
+    // A thumb swipe is an arc, so once the drag has locked horizontal, don't
+    // reject it for drifting vertically. Before the lock, keep the strict ratio.
+    const horizontal = touchStart.dragging || Math.abs(dx) >= Math.abs(dy) * 1.5;
+    const swipe = (Math.abs(dx) >= threshold || flick) && horizontal;
+    const committed = swipe && (dx < 0 || !backButton.disabled);
+    if (committed && event.pointerType === "touch") {
+      try { navigator.vibrate?.(8); } catch { /* Haptics are optional. */ }
+    }
     if (swipe && dx < 0) next();
     else if (swipe && !backButton.disabled) back();
     if (touchStart) resetDrag();
   });
+  // touch-action: pan-y lets the page scroll when a gesture starts vertically, but
+  // mobile Safari often claims slightly diagonal swipes as scrolls too: the page
+  // drifts under the finger and the browser cancels the drag. Pointer events can't
+  // stop that, so once a touch looks horizontal, cancel the native scroll here.
+  // Vertical-first gestures are left alone so the page still scrolls normally.
+  card.addEventListener("touchmove", (event) => {
+    if (!touchStart || !event.cancelable || event.touches.length !== 1) return;
+    const dx = Math.abs(event.touches[0].clientX - touchStart.x);
+    const dy = Math.abs(event.touches[0].clientY - touchStart.y);
+    if (touchStart.dragging || (dx > 3 && dx >= dy)) event.preventDefault();
+  }, { passive: false });
   card.addEventListener("pointercancel", () => { if (touchStart) resetDrag(); });
   card.addEventListener("lostpointercapture", () => { if (touchStart) resetDrag(); });
 

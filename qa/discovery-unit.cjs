@@ -54,7 +54,7 @@ async function fixture(hash) {
 test('rankings describe a single pay-for-a-fix reaction without calling it a like', async () => {
   const page = await fixture('#top-problems');
   assert.equal(page.rankedMeta(), '1 would pay for a fix · Same here: 2 · 1 repost');
-  assert.equal(page.rankedScore(), '2.5 pts');
+  assert.equal(page.rankedScore(), '3 pts');
 });
 
 test('direct ranking selection records only the selected card, not a hidden shuffle card', async () => {
