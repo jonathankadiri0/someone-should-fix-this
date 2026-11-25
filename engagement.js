@@ -125,15 +125,15 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-pressed", String(voted));
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
-      countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count.toLocaleString();
+      countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count === 0 ? "" : count.toLocaleString();
       const label = reaction === "like"
         ? `I’d pay for a fix${count === null ? "" : `, ${count.toLocaleString()} would pay for a fix`}`
         : `Same here${count === null ? "" : `: ${count.toLocaleString()}`}`;
       button.setAttribute("aria-label", `${label}${voted ? ", saved" : ""}`);
     }
-    byId("repost-count").textContent = counts ? counts.repost.toLocaleString() : "—";
+    byId("repost-count").textContent = counts ? (counts.repost ? counts.repost.toLocaleString() : "") : "—";
     const score = counts?.score;
-    byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 1 })} pts`;
+    byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
     shareButton.setAttribute("aria-label", `Repost this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "repost" : "reposts"}` : ""}`);
     shareButton.classList.toggle("is-reposted", client.voted(current.id, "repost"));
     shareButton.disabled = false;

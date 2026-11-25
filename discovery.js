@@ -5,7 +5,7 @@
 function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover }) {
   const byId = (id) => document.getElementById(id);
   const views = ["discover", "top-problems", "top-spotters"];
-  const number = (value) => Math.max(0, Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const number = (value) => Math.max(0, Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
   const seen = new Set();
   const seenTexts = new Set();
   const activitySent = new Set();

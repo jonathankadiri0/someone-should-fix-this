@@ -112,7 +112,7 @@ svg { display: block; }
 .problem-card { --card-padding: 32px; --card-min-height: 282px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; position: relative; min-height: max(var(--card-min-height), calc(var(--problem-height, 0px) + var(--card-padding) * 2 + 84px)); padding: 24px var(--card-padding) 32px; border: 1px solid var(--card-border); border-radius: var(--panel-radius); color: var(--card-ink); background: var(--card); touch-action: pan-y pinch-zoom; overscroll-behavior-x: contain; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 29px; }
 .problem-source { margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 10px; font-weight: 500; }
-.problem-stack .problem-card { cursor: grab; user-select: none; box-shadow: 0 8px 30px #372b5910; }
+.problem-stack .problem-card { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; box-shadow: 0 8px 30px #372b5910; }
 .problem-stack .problem-card.is-dragging { cursor: grabbing; will-change: transform; }
 .problem-card.leaving-card { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .problem-copy { width: 100%; margin: auto 0; }
