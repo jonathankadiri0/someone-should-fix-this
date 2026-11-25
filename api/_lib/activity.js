@@ -9,6 +9,8 @@ const WINDOW_SECONDS = 600;
 const PER_WINDOW = 180;
 const RETENTION = 400 * 86400;
 const DAILY_RETENTION = 2 * 86400;
+const STATS_BROWSERS = "stats:browsers";
+const STATS_ACTIVE = "stats:active:";
 
 const CHECK_IN = `
 local today = tonumber(ARGV[1])
@@ -17,6 +19,9 @@ local last = tonumber(history[1] or -2)
 local streak = tonumber(history[2] or 0)
 local best = tonumber(history[3] or 0)
 if today > last then
+  if redis.call("EXISTS", KEYS[4]) == 1 and not history[1] then redis.call("INCR", KEYS[4]) end
+  redis.call("INCR", KEYS[5])
+  redis.call("EXPIRE", KEYS[5], ARGV[4])
   streak = (today == last + 1) and streak + 1 or 1
   best = math.max(best, streak)
   redis.call("HSET", KEYS[1], "day", today, "streak", streak, "best", best)
@@ -35,7 +40,7 @@ function activity([streak, best, seenToday, seenTotal]) {
   return { streak, best, seenToday, seenTotal };
 }
 
-module.exports = async (req, res) => {
+async function handle(req, res) {
   if (!allowMethods(req, res, ["GET", "POST"])) return;
   const post = req.method === "POST";
   if (post && !checkMutation(req, res)) return;
@@ -65,6 +70,8 @@ module.exports = async (req, res) => {
     return fail(res, 429, "rate_limited");
   }
   if (problemId && !await findById(problemId)) return fail(res, 404, "problem_not_found");
-  const result = await store.redis("EVAL", CHECK_IN, 3, key, daily, total, today, problemId || "", RETENTION, DAILY_RETENTION);
+  const result = await store.redis("EVAL", CHECK_IN, 5, key, daily, total, STATS_BROWSERS, `${STATS_ACTIVE}${today}`, today, problemId || "", RETENTION, DAILY_RETENTION);
   send(res, 200, activity(result));
 };
+
+module.exports = Object.assign(handle, { STATS_BROWSERS, STATS_ACTIVE });
