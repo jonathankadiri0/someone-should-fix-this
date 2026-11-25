@@ -266,11 +266,12 @@ async function main() {
     "Charity organisations lose volunteers when colour-coded centre rotas change at short notice."
   ]) assert.equal(generatedStyleIssue(text), null, text);
   for (const text of [
-    "Logistics managers overspend on inventory storage because they cannot forecast demand patterns and stock the right product mix at optimal locations.",
+    "Logistics managers overspend on storage because they cannot read demand patterns or the right product mix.",
     "Charity organisations struggle to optimise volunteer rotas around colour-coded centre schedules.",
     "Couriers miss slots when the real-time optimisation they already pay for ignores road closures.",
     "Agencies lose margin because stakeholders keep changing approval workflows."
   ]) assert.equal(generatedStyleIssue(text), "jargon", text);
+  assert.equal(generatedStyleIssue("Insurance underwriters take weeks to quote policies because they must manually gather and verify information across fragmented customer data sources and documents."), "too_long");
   const wordy = "Small independent coffee shops constantly end up throwing away lots of unsold pastries and milk at the end of every single day because they really cannot predict how busy they will be.";
   assert.equal(acceptShortened(wordy, "small coffee shops throw away unsold pastries and milk daily because they cannot predict how busy they will be"),
     "Small coffee shops throw away unsold pastries and milk daily because they cannot predict how busy they will be.");
