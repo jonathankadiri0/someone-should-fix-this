@@ -1062,6 +1062,17 @@ function createProblemDeck(problems, random = Math.random) {
     else if (swipe && !backButton.disabled) back();
     if (touchStart) resetDrag();
   });
+  // touch-action: pan-y lets the page scroll when a gesture starts vertically, but
+  // mobile Safari often claims slightly diagonal swipes as scrolls too: the page
+  // drifts under the finger and the browser cancels the drag. Pointer events can't
+  // stop that, so once a touch looks horizontal, cancel the native scroll here.
+  // Vertical-first gestures are left alone so the page still scrolls normally.
+  card.addEventListener("touchmove", (event) => {
+    if (!touchStart || !event.cancelable || event.touches.length !== 1) return;
+    const dx = Math.abs(event.touches[0].clientX - touchStart.x);
+    const dy = Math.abs(event.touches[0].clientY - touchStart.y);
+    if (touchStart.dragging || (dx > 3 && dx >= dy)) event.preventDefault();
+  }, { passive: false });
   card.addEventListener("pointercancel", () => { if (touchStart) resetDrag(); });
   card.addEventListener("lostpointercapture", () => { if (touchStart) resetDrag(); });
 
