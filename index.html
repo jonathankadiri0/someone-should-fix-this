@@ -148,19 +148,19 @@
       </div>
       <div id="profile-panel" hidden>
         <div class="profile-intro">
-          <p class="panel-description">Your name and gender are required. The rest is optional. It helps us see who’s spotting problems.</p>
+          <p class="panel-description">Only your name is required. The rest is optional. It helps us see who’s spotting problems.</p>
         </div>
         <form id="profile-form" novalidate>
           <label for="profile-name">Name</label>
           <input id="profile-name" name="name" type="text" autocomplete="name" maxlength="100" placeholder="e.g. Aoife" required aria-describedby="profile-name-error">
           <p class="field-error" id="profile-name-error"></p>
           <fieldset class="profile-gender" id="profile-gender" aria-describedby="profile-gender-error">
-            <legend>Gender</legend>
+            <legend>Gender (optional)</legend>
             <div class="gender-options">
-              <label><input type="radio" name="gender" value="female" required>Woman</label>
-              <label><input type="radio" name="gender" value="male" required>Man</label>
-              <label><input type="radio" name="gender" value="non_binary" required>Non-binary</label>
-              <label><input type="radio" name="gender" value="prefer_not_to_say" required>Prefer not to say</label>
+              <label><input type="radio" name="gender" value="female">Woman</label>
+              <label><input type="radio" name="gender" value="male">Man</label>
+              <label><input type="radio" name="gender" value="non_binary">Non-binary</label>
+              <label><input type="radio" name="gender" value="prefer_not_to_say">Prefer not to say</label>
             </div>
             <p class="field-error" id="profile-gender-error"></p>
           </fieldset>

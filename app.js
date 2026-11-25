@@ -797,12 +797,11 @@ function createProblemDeck(problems, random = Math.random) {
       if (value) profile[key] = value;
     }
     const gender = genderInputs.find((input) => input.checked)?.value;
-    const missing = [!profile.name && "name", !gender && "gender"].filter(Boolean);
-    if (missing.length) {
-      showRequiredProfileErrors(missing);
+    if (!profile.name) {
+      showRequiredProfileErrors(["name"]);
       return;
     }
-    profile.gender = gender;
+    if (gender) profile.gender = gender;
     const industries = [...new Map(profileFields.industries.value.split(",")
       .map((value) => value.trim()).filter(Boolean)
       .map((value) => [value.toLowerCase(), value])).values()];

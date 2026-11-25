@@ -76,9 +76,13 @@ const US_WORDS = new RegExp(`\\b(?:${[
   "paycheck\\w*", "airplane\\w*", "check(?:book|books)", "draft beer"
 ]).join("|")})\\b`, "i");
 
+// Consultant-speak that makes a card read like a slide, not something a business owner would say.
+const JARGON = /\b(optimal|optimi[sz](e|es|ed|ing|ation)|leverag(e|es|ed|ing)|streamlin(e|es|ed|ing)|stakeholders?|synerg(y|ies)|scalab(le|ility)|holistic|end-to-end|actionable|data-driven|demand patterns|product mix|operational efficienc(y|ies)|inefficienc(y|ies)|resource allocation|workflows?|utili[sz](e|es|ed|ing|ation))\b/i;
+
 function generatedStyleIssue(text) {
   if (MISSING_PRODUCT.test(text)) return "missing_product";
   if (US_WORDS.test(text)) return "us_spelling";
+  if (JARGON.test(text)) return "jargon";
   return null;
 }
 

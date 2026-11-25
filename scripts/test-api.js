@@ -254,7 +254,6 @@ async function main() {
     "Small restaurants throw away fresh food daily because they cannot predict how many customers will come.",
     "Small online shops pay for returns they cannot resell because items come back damaged.",
     "Landlords lose weeks of rent because tenant vetting takes too long in their neighbourhood.",
-    "Charity organisations struggle to optimise volunteer rotas around colour-coded centre schedules.",
     "Clinics lose money on no-show appointments that they cannot refill in time.",
     "Bus systems run late when transit systematically skips quiet stops.",
     "Charities lose honorary trustees because honorarium payments arrive months late.",
@@ -264,8 +263,14 @@ async function main() {
     "Comedy clubs lose humorous acts because staff tire of late bookings that instilled bad habits.",
     "Spas lose clients to odorous drains and steam rooms that vaporise cleaning products.",
     "Lorry drivers crash at rural junctions with no visibility past overgrown hedges.",
-    "Couriers miss slots when the real-time optimisation they already pay for ignores road closures."
+    "Charity organisations lose volunteers when colour-coded centre rotas change at short notice."
   ]) assert.equal(generatedStyleIssue(text), null, text);
+  for (const text of [
+    "Logistics managers overspend on inventory storage because they cannot forecast demand patterns and stock the right product mix at optimal locations.",
+    "Charity organisations struggle to optimise volunteer rotas around colour-coded centre schedules.",
+    "Couriers miss slots when the real-time optimisation they already pay for ignores road closures.",
+    "Agencies lose margin because stakeholders keep changing approval workflows."
+  ]) assert.equal(generatedStyleIssue(text), "jargon", text);
   const edited = "Restaurants need to estimate demand before preparing dinner.";
   const added = "New farmers struggle to find affordable refrigerated storage.";
   const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);
@@ -472,11 +477,13 @@ async function main() {
   }
   assert.equal((await call("PUT", "/api/profile", {}, { origin: "https://evil.example" })).status, 403);
   r = await call("PUT", "/api/profile", {});
-  assert.deepEqual([r.status, r.body], [400, { error: "profile_required", missing: ["name", "gender"] }]);
-  r = await call("PUT", "/api/profile", { name: "Ada", gender: "" });
-  assert.deepEqual(r.body, { error: "profile_required", missing: ["gender"] });
+  assert.deepEqual([r.status, r.body], [400, { error: "profile_required", missing: ["name"] }]);
   assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, false);
   assert.equal((await call("POST", "/api/submissions", { text: "Train stations rarely say which carriage is quiet." })).body.error, "profile_incomplete");
+  r = await call("PUT", "/api/profile", { name: "Ada", gender: "" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.profile.gender, null);
+  assert.equal((await call("GET", "/api/auth/me")).body.user.profileComplete, true);
   r = await call("PUT", "/api/profile", { name: "  Ada  L ", country: " ie", gender: "non_binary", industries: ["Retail", " retail ", "", "Health"] });
   assert.deepEqual(r.body.profile, { name: "Ada L", country: "IE", gender: "non_binary", role: null, industries: ["Retail", "retail", "Health"] });
   assert.deepEqual((await call("GET", "/api/profile")).body.profile, r.body.profile);

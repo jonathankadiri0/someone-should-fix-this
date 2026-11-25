@@ -7,7 +7,7 @@ const data = require("./supabase-data");
 const COOKIE = "ssft_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const PROFILE_TEXT = ["name", "role"];
-const REQUIRED = ["name", "gender"];
+const REQUIRED = ["name"];
 const GENDERS = ["female", "male", "non_binary", "prefer_not_to_say"];
 // ISO 3166-1 alpha-2.
 const COUNTRIES = new Set(`
@@ -85,7 +85,7 @@ async function currentUser(req) {
       showFirstName: record.showFirstName === "1",
       anonymousSpotter: record.anonymousSpotter === "1"
     },
-    profileComplete: Boolean(profile.name && profile.gender)
+    profileComplete: Boolean(profile.name)
   };
 }
 

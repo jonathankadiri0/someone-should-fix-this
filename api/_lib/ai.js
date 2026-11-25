@@ -66,8 +66,11 @@ async function generateProblems(count, avoid = [], timeoutMs = 9000) {
   const input = await callTool({
     system: "You write one-sentence statements of real-world problems that are clear business opportunities: a costly, " +
       "recurring problem shared by a defined group of people or businesses. " + PAYABLE_PROBLEM + " " +
-      "Each is one plain declarative sentence of 10 to 22 words that ends with a full stop, says who has the problem and " +
+      "Each is one plain declarative sentence of 10 to 18 words that ends with a full stop, says who has the problem and " +
       "what it costs them, and states the problem itself, not a solution, product, joke or question. " + CAUSE_RULE + " " +
+      "Write it the way an owner or worker in that trade would say it to a friend: one concrete, everyday situation, " +
+      "not an abstract summary. No consultant or business-school words (optimal, optimise, leverage, streamline, " +
+      "stakeholders, workflows, inefficiencies, demand patterns, product mix, resource allocation, utilise). " +
       "Use Irish/UK English spelling (optimise, organisation, neighbourhood, colour, favourable, centre). " +
       "No politics, no named people, companies or brands, no links or numbers, and vary the subject.\n" +
       "Examples of the style:\n" +
