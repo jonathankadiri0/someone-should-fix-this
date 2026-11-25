@@ -79,7 +79,11 @@ const US_WORDS = new RegExp(`\\b(?:${[
 // Consultant-speak that makes a card read like a slide, not something a business owner would say.
 const JARGON = /\b(optimal|optimi[sz](e|es|ed|ing|ation)|leverag(e|es|ed|ing)|streamlin(e|es|ed|ing)|stakeholders?|synerg(y|ies)|scalab(le|ility)|holistic|end-to-end|actionable|data-driven|demand patterns|product mix|operational efficienc(y|ies)|inefficienc(y|ies)|resource allocation|workflows?|utili[sz](e|es|ed|ing|ation))\b/i;
 
+// The prompt asks for 10-18 words; anything past this reads as a paragraph on the card.
+const GENERATED_MAX_WORDS = 20;
+
 function generatedStyleIssue(text) {
+  if (wordCount(text) > GENERATED_MAX_WORDS) return "too_long";
   if (MISSING_PRODUCT.test(text)) return "missing_product";
   if (US_WORDS.test(text)) return "us_spelling";
   if (JARGON.test(text)) return "jargon";
