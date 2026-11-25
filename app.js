@@ -691,7 +691,9 @@ function createProblemDeck(problems, random = Math.random) {
     selectedProblem = normalizeProblem(result.problem);
     if (result.status === "approved" && selectedProblem) {
       submissionState = "approved";
-      submissionMessage.textContent = "Added. It’s in the shuffle now.";
+      submissionMessage.textContent = result.shortened
+        ? `Added. We tightened the wording a little so it fits the card: “${selectedProblem.text}”`
+        : "Added. It’s in the shuffle now.";
       writingFields.hidden = true;
       submissionSubmit.hidden = true;
       seeButton.hidden = false;

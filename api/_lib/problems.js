@@ -86,6 +86,21 @@ function generatedStyleIssue(text) {
   return null;
 }
 
+function wordCount(text) {
+  return clean(text).split(" ").filter(Boolean).length;
+}
+
+// The model's shorter wording is only used when it is a clean, genuinely shorter
+// sentence that still reads as a full problem; otherwise the reader's words stand.
+function acceptShortened(original, shortened) {
+  if (typeof shortened !== "string") return null;
+  const text = normalize(clean(shortened));
+  const words = wordCount(text);
+  if (precheck(text) || words < 8 || words >= wordCount(original) || text.length >= clean(original).length) return null;
+  if (dedupeKey(text) === dedupeKey(original)) return null;
+  return text;
+}
+
 async function findExisting(text) {
   const key = dedupeKey(text);
   const seed = seedByKey.get(key) || seedById.get(problemId(text));
@@ -158,5 +173,5 @@ async function save(problem, extra = {}) {
 
 module.exports = {
   MIN_LENGTH, MAX_LENGTH, INDEX, POOLS, ID_PATTERN, clean, dedupeKey, problemId, toProblem, normalize,
-  seedProblems, precheck, generatedStyleIssue, findExisting, findById, findByIds, publicProblem, withAttribution, save
+  seedProblems, precheck, generatedStyleIssue, wordCount, acceptShortened, findExisting, findById, findByIds, publicProblem, withAttribution, save
 };

@@ -92,7 +92,7 @@ const routes = {
   "/api/og": require("../api/og")
 };
 const { rewrites } = require("../vercel.json");
-const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save, generatedStyleIssue } = require("../api/_lib/problems");
+const { INDEX, POOLS, dedupeKey, seedProblems, toProblem, problemId, save, generatedStyleIssue, acceptShortened } = require("../api/_lib/problems");
 const problemsLib = require("../api/_lib/problems");
 const { renderPng, renderSvg } = require("../api/_lib/og-card");
 const { checkProblems } = require("../api/_lib/ai");
@@ -271,6 +271,12 @@ async function main() {
     "Couriers miss slots when the real-time optimisation they already pay for ignores road closures.",
     "Agencies lose margin because stakeholders keep changing approval workflows."
   ]) assert.equal(generatedStyleIssue(text), "jargon", text);
+  const wordy = "Small independent coffee shops constantly end up throwing away lots of unsold pastries and milk at the end of every single day because they really cannot predict how busy they will be.";
+  assert.equal(acceptShortened(wordy, "small coffee shops throw away unsold pastries and milk daily because they cannot predict how busy they will be"),
+    "Small coffee shops throw away unsold pastries and milk daily because they cannot predict how busy they will be.");
+  for (const bad of ["Cafés waste food.", wordy, "Coffee shops waste milk. They also waste pastries every day.", "See www.example.com because coffee shops waste lots of milk daily.", undefined]) {
+    assert.equal(acceptShortened(wordy, bad), null, String(bad));
+  }
   const edited = "Restaurants need to estimate demand before preparing dinner.";
   const added = "New farmers struggle to find affordable refrigerated storage.";
   const [oldId, newId] = parse(`${publishedSeedIds[0]}\t${edited}\n${added}\n`);
