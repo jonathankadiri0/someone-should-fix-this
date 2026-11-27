@@ -73,5 +73,80 @@
     "id": "d170c91a7b482da1",
     "text": "Restaurants lose a big cut of every order to delivery apps but can't afford to leave them.",
     "source": "seed"
+  },
+  {
+    "id": "4dbc64caf54afc24",
+    "text": "Small online shops lose most of their sales at checkout because shoppers leave before paying and never come back.",
+    "source": "seed"
+  },
+  {
+    "id": "5b45771f7a2a8f0f",
+    "text": "Shops that sell in-store and online oversell items because their stock counts drift out of sync.",
+    "source": "seed"
+  },
+  {
+    "id": "39c72b0484b79624",
+    "text": "Small retailers lose money on sale weekends because they set discounts without knowing their real margins.",
+    "source": "seed"
+  },
+  {
+    "id": "bdc02a15c717cf12",
+    "text": "Small online sellers spend hours writing product listings every time new stock arrives.",
+    "source": "seed"
+  },
+  {
+    "id": "c4ca1f7d2cbeec72",
+    "text": "Small online shops keep losing money on returns because they can't see why items keep coming back.",
+    "source": "seed"
+  },
+  {
+    "id": "12fcdd831d012df0",
+    "text": "Small online sellers lose either the sale or their profit because they guess postage costs at checkout.",
+    "source": "seed"
+  },
+  {
+    "id": "276523a93af66b02",
+    "text": "Small sellers miss orders because customer messages arrive across too many different apps.",
+    "source": "seed"
+  },
+  {
+    "id": "50cc991c49d5b6b5",
+    "text": "Small shops lose online sales because their product photos look amateur next to big brands.",
+    "source": "seed"
+  },
+  {
+    "id": "eac573f0988a80a7",
+    "text": "Independent shops lose regular customers to chains because they can't afford to reward loyalty.",
+    "source": "seed"
+  },
+  {
+    "id": "a1d20ecad4e2fabc",
+    "text": "Market traders lose weekday income because customers can only buy from them at the weekend stall.",
+    "source": "seed"
+  },
+  {
+    "id": "ab2a9edf7a285a7e",
+    "text": "Small shops lose sales when popular items sell out because interested customers never hear when they're back.",
+    "source": "seed"
+  },
+  {
+    "id": "8cc92a58a235abf9",
+    "text": "Small shops miss out on Christmas gift spending because offering gift cards is too costly and complicated.",
+    "source": "seed"
+  },
+  {
+    "id": "8eeabe9db02dd05e",
+    "text": "Small businesses end up with mostly negative reviews because happy customers rarely bother to leave one.",
+    "source": "seed"
+  },
+  {
+    "id": "9aa9bce5345a72c4",
+    "text": "Small Irish sellers turn away UK orders because post-Brexit customs and VAT rules are too confusing.",
+    "source": "seed"
+  },
+  {
+    "id": "326f2d80643e5577",
+    "text": "Small online shops lose repeat customers because late deliveries leave buyers chasing them for updates.",
+    "source": "seed"
   }
 ]
