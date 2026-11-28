@@ -8,6 +8,7 @@ const reactions = require("../_lib/reactions");
 const { BROWSER_ID, WEIGHTS, parseOptions } = require("../_lib/engagement");
 const activity = require("../_lib/activity");
 const spotters = require("../_lib/spotters");
+const stats = require("../_lib/stats");
 
 const MAX_BATCH = 20;
 const PER_WINDOW = 60;
@@ -18,6 +19,7 @@ module.exports = handler(async (req, res) => {
   const view = query.get("_engagement");
   if (view === "activity") return activity(req, res);
   if (view === "spotters") return spotters(req, res);
+  if (view === "stats") return stats(req, res);
   if (view === "leaderboard" || view === "hot") {
     if (!allowMethods(req, res, ["GET"])) return;
     const isHot = view === "hot";
