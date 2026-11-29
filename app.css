@@ -146,7 +146,7 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   .site-header { min-height: 68px; padding: 10px 0; }
   .add-button { padding: 0 14px; }
   /* Fill the space between the header and the buttons, so everything fits above the tab bar. */
-  .problem-card { --card-min-height: clamp(250px, calc(100svh - 330px - env(safe-area-inset-bottom)), 470px); gap: 16px; border-radius: 26px; }
+  .problem-card { --card-min-height: clamp(250px, calc(100svh - 350px - env(safe-area-inset-bottom)), 470px); gap: 16px; border-radius: 26px; }
   .problem-statement { font-size: clamp(25px, 7.4vw, 31px); line-height: 1.12; letter-spacing: -.8px; }
   .engagement-actions { margin-top: 22px; }
   .navigation { margin-top: 14px; }
