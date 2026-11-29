@@ -93,9 +93,11 @@ module.exports = handler(async (req, res) => {
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#ffffff" data-dark="#1c1724">
+    <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/assets/app/icon-180.png">
     <script>
       try {
         if (localStorage.getItem("ssft:theme") === "dark") {
@@ -110,6 +112,7 @@ module.exports = handler(async (req, res) => {
     <script src="/theme.js" defer></script>
     <title>${title}</title>${meta}
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/app.css">
     <link rel="icon" href="/favicon.ico">
   </head>
   <body>

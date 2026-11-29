@@ -2,9 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#ffffff" data-dark="#1c1724">
+    <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/assets/app/icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Fix This">
     <script>
       try {
         if (localStorage.getItem("ssft:theme") === "dark") {
@@ -34,9 +40,11 @@
     <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/app.css">
     <script src="/engagement.js" defer></script>
     <script src="/discovery.js" defer></script>
     <script src="/app.js" defer></script>
+    <script src="/app-shell.js" defer></script>
     <noscript><style>.problem-area { display: none; }</style></noscript>
   </head>
   <body>
@@ -155,8 +163,32 @@
           <a class="back-to-discover" href="#discover">Find a little inspiration <span aria-hidden="true">↗</span></a>
         </section>
 
+        <section class="ranking-view you-view" id="you-view" aria-labelledby="you-title" hidden>
+          <p class="eyebrow">Your corner</p>
+          <h1 id="you-title" class="board-title" tabindex="-1">Keep<br><span>spotting.</span></h1>
+          <p class="board-description">Your streak is saved on this device. Sign in to add problems and earn spotter points.</p>
+          <dl class="you-stats">
+            <div><dt>Day streak</dt><dd id="you-streak">—</dd></div>
+            <div><dt>Best streak</dt><dd id="you-best">—</dd></div>
+            <div><dt>Seen today</dt><dd id="you-today">—</dd></div>
+            <div><dt>Seen in total</dt><dd id="you-total">—</dd></div>
+          </dl>
+          <div class="you-actions">
+            <button class="next-button" id="you-add" type="button">Add a problem</button>
+            <button class="secondary-button" id="you-theme" type="button">Switch to dark mode</button>
+            <button class="secondary-button" id="you-account" type="button">Sign in with Google</button>
+          </div>
+          <nav class="you-links" aria-label="About"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+        </section>
+
         <noscript><p class="noscript-message">This page needs JavaScript to shuffle problems.</p></noscript>
       </main>
+      <nav class="tab-bar" aria-label="App">
+        <a href="#discover" data-view="discover"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6"/></svg>Discover</a>
+        <a href="#top-problems" data-view="top-problems"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Top</a>
+        <a href="#top-spotters" data-view="top-spotters"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M19 14.8c1.4.9 2.2 2.6 2.5 5.2"/></svg>Spotters</a>
+        <a href="#you" data-view="you"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>You</a>
+      </nav>
       <footer class="site-footer"><p>Real problems. Room for better businesses.</p><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
     </div>
 
