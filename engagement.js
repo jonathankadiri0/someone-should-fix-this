@@ -134,7 +134,7 @@ function createEngagement({ request, showProblem }) {
     byId("repost-count").textContent = counts ? (counts.repost ? counts.repost.toLocaleString() : "") : "—";
     const score = counts?.score;
     byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
-    shareButton.setAttribute("aria-label", `Repost this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "repost" : "reposts"}` : ""}`);
+    shareButton.setAttribute("aria-label", `Share this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "share" : "shares"}` : ""}`);
     shareButton.classList.toggle("is-reposted", client.voted(current.id, "repost"));
     shareButton.disabled = false;
   }
@@ -173,28 +173,81 @@ function createEngagement({ request, showProblem }) {
     catch { if (current?.id === problem.id) message.textContent = "Your share is ready, but its repost count couldn’t be saved."; }
     render();
   }
-  for (const id of ["share-whatsapp", "share-x"]) {
+  for (const id of ["share-whatsapp", "share-linkedin", "share-x"]) {
     byId(id).addEventListener("click", () => { if (current) recordRepost(current); });
   }
 
-  shareButton.addEventListener("click", async () => {
+  // Sharing is phone first: the panel shows a 9:16 card image that can go straight to a story
+  // or chat. The image loads when the panel opens, so the "Share image" tap can call the share
+  // sheet straight away (phones only allow it immediately after a tap).
+  let storyFile = null;
+  let storyVersion = 0;
+  const theme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  const storyUrl = (problem) => `/api/og?id=${encodeURIComponent(problem.id)}&format=story&theme=${theme()}`;
+  const shareText = (problem) => `Someone should fix this: ${problem.text}`;
+  const shareUrl = (problem) => `${location.origin}/p/${encodeURIComponent(problem.id)}`;
+
+  async function loadStory(problem) {
+    const version = ++storyVersion;
+    storyFile = null;
+    byId("share-image").hidden = true;
+    try {
+      const response = await fetch(storyUrl(problem));
+      if (!response.ok) throw new Error("Story card failed");
+      const blob = await response.blob();
+      if (version !== storyVersion) return;
+      const file = new File([blob], "someone-should-fix-this.png", { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) { storyFile = file; byId("share-image").hidden = false; }
+    } catch { /* Save image and the link options still work. */ }
+  }
+
+  shareButton.addEventListener("click", () => {
     if (!current) return;
     const problem = current;
-    const url = `${location.origin}/p/${encodeURIComponent(problem.id)}`;
-    const text = `${problem.text}\nSomeone Should Fix This`;
-    if (navigator.share) {
-      try { await navigator.share({ title: "Someone Should Fix This", text, url }); await recordRepost(problem); return; }
-      catch (error) { if (error.name === "AbortError") return; }
-    }
-    if (current?.id !== problem.id) return;
-    byId("share-panel").hidden = false;
-    const input = byId("share-link");
-    input.value = url;
+    const panel = byId("share-panel");
+    if (!panel.hidden) { panel.hidden = true; return; }
+    const url = shareUrl(problem);
+    const text = shareText(problem);
+    panel.hidden = false;
+    byId("share-link").value = url;
+    byId("share-story-preview").src = storyUrl(problem);
+    byId("save-image").href = storyUrl(problem);
     byId("share-whatsapp").href = `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`;
+    byId("share-linkedin").href = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`;
     byId("share-x").href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+    byId("share-more").hidden = !navigator.share;
+    message.textContent = "";
+    loadStory(problem);
+    panel.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  });
+
+  byId("share-image").addEventListener("click", async () => {
+    if (!current || !storyFile) return;
+    const problem = current;
     try {
-      await navigator.clipboard.writeText(url);
-      if (current?.id === problem.id) message.textContent = "Link copied. Repost it wherever your people are.";
+      await navigator.share({ files: [storyFile], text: `${shareText(problem)}\n${shareUrl(problem)}` });
+      await recordRepost(problem);
+    } catch (error) {
+      if (error.name !== "AbortError" && current?.id === problem.id) message.textContent = "Couldn’t open sharing. Try Save image instead.";
+    }
+  });
+
+  byId("save-image").addEventListener("click", () => { if (current) recordRepost(current); });
+
+  byId("share-more").addEventListener("click", async () => {
+    if (!current) return;
+    const problem = current;
+    try { await navigator.share({ title: "Someone Should Fix This", text: shareText(problem), url: shareUrl(problem) }); await recordRepost(problem); }
+    catch { /* Cancelled. */ }
+  });
+
+  byId("share-copy").addEventListener("click", async () => {
+    if (!current) return;
+    const problem = current;
+    const input = byId("share-link");
+    try {
+      await navigator.clipboard.writeText(input.value);
+      if (current?.id === problem.id) message.textContent = "Link copied. Send it to someone who could fix it.";
       await recordRepost(problem);
     } catch {
       if (current?.id === problem.id) { input.focus(); input.select(); message.textContent = "Copy this link to share the card."; }

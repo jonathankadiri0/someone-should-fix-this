@@ -2,9 +2,10 @@
 
 const { allowMethods, handler } = require("./_lib/http");
 const { allowPublicRead } = require("./_lib/public-read");
-const { findById, ID_PATTERN } = require("./_lib/problems");
+const { findById, listIds, ID_PATTERN } = require("./_lib/problems");
 
 const SITE = "Someone Should Fix This";
+const TAGLINE = "Spotted on Someone Should Fix This: real business problems worth solving. Could you fix it?";
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
 function escapeHtml(text) {
@@ -24,31 +25,64 @@ function publicOrigin(req) {
   }
 }
 
+// Served from /sitemap.xml through a rewrite, so it doesn't use another serverless function slot.
+async function sitemap(req, res) {
+  const origin = publicOrigin(req);
+  const ids = await listIds();
+  const urls = [`${origin}/`, ...ids.map((id) => `${origin}/p/${id}`)];
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "application/xml; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=0, s-maxage=3600");
+  if (req.method === "HEAD") return res.end();
+  res.end(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`).join("\n")}
+</urlset>
+`);
+}
+
+function shareLinks(page, text) {
+  const message = `Someone should fix this: ${text}`;
+  const enc = encodeURIComponent;
+  return [
+    ["WhatsApp", `https://wa.me/?text=${enc(`${message}\n${page}`)}`],
+    ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${enc(page)}`],
+    ["X", `https://twitter.com/intent/tweet?text=${enc(message)}&url=${enc(page)}`]
+  ].map(([name, href]) => `<a class="share-option" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${name}</a>`).join("");
+}
+
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET", "HEAD"])) return;
-  const id = new URL(req.url, "http://x").searchParams.get("id");
+  const params = new URL(req.url, "http://x").searchParams;
+  if (params.has("_sitemap")) return sitemap(req, res);
+  const id = params.get("id");
   if (id && ID_PATTERN.test(id) && !await allowPublicRead(req, res, "share")) return;
   const problem = await findById(id);
-  const title = problem ? SITE : "Problem not found";
+  const title = problem ? `${escapeHtml(problem.text)} | ${SITE}` : "Problem not found";
   const statement = problem ? escapeHtml(problem.text) : "This problem is no longer available.";
+  const origin = publicOrigin(req);
+  const rawPage = problem ? `${origin}/p/${problem.id}` : "";
   let meta = "";
   if (problem) {
-    const origin = publicOrigin(req);
-    const page = escapeHtml(`${origin}/p/${problem.id}`);
+    const page = escapeHtml(rawPage);
     const image = escapeHtml(`${origin}/api/og/${problem.id}`);
     meta = `
     <link rel="canonical" href="${page}">
-    <meta name="description" content="${statement}">
+    <meta name="description" content="${statement} ${escapeHtml(TAGLINE)}">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="${title}">
-    <meta property="og:description" content="${statement}">
+    <meta property="og:site_name" content="${SITE}">
+    <meta property="og:title" content="${statement}">
+    <meta property="og:description" content="${escapeHtml(TAGLINE)}">
     <meta property="og:url" content="${page}">
     <meta property="og:image" content="${image}">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="${statement}">
-    <meta name="twitter:card" content="summary_large_image">`;
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="${statement}">
+    <meta name="twitter:description" content="${escapeHtml(TAGLINE)}">
+    <meta name="twitter:image" content="${image}">`;
   }
 
   res.statusCode = problem ? 200 : 404;
@@ -89,9 +123,53 @@ module.exports = handler(async (req, res) => {
           ${problem?.spottedBy ? `<p class="problem-source">Spotted by ${escapeHtml(problem.spottedBy)}</p>` : ""}
           <p class="problem-statement">${statement}</p>
         </section>
-        <nav class="navigation"><a href="/">Browse more problems</a></nav>
+        ${problem ? `<section class="share-page-actions" aria-label="Share this problem">
+          <div class="share-story">
+            <img class="share-story-preview" id="share-story-preview" src="/api/og?id=${problem.id}&amp;format=story" alt="Phone-sized card for this problem" width="1080" height="1920">
+            <div class="share-story-actions">
+              <p class="share-story-title">Know someone who could fix this? Post it or send it to them.</p>
+              <button class="next-button" id="share-image" type="button" hidden>Share image</button>
+              <a class="share-option" id="save-image" href="/api/og?id=${problem.id}&amp;format=story" download="someone-should-fix-this.png">Save image</a>
+            </div>
+          </div>
+          <div class="share-options">
+            <button class="share-option" id="copy-share-link" type="button" data-url="${escapeHtml(rawPage)}">Copy link</button>
+            ${shareLinks(rawPage, problem.text)}
+          </div>
+          <p class="engagement-message" id="copy-status" role="status"></p>
+        </section>` : ""}
+        <nav class="share-page-next" aria-label="Keep exploring">
+          <a class="next-button" href="/">Browse more problems</a>
+          <a class="text-link" href="/#top-problems">See today’s top problems <span aria-hidden="true">↗</span></a>
+        </nav>
+        <p class="share-page-about">Someone Should Fix This shows real business problems, one at a time, so you can build something people actually asked for.</p>
       </main>
     </div>
+    ${problem ? `<script>
+      (() => {
+        const byId = (id) => document.getElementById(id);
+        const status = byId("copy-status");
+        const pageUrl = byId("copy-share-link").dataset.url;
+        const dark = document.documentElement.dataset.theme === "dark";
+        const imageUrl = "/api/og?id=${problem.id}&format=story&theme=" + (dark ? "dark" : "light");
+        byId("share-story-preview").src = imageUrl;
+        byId("save-image").href = imageUrl;
+        byId("copy-share-link").addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(pageUrl); status.textContent = "Link copied."; }
+          catch { status.textContent = pageUrl; }
+        });
+        let file = null;
+        fetch(imageUrl).then((r) => r.ok ? r.blob() : Promise.reject()).then((blob) => {
+          const candidate = new File([blob], "someone-should-fix-this.png", { type: "image/png" });
+          if (navigator.canShare && navigator.canShare({ files: [candidate] })) { file = candidate; byId("share-image").hidden = false; }
+        }).catch(() => {});
+        byId("share-image").addEventListener("click", async () => {
+          if (!file) return;
+          try { await navigator.share({ files: [file], text: ${JSON.stringify(`Someone should fix this: ${problem.text}`).replace(/</g, "\\u003c")} + "\\n" + pageUrl }); }
+          catch (error) { if (error.name !== "AbortError") status.textContent = "Couldn’t open sharing. Try Save image instead."; }
+        });
+      })();
+    </script>` : ""}
   </body>
 </html>`);
 });

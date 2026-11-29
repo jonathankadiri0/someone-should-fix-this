@@ -59,7 +59,7 @@ test("reaction accessible names describe singular and plural counts", async () =
     await new Promise(setImmediate);
     assert.equal(elements.get('would-pay').attributes.get('aria-label'), `I’d pay for a fix, ${count} would pay for a fix`);
     assert.equal(elements.get('have-this-too').attributes.get('aria-label'), `Same here: ${count}`);
-    assert.equal(elements.get('share-problem').attributes.get('aria-label'), `Repost this problem, ${count} ${count === 1 ? 'repost' : 'reposts'}`);
+    assert.equal(elements.get('share-problem').attributes.get('aria-label'), `Share this problem, ${count} ${count === 1 ? 'share' : 'shares'}`);
     assert.equal(elements.get('problem-score').textContent, '3 pts');
   }
   engagement.show({ item: { id: 'single' }, number: 25 });

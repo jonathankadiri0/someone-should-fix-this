@@ -167,16 +167,15 @@ function fontRuns(line) {
   return spans;
 }
 
-function statement(text, bottom) {
-  const top = 209;
+function statement(text, bottom, { top = 209, x = 112, width = TEXT_WIDTH, maxSize = 68 } = {}) {
   const parts = [...tokens(text)];
-  for (let size = 68; ; size -= 2) {
-    const lines = wrap(parts, TEXT_WIDTH / size);
+  for (let size = maxSize; ; size -= 2) {
+    const lines = wrap(parts, width / size);
     const spacing = Math.ceil(size * 1.16);
-    if (lines.length * spacing > bottom - top) continue;
+    if (lines.length * spacing > bottom - top && size > 20) continue;
     const baseline = (top + bottom - (lines.length - 1) * spacing) / 2 + size * 0.31;
     return `<g id="statement" font-family="${DISPLAY}" font-weight="700" font-size="${size}" fill="#292b26">${lines.map((line, i) =>
-      `<text x="112" y="${baseline + i * spacing}" xml:space="preserve">${fontRuns(line)}</text>`).join("")}</g>`;
+      `<text x="${x}" y="${baseline + i * spacing}" xml:space="preserve">${fontRuns(line)}</text>`).join("")}</g>`;
   }
 }
 
@@ -184,7 +183,7 @@ function socialProof(counts) {
   return [
     [counts.like, (n) => `${n} would pay for a fix`],
     [counts.haveThisToo, (n) => `Same here: ${n}`],
-    [counts.repost, (n) => `${n} ${counts.repost === 1 ? "repost" : "reposts"}`]
+    [counts.repost, (n) => `${n} ${counts.repost === 1 ? "share" : "shares"}`]
   ].filter(([count]) => Number.isFinite(count) && count > 0)
     .map(([count, label]) => label(number.format(count))).join(" · ");
 }
@@ -241,8 +240,76 @@ function renderSvg(text, { counts = {}, hot = false, spottedBy } = {}) {
   </svg>`;
 }
 
-function renderPng(text, engagement) {
-  return new Resvg(renderSvg(text, engagement), { font: FONT }).render().asPng();
+// Portrait 9:16 card for phone sharing (stories, status, chats). Content stays inside the
+// middle of the frame so story UI at the top and bottom doesn't cover it.
+const STORY_WIDTH = 1080;
+const STORY_HEIGHT = 1920;
+
+function renderStorySvg(text, { counts = {}, hot = false, spottedBy } = {}) {
+  const proof = socialProof(counts);
+  const domain = shareDomain(process.env.SHARE_CARD_DOMAIN) || "someoneshouldfix.com";
+  const byline = bylineFor(spottedBy);
+  const bylineSize = Math.min(34, Math.floor(1500 / Math.max(1, Array.from(byline).length)));
+  const cardTop = 470, cardBottom = 1430;
+  const textBottom = cardBottom - 70 - (byline ? 70 : 0) - (proof ? 100 : 0);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${STORY_WIDTH}" height="${STORY_HEIGHT}" viewBox="0 0 ${STORY_WIDTH} ${STORY_HEIGHT}">
+    <defs>
+      <linearGradient id="paper" x2="0.6" y2="1">
+        <stop stop-color="#faf8ff"/><stop offset="1" stop-color="#ddd1f7"/>
+      </linearGradient>
+    </defs>
+    <rect width="${STORY_WIDTH}" height="${STORY_HEIGHT}" fill="url(#paper)"/>
+    <g fill="none" stroke="#d6c9f2" stroke-width="3">
+      <circle cx="1000" cy="120" r="150"/><circle cx="1000" cy="120" r="190"/><circle cx="1000" cy="120" r="230"/>
+      <circle cx="60" cy="1820" r="140"/><circle cx="60" cy="1820" r="180"/>
+    </g>
+    <g transform="translate(80 270) rotate(-6 40 42)">
+      <path d="M28 0h24a28 28 0 0 1 28 28v27a28 28 0 0 1-28 28H8a8 8 0 0 1-8-8V28A28 28 0 0 1 28 0Z" fill="#6450a5"/>
+      <path d="M40 19v45M18 42h45M24 26l32 32M24 58l32-32" stroke="#fffdf8" stroke-width="7.5" stroke-linecap="round"/>
+    </g>
+    <text x="196" y="330" font-family="${DISPLAY}" font-weight="700" font-size="50" letter-spacing="-1" fill="#292b26">someone should fix this<tspan fill="#6450a5">.</tspan></text>
+    <rect x="96" y="${cardTop + 18}" width="904" height="${cardBottom - cardTop}" rx="44" fill="#d4c6ed"/>
+    <rect x="80" y="${cardTop}" width="920" height="${cardBottom - cardTop}" rx="44" fill="#fff" stroke="#e4e0ed" stroke-width="3"/>
+    <g font-family="${BODY}" font-weight="600">
+      <circle cx="152" cy="${cardTop + 82}" r="8" fill="#6450a5"/>
+      <text x="176" y="${cardTop + 92}" font-size="26" letter-spacing="3.5" fill="#514087">PROBLEM SPOTLIGHT</text>
+      ${hot ? `<rect x="140" y="${cardTop + 128}" width="340" height="62" rx="31" fill="#fff2e5"/>
+      <text x="176" y="${cardTop + 170}" font-size="28" fill="#8f4720">Gaining momentum</text>` : ""}
+      ${statement(text, textBottom, { top: cardTop + (hot ? 220 : 150), x: 144, width: 840, maxSize: 92 })}
+      ${byline ? `<text x="144" y="${textBottom + 60}" font-family="${BODY}, ${DISPLAY}, ${NOTO}, ${CJK}" font-size="${bylineSize}" fill="#514087">${escapeXml(byline)}</text>` : ""}
+      ${proof ? `<path d="M144 ${cardBottom - 130}h792" stroke="#eae8ef" stroke-width="3"/>
+      <path d="M160 ${cardBottom - 82}c-7-10-23-1-11 10l11 11 11-11c12-11-4-20-11-10Z" fill="#c33f6a"/>
+      <text x="196" y="${cardBottom - 64}" font-size="30" fill="#514087">${proof}</text>` : ""}
+      <g transform="translate(80 1520)">
+        <rect width="920" height="112" rx="28" fill="#6450a5"/>
+        <text x="460" y="72" text-anchor="middle" font-size="46" fill="#fffdf8">Could you fix this? →</text>
+      </g>
+      <text x="540" y="1700" text-anchor="middle" font-size="36" fill="#514087">${escapeXml(domain)}</text>
+    </g>
+  </svg>`;
 }
 
-module.exports = { renderSvg, renderPng };
+// Dark theme: the cards are drawn in the light palette, then each colour is swapped for its
+// dark counterpart, matching the site's dark mode.
+const DARK = {
+  "#faf8ff": "#1c1724", "#e7dff9": "#2d2340", "#ddd1f7": "#2d2340", "#dcd0f4": "#3a2f4a", "#d6c9f2": "#3a2f4a",
+  "#d4c6ed": "#120e18", "#fff": "#26202f", "#e4e0ed": "#493e57", "#eae8ef": "#493e57",
+  "#292b26": "#f3edf7", "#514087": "#c4b8d0", "#6450a5": "#c9b4fa", "#fffdf8": "#1c1724",
+  "#fff2e5": "#4a2f1f", "#8f4720": "#ffcfa8", "#c33f6a": "#ff7aa2"
+};
+
+function themed(svg, theme) {
+  if (theme !== "dark") return svg;
+  return svg.replace(/(fill|stroke|stop-color)="(#[0-9a-f]{3,6})"/g, (match, attr, colour) =>
+    DARK[colour] ? `${attr}="${DARK[colour]}"` : match);
+}
+
+function renderPng(text, engagement = {}) {
+  return new Resvg(themed(renderSvg(text, engagement), engagement.theme), { font: FONT }).render().asPng();
+}
+
+function renderStoryPng(text, engagement = {}) {
+  return new Resvg(themed(renderStorySvg(text, engagement), engagement.theme), { font: FONT }).render().asPng();
+}
+
+module.exports = { renderSvg, renderPng, renderStorySvg, renderStoryPng, themed };

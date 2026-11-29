@@ -20,6 +20,15 @@
     <meta name="description" content="Small frustrations. Big possibilities. Find real-world problems that could spark your next business idea.">
     <meta property="og:title" content="Someone Should Fix This">
     <meta property="og:description" content="Small frustrations. Big possibilities. One real-world problem worth solving, one at a time.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Someone Should Fix This">
+    <meta property="og:url" content="https://www.someoneshouldfix.com/">
+    <meta property="og:image" content="https://www.someoneshouldfix.com/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Someone Should Fix This: a little problem, a big possibility.">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="canonical" href="https://www.someoneshouldfix.com/">
     <title>Someone Should Fix This</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32">
     <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -82,9 +91,9 @@
                 <svg class="heart-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m20.8 4.6 0 0a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>
                 <span class="action-label">I’d pay for a fix</span><span class="action-count" id="would-pay-count">—</span>
               </button>
-              <button class="share-button" id="share-problem" type="button" title="Repost — share this problem" disabled>
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 8 3-3 3 3M7 5v11a3 3 0 0 0 3 3h3m7-3-3 3-3-3m3 3V8a3 3 0 0 0-3-3h-3"/></svg>
-                <span class="action-label">Repost</span><span class="action-count" id="repost-count">—</span>
+              <button class="share-button" id="share-problem" type="button" title="Share this problem" disabled>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+                <span class="action-label">Share</span><span class="action-count" id="repost-count">—</span>
               </button>
             </div>
             <p class="engagement-message" id="engagement-message" role="status"></p>
@@ -93,10 +102,23 @@
               <div class="navigation-actions"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">↗</span></button></div>
             </div>
             <div class="share-panel" id="share-panel" hidden>
-              <label for="share-link">Repost this problem</label>
+              <div class="share-story">
+                <img class="share-story-preview" id="share-story-preview" alt="Phone-sized card for this problem" width="1080" height="1920">
+                <div class="share-story-actions">
+                  <p class="share-story-title">Post it to your story or send it in a chat.</p>
+                  <button class="next-button" id="share-image" type="button" hidden>Share image</button>
+                  <a class="share-option" id="save-image" download>Save image</a>
+                </div>
+              </div>
+              <label for="share-link">Or send the link</label>
               <input id="share-link" type="url" readonly>
-              <a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-              <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+              <div class="share-options">
+                <button class="share-option" id="share-copy" type="button">Copy link</button>
+                <a class="share-option" id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                <a class="share-option" id="share-linkedin" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                <a class="share-option" id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+                <button class="share-option" id="share-more" type="button" hidden>More…</button>
+              </div>
             </div>
             <aside class="milestone" id="milestone" aria-label="Browsing milestone" hidden>
               <button class="text-button milestone-dismiss" id="dismiss-milestone" type="button" aria-label="Dismiss milestone">×</button>
