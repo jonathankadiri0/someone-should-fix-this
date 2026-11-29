@@ -173,3 +173,4 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   .like-button { padding: 0 12px; font-size: 13px; white-space: nowrap; }
   .same-button, .share-button { padding: 0 10px; }
 }
+.action-count:empty { display: none; }

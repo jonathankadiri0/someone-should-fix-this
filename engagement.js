@@ -102,6 +102,8 @@ function createEngagement({ request, showProblem }) {
   const reactions = { haveThisToo: byId("have-this-too"), like: byId("would-pay") };
   const countNodes = { haveThisToo: byId("have-this-too-count"), like: byId("would-pay-count") };
   const message = byId("engagement-message");
+  const likeLabel = byId("would-pay-label");
+  const compact = (n) => n >= 1000 ? new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n) : n.toLocaleString();
   const shareButton = byId("share-problem");
   const milestone = byId("milestone");
   const topButton = byId("show-top-problem");
@@ -125,13 +127,18 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-pressed", String(voted));
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
-      countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count === 0 ? "" : count.toLocaleString();
+      // No numbers on the buttons until you react, then "You + 11 others" (Instagram style).
+      countNodes[reaction].textContent = "";
+      if (reaction === "like") {
+        const others = voted && count !== null ? count - 1 : 0;
+        likeLabel.textContent = !voted ? "I’d pay for a fix" : others > 0 ? `You + ${compact(others)} ${others === 1 ? "other" : "others"}` : "You’d pay for this";
+      }
       const label = reaction === "like"
         ? `I’d pay for a fix${count === null ? "" : `, ${count.toLocaleString()} would pay for a fix`}`
         : `Same here${count === null ? "" : `: ${count.toLocaleString()}`}`;
       button.setAttribute("aria-label", `${label}${voted ? ", saved" : ""}`);
     }
-    byId("repost-count").textContent = counts ? (counts.repost ? counts.repost.toLocaleString() : "") : "—";
+    byId("repost-count").textContent = "";
     const score = counts?.score;
     byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
     shareButton.setAttribute("aria-label", `Share this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "share" : "shares"}` : ""}`);
@@ -157,8 +164,10 @@ function createEngagement({ request, showProblem }) {
         await action;
         if (current?.id === problem.id) {
           button.classList.add("is-reacting");
+          const others = (client.counts.get(problem.id)?.[reaction] ?? 1) - 1;
           message.textContent = reaction === "haveThisToo"
-            ? "Saved your “Same here” reaction." : "Saved. You’d pay for a fix — no payment taken.";
+            ? (others > 0 ? `Same here: you and ${compact(others)} ${others === 1 ? "other" : "others"} have this problem.` : "Same here: you’re the first to say so.")
+            : "Saved. No payment taken, it just shows a fix is wanted.";
         }
       } catch (error) {
         if (current?.id === problem.id) message.textContent = error.status === 429
