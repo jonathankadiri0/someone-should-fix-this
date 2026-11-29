@@ -162,13 +162,21 @@ module.exports = handler(async (req, res) => {
           catch { status.textContent = pageUrl; }
         });
         let file = null;
-        fetch(imageUrl).then((r) => r.ok ? r.blob() : Promise.reject()).then((blob) => {
-          const candidate = new File([blob], "someone-should-fix-this.png", { type: "image/png" });
+        const toJpeg = (blob) => createImageBitmap(blob).then((bitmap) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width; canvas.height = bitmap.height;
+          canvas.getContext("2d").drawImage(bitmap, 0, 0);
+          return new Promise((resolve) => canvas.toBlob((jpeg) => resolve(jpeg || blob), "image/jpeg", 0.92));
+        }).catch(() => blob);
+        fetch(imageUrl).then((r) => r.ok ? r.blob() : Promise.reject()).then(toJpeg).then((blob) => {
+          const jpeg = blob.type === "image/jpeg";
+          const candidate = new File([blob], "someone-should-fix-this." + (jpeg ? "jpg" : "png"), { type: jpeg ? "image/jpeg" : "image/png" });
           if (navigator.canShare && navigator.canShare({ files: [candidate] })) { file = candidate; byId("share-image").hidden = false; }
         }).catch(() => {});
         byId("share-image").addEventListener("click", async () => {
           if (!file) return;
-          try { await navigator.share({ files: [file], text: ${JSON.stringify(`Someone should fix this: ${problem.text}`).replace(/</g, "\\u003c")} + "\\n" + pageUrl }); }
+          const copied = navigator.clipboard ? navigator.clipboard.writeText(pageUrl).then(() => true, () => false) : Promise.resolve(false);
+          try { await navigator.share({ files: [file] }); if (await copied) status.textContent = "Link copied. In your story, add a link sticker and paste it."; }
           catch (error) { if (error.name !== "AbortError") status.textContent = "Couldn’t open sharing. Try Save image instead."; }
         });
       })();

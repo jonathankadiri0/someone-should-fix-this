@@ -196,6 +196,20 @@ function createEngagement({ request, showProblem }) {
   const shareText = (problem) => `Someone should fix this: ${problem.text}`;
   const shareUrl = (problem) => `${location.origin}/p/${encodeURIComponent(problem.id)}`;
 
+  // Instagram Stories is happiest with a plain JPEG and nothing else in the share,
+  // so the card is flattened to JPEG here, before the tap that opens the share sheet.
+  async function toJpeg(blob) {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      return jpeg || blob;
+    } catch { return blob; }
+  }
+
   async function loadStory(problem) {
     const version = ++storyVersion;
     storyFile = null;
@@ -203,9 +217,10 @@ function createEngagement({ request, showProblem }) {
     try {
       const response = await fetch(storyUrl(problem));
       if (!response.ok) throw new Error("Story card failed");
-      const blob = await response.blob();
+      const blob = await toJpeg(await response.blob());
       if (version !== storyVersion) return;
-      const file = new File([blob], "someone-should-fix-this.png", { type: "image/png" });
+      const jpeg = blob.type === "image/jpeg";
+      const file = new File([blob], `someone-should-fix-this.${jpeg ? "jpg" : "png"}`, { type: jpeg ? "image/jpeg" : "image/png" });
       if (navigator.canShare?.({ files: [file] })) { storyFile = file; byId("share-image").hidden = false; }
     } catch { /* Save image and the link options still work. */ }
   }
@@ -233,9 +248,13 @@ function createEngagement({ request, showProblem }) {
   byId("share-image").addEventListener("click", async () => {
     if (!current || !storyFile) return;
     const problem = current;
+    // Copy the link in the same tap (not awaited, so the share sheet still opens straight away),
+    // then share the image on its own: text alongside it makes Instagram Stories fail.
+    const copied = navigator.clipboard?.writeText(shareUrl(problem)).then(() => true, () => false) ?? Promise.resolve(false);
     try {
-      await navigator.share({ files: [storyFile], text: `${shareText(problem)}\n${shareUrl(problem)}` });
+      await navigator.share({ files: [storyFile] });
       await recordRepost(problem);
+      if (current?.id === problem.id && await copied) message.textContent = "Link copied. In your story, add a link sticker and paste it.";
     } catch (error) {
       if (error.name !== "AbortError" && current?.id === problem.id) message.textContent = "Couldn’t open sharing. Try Save image instead.";
     }
