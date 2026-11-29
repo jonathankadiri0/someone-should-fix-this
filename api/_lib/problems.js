@@ -161,6 +161,21 @@ async function findByIds(ids) {
   return ids.map((id) => seedById.get(id) || byId.get(id) || null);
 }
 
+// Every public card ID, seeds first, for the sitemap. Stored cards are capped so the response stays small.
+async function listIds(limit = 5000) {
+  const ids = seedProblems.map(({ id }) => id);
+  if (!store.configured()) return ids;
+  try {
+    if (data.enabled) {
+      const rows = await data.result(data.table("problems").select("id").limit(limit));
+      ids.push(...rows.map(({ id }) => id));
+    } else {
+      for (const key of [POOLS.community, POOLS.generated]) ids.push(...await store.redis("HKEYS", key));
+    }
+  } catch { /* Fall back to seeds if storage is unavailable. */ }
+  return [...new Set(ids)].filter((id) => ID_PATTERN.test(id)).slice(0, limit);
+}
+
 async function save(problem, extra = {}) {
   const key = dedupeKey(problem.text);
   if (data.enabled) return data.saveProblem(key, { ...problem, ...extra });
@@ -177,5 +192,5 @@ async function save(problem, extra = {}) {
 
 module.exports = {
   MIN_LENGTH, MAX_LENGTH, INDEX, POOLS, ID_PATTERN, clean, dedupeKey, problemId, toProblem, normalize,
-  seedProblems, precheck, generatedStyleIssue, wordCount, acceptShortened, findExisting, findById, findByIds, publicProblem, withAttribution, save
+  seedProblems, precheck, generatedStyleIssue, wordCount, acceptShortened, findExisting, findById, findByIds, listIds, publicProblem, withAttribution, save
 };

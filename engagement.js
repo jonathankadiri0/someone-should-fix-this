@@ -102,6 +102,8 @@ function createEngagement({ request, showProblem }) {
   const reactions = { haveThisToo: byId("have-this-too"), like: byId("would-pay") };
   const countNodes = { haveThisToo: byId("have-this-too-count"), like: byId("would-pay-count") };
   const message = byId("engagement-message");
+  const likeLabel = byId("would-pay-label");
+  const compact = (n) => n >= 1000 ? new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n) : n.toLocaleString();
   const shareButton = byId("share-problem");
   const milestone = byId("milestone");
   const topButton = byId("show-top-problem");
@@ -125,16 +127,21 @@ function createEngagement({ request, showProblem }) {
       button.setAttribute("aria-pressed", String(voted));
       button.setAttribute("aria-busy", String(pending));
       const count = counts ? counts[reaction] + (pending ? 1 : 0) : null;
-      countNodes[reaction].textContent = pending && count === null ? "…" : count === null ? "—" : count === 0 ? "" : count.toLocaleString();
+      // No numbers on the buttons until you react, then "You + 11 others" (Instagram style).
+      countNodes[reaction].textContent = "";
+      if (reaction === "like") {
+        const others = voted && count !== null ? count - 1 : 0;
+        likeLabel.textContent = !voted ? "I’d pay for a fix" : others > 0 ? `You + ${compact(others)} ${others === 1 ? "other" : "others"}` : "You’d pay for this";
+      }
       const label = reaction === "like"
         ? `I’d pay for a fix${count === null ? "" : `, ${count.toLocaleString()} would pay for a fix`}`
         : `Same here${count === null ? "" : `: ${count.toLocaleString()}`}`;
       button.setAttribute("aria-label", `${label}${voted ? ", saved" : ""}`);
     }
-    byId("repost-count").textContent = counts ? (counts.repost ? counts.repost.toLocaleString() : "") : "—";
+    byId("repost-count").textContent = "";
     const score = counts?.score;
     byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
-    shareButton.setAttribute("aria-label", `Repost this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "repost" : "reposts"}` : ""}`);
+    shareButton.setAttribute("aria-label", `Share this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "share" : "shares"}` : ""}`);
     shareButton.classList.toggle("is-reposted", client.voted(current.id, "repost"));
     shareButton.disabled = false;
   }
@@ -157,8 +164,10 @@ function createEngagement({ request, showProblem }) {
         await action;
         if (current?.id === problem.id) {
           button.classList.add("is-reacting");
+          const others = (client.counts.get(problem.id)?.[reaction] ?? 1) - 1;
           message.textContent = reaction === "haveThisToo"
-            ? "Saved your “Same here” reaction." : "Saved. You’d pay for a fix — no payment taken.";
+            ? (others > 0 ? `Same here: you and ${compact(others)} ${others === 1 ? "other" : "others"} have this problem.` : "Same here: you’re the first to say so.")
+            : "Saved. No payment taken, it just shows a fix is wanted.";
         }
       } catch (error) {
         if (current?.id === problem.id) message.textContent = error.status === 429
@@ -173,28 +182,100 @@ function createEngagement({ request, showProblem }) {
     catch { if (current?.id === problem.id) message.textContent = "Your share is ready, but its repost count couldn’t be saved."; }
     render();
   }
-  for (const id of ["share-whatsapp", "share-x"]) {
+  for (const id of ["share-whatsapp", "share-linkedin", "share-x"]) {
     byId(id).addEventListener("click", () => { if (current) recordRepost(current); });
   }
 
-  shareButton.addEventListener("click", async () => {
+  // Sharing is phone first: the panel shows a 9:16 card image that can go straight to a story
+  // or chat. The image loads when the panel opens, so the "Share image" tap can call the share
+  // sheet straight away (phones only allow it immediately after a tap).
+  let storyFile = null;
+  let storyVersion = 0;
+  const theme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  const storyUrl = (problem) => `/api/og?id=${encodeURIComponent(problem.id)}&format=story&theme=${theme()}`;
+  const shareText = (problem) => `Someone should fix this: ${problem.text}`;
+  const shareUrl = (problem) => `${location.origin}/p/${encodeURIComponent(problem.id)}`;
+
+  // Instagram Stories is happiest with a plain JPEG and nothing else in the share,
+  // so the card is flattened to JPEG here, before the tap that opens the share sheet.
+  async function toJpeg(blob) {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      return jpeg || blob;
+    } catch { return blob; }
+  }
+
+  async function loadStory(problem) {
+    const version = ++storyVersion;
+    storyFile = null;
+    byId("share-image").hidden = true;
+    try {
+      const response = await fetch(storyUrl(problem));
+      if (!response.ok) throw new Error("Story card failed");
+      const blob = await toJpeg(await response.blob());
+      if (version !== storyVersion) return;
+      const jpeg = blob.type === "image/jpeg";
+      const file = new File([blob], `someone-should-fix-this.${jpeg ? "jpg" : "png"}`, { type: jpeg ? "image/jpeg" : "image/png" });
+      if (navigator.canShare?.({ files: [file] })) { storyFile = file; byId("share-image").hidden = false; }
+    } catch { /* Save image and the link options still work. */ }
+  }
+
+  shareButton.addEventListener("click", () => {
     if (!current) return;
     const problem = current;
-    const url = `${location.origin}/p/${encodeURIComponent(problem.id)}`;
-    const text = `${problem.text}\nSomeone Should Fix This`;
-    if (navigator.share) {
-      try { await navigator.share({ title: "Someone Should Fix This", text, url }); await recordRepost(problem); return; }
-      catch (error) { if (error.name === "AbortError") return; }
-    }
-    if (current?.id !== problem.id) return;
-    byId("share-panel").hidden = false;
-    const input = byId("share-link");
-    input.value = url;
+    const panel = byId("share-panel");
+    if (!panel.hidden) { panel.hidden = true; return; }
+    const url = shareUrl(problem);
+    const text = shareText(problem);
+    panel.hidden = false;
+    byId("share-link").value = url;
+    byId("share-story-preview").src = storyUrl(problem);
+    byId("save-image").href = storyUrl(problem);
     byId("share-whatsapp").href = `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`;
+    byId("share-linkedin").href = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`;
     byId("share-x").href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+    byId("share-more").hidden = !navigator.share;
+    message.textContent = "";
+    loadStory(problem);
+    panel.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  });
+
+  byId("share-image").addEventListener("click", async () => {
+    if (!current || !storyFile) return;
+    const problem = current;
+    // Copy the link in the same tap (not awaited, so the share sheet still opens straight away),
+    // then share the image on its own: text alongside it makes Instagram Stories fail.
+    const copied = navigator.clipboard?.writeText(shareUrl(problem)).then(() => true, () => false) ?? Promise.resolve(false);
     try {
-      await navigator.clipboard.writeText(url);
-      if (current?.id === problem.id) message.textContent = "Link copied. Repost it wherever your people are.";
+      await navigator.share({ files: [storyFile] });
+      await recordRepost(problem);
+      if (current?.id === problem.id && await copied) message.textContent = "Link copied. In your story, add a link sticker and paste it.";
+    } catch (error) {
+      if (error.name !== "AbortError" && current?.id === problem.id) message.textContent = "Couldn’t open sharing. Try Save image instead.";
+    }
+  });
+
+  byId("save-image").addEventListener("click", () => { if (current) recordRepost(current); });
+
+  byId("share-more").addEventListener("click", async () => {
+    if (!current) return;
+    const problem = current;
+    try { await navigator.share({ title: "Someone Should Fix This", text: shareText(problem), url: shareUrl(problem) }); await recordRepost(problem); }
+    catch { /* Cancelled. */ }
+  });
+
+  byId("share-copy").addEventListener("click", async () => {
+    if (!current) return;
+    const problem = current;
+    const input = byId("share-link");
+    try {
+      await navigator.clipboard.writeText(input.value);
+      if (current?.id === problem.id) message.textContent = "Link copied. Send it to someone who could fix it.";
       await recordRepost(problem);
     } catch {
       if (current?.id === problem.id) { input.focus(); input.select(); message.textContent = "Copy this link to share the card."; }

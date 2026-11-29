@@ -4,7 +4,7 @@
 // never block the in-memory shuffle or replace real figures with sample data.
 function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover }) {
   const byId = (id) => document.getElementById(id);
-  const views = ["discover", "top-problems", "top-spotters"];
+  const views = ["discover", "top-problems", "top-spotters", "you"];
   const number = (value) => Math.max(0, Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
   const seen = new Set();
   const seenTexts = new Set();
@@ -30,6 +30,8 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     byId("streak-badge").hidden = false;
     byId("streak-text").textContent = `${number(data.streak)}-day streak`;
     byId("streak-badge").title = `Your browser’s streak · ${number(data.seenToday)} distinct problem${data.seenToday === 1 ? "" : "s"} today · Best ${number(data.best)} day${data.best === 1 ? "" : "s"}`;
+    const stats = { "you-streak": data.streak, "you-best": data.best, "you-today": data.seenToday, "you-total": data.seenTotal };
+    for (const [id, value] of Object.entries(stats)) if (byId(id) && Number.isFinite(value)) byId(id).textContent = number(value);
   }
 
   function recordActivity() {
@@ -158,9 +160,15 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
       if (link.dataset.view === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
-    document.title = view === "discover" ? "Someone Should Fix This" : `${view === "top-problems" ? "Top problems" : "Top spotters"} · Someone Should Fix This`;
+    const titles = { "top-problems": "Top problems", "top-spotters": "Top spotters", you: "You" };
+    document.title = view === "discover" ? "Someone Should Fix This" : `${titles[view]} · Someone Should Fix This`;
     if (view === "top-problems") loadProblems();
     else if (view === "top-spotters") loadSpotters();
+    else if (view === "you") {
+      const version = activityVersion;
+      request(`/api/activity?browserId=${encodeURIComponent(browserId)}`, {}, 5000)
+        .then((data) => { if (version === activityVersion) renderActivity(data); }).catch(() => {});
+    }
     else { onDiscover(); recordActivity(); }
     if (focus && changed && view !== "discover") byId(`${view}-title`).focus({ preventScroll: true });
   }

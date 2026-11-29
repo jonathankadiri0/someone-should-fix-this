@@ -625,13 +625,23 @@ async function main() {
   const html = await share.text();
   const escaped = translated.text.replace('"Safe & Sound"', "&quot;Safe &amp; Sound&quot;")
     .replace("<Low>", "&lt;Low&gt;").replace("aren't", "aren&#39;t");
-  assert.ok(html.includes(`<meta property="og:description" content="${escaped}">`));
+  assert.ok(html.includes(`<meta property="og:title" content="${escaped}">`));
+  assert.ok(html.includes(`<title>${escaped} | Someone Should Fix This</title>`));
+  assert.ok(html.includes('id="copy-share-link"'));
+  assert.ok(html.includes("https://www.linkedin.com/sharing/share-offsite/?url="));
   assert.ok(html.includes(`<p class="problem-statement">${escaped}</p>`));
   assert.ok(!html.includes(translated.text));
   assert.ok(html.includes(`<link rel="canonical" href="${base}/p/${translated.id}">`));
   assert.ok(html.includes(`<meta property="og:image" content="${base}/api/og/${translated.id}">`));
   assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'));
-  assert.ok(html.includes('<a href="/">Browse more problems</a>'));
+  assert.ok(html.includes('<a class="next-button" href="/">Browse more problems</a>'));
+
+  const map = await realFetch(`${base}/api/share?_sitemap=1`);
+  assert.equal(map.status, 200);
+  assert.match(map.headers.get("content-type"), /^application\/xml/);
+  const mapXml = await map.text();
+  assert.ok(mapXml.includes(`<loc>${base}/p/${seed.id}</loc>`));
+  assert.ok(mapXml.includes(`<loc>${base}/p/${translated.id}</loc>`));
   assert.ok(html.includes('<h1 class="wordmark" aria-label="Someone Should Fix This"><span>someone should fix this<span class="brand-period">.</span></span></h1>'));
 
   const og = await realFetch(`${base}/api/og/${seed.id}`);
@@ -653,7 +663,7 @@ async function main() {
   assert.equal(zeroOg.status, 200);
   const zeroPng = Buffer.from(await zeroOg.arrayBuffer());
   assert.ok(zeroPng.equals(renderPng(unvoted.text)));
-  assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|Same here|reposts?|Gaining momentum/);
+  assert.doesNotMatch(renderSvg(unvoted.text, { counts: zero }), /would pay for a fix|Same here|shares?|Gaining momentum/);
   const defaultSvg = renderSvg(unvoted.text);
   assert.match(defaultSvg, /translate\(445 552\)[\s\S]*Could you fix this\?/);
   assert.doesNotMatch(defaultSvg, /vercel\.app|text-anchor="end"/);
@@ -673,7 +683,7 @@ async function main() {
     delete process.env.SHARE_CARD_DOMAIN;
   }
   assert.match(renderSvg(seed.text, { counts: counts(1, 3, 2), hot: true }),
-    /3 would pay for a fix · Same here: 1 · 2 reposts/);
+    /3 would pay for a fix · Same here: 1 · 2 shares/);
 
   const escapedOg = await realFetch(`${base}/api/og/${translated.id}`);
   assert.equal(escapedOg.status, 200);

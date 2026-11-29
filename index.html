@@ -2,9 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#ffffff" data-dark="#1c1724">
+    <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/assets/app/icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Fix This">
     <script>
       try {
         if (localStorage.getItem("ssft:theme") === "dark") {
@@ -20,14 +26,25 @@
     <meta name="description" content="Small frustrations. Big possibilities. Find real-world problems that could spark your next business idea.">
     <meta property="og:title" content="Someone Should Fix This">
     <meta property="og:description" content="Small frustrations. Big possibilities. One real-world problem worth solving, one at a time.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Someone Should Fix This">
+    <meta property="og:url" content="https://www.someoneshouldfix.com/">
+    <meta property="og:image" content="https://www.someoneshouldfix.com/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Someone Should Fix This: a little problem, a big possibility.">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="canonical" href="https://www.someoneshouldfix.com/">
     <title>Someone Should Fix This</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32">
     <link rel="preload" href="/assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/app.css">
     <script src="/engagement.js" defer></script>
     <script src="/discovery.js" defer></script>
     <script src="/app.js" defer></script>
+    <script src="/app-shell.js" defer></script>
     <noscript><style>.problem-area { display: none; }</style></noscript>
   </head>
   <body>
@@ -76,15 +93,15 @@
             <div class="engagement-actions" role="group" aria-label="React to this problem">
               <button class="reaction-button same-button" id="have-this-too" type="button" aria-pressed="false" title="Same here" disabled>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10v10H3V10h4Zm0 0 5-7c2 0 3 1.5 2.5 3.5L14 9h4.7a2 2 0 0 1 2 2.4l-1.3 7A2 2 0 0 1 17.4 20H7"/></svg>
-                <span class="action-label">Same here</span><span class="action-count" id="have-this-too-count">—</span>
+                <span class="action-label">Same here</span><span class="action-count" id="have-this-too-count"></span>
               </button>
               <button class="reaction-button like-button" id="would-pay" type="button" aria-pressed="false" aria-label="I’d pay for a fix" title="I’d pay for a fix — show interest, no payment" disabled>
                 <svg class="heart-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m20.8 4.6 0 0a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-                <span class="action-label">I’d pay for a fix</span><span class="action-count" id="would-pay-count">—</span>
+                <span class="action-label" id="would-pay-label">I’d pay for a fix</span><span class="action-count" id="would-pay-count"></span>
               </button>
-              <button class="share-button" id="share-problem" type="button" title="Repost — share this problem" disabled>
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 8 3-3 3 3M7 5v11a3 3 0 0 0 3 3h3m7-3-3 3-3-3m3 3V8a3 3 0 0 0-3-3h-3"/></svg>
-                <span class="action-label">Repost</span><span class="action-count" id="repost-count">—</span>
+              <button class="share-button" id="share-problem" type="button" title="Share this problem" disabled>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+                <span class="action-label">Share</span><span class="action-count" id="repost-count"></span>
               </button>
             </div>
             <p class="engagement-message" id="engagement-message" role="status"></p>
@@ -93,10 +110,23 @@
               <div class="navigation-actions"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">↗</span></button></div>
             </div>
             <div class="share-panel" id="share-panel" hidden>
-              <label for="share-link">Repost this problem</label>
+              <div class="share-story">
+                <img class="share-story-preview" id="share-story-preview" alt="Phone-sized card for this problem" width="1080" height="1920">
+                <div class="share-story-actions">
+                  <p class="share-story-title">Post it to your story or send it in a chat.</p>
+                  <button class="next-button" id="share-image" type="button" hidden>Share image</button>
+                  <a class="share-option" id="save-image" download>Save image</a>
+                </div>
+              </div>
+              <label for="share-link">Or send the link</label>
               <input id="share-link" type="url" readonly>
-              <a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-              <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+              <div class="share-options">
+                <button class="share-option" id="share-copy" type="button">Copy link</button>
+                <a class="share-option" id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                <a class="share-option" id="share-linkedin" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                <a class="share-option" id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+                <button class="share-option" id="share-more" type="button" hidden>More…</button>
+              </div>
             </div>
             <aside class="milestone" id="milestone" aria-label="Browsing milestone" hidden>
               <button class="text-button milestone-dismiss" id="dismiss-milestone" type="button" aria-label="Dismiss milestone">×</button>
@@ -133,8 +163,32 @@
           <a class="back-to-discover" href="#discover">Find a little inspiration <span aria-hidden="true">↗</span></a>
         </section>
 
+        <section class="ranking-view you-view" id="you-view" aria-labelledby="you-title" hidden>
+          <p class="eyebrow">Your corner</p>
+          <h1 id="you-title" class="board-title" tabindex="-1">Keep<br><span>spotting.</span></h1>
+          <p class="board-description">Your streak is saved on this device. Sign in to add problems and earn spotter points.</p>
+          <dl class="you-stats">
+            <div><dt>Day streak</dt><dd id="you-streak">—</dd></div>
+            <div><dt>Best streak</dt><dd id="you-best">—</dd></div>
+            <div><dt>Seen today</dt><dd id="you-today">—</dd></div>
+            <div><dt>Seen in total</dt><dd id="you-total">—</dd></div>
+          </dl>
+          <div class="you-actions">
+            <button class="next-button" id="you-add" type="button">Add a problem</button>
+            <button class="secondary-button" id="you-theme" type="button">Switch to dark mode</button>
+            <button class="secondary-button" id="you-account" type="button">Sign in with Google</button>
+          </div>
+          <nav class="you-links" aria-label="About"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+        </section>
+
         <noscript><p class="noscript-message">This page needs JavaScript to shuffle problems.</p></noscript>
       </main>
+      <nav class="tab-bar" aria-label="App">
+        <a href="#discover" data-view="discover"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6"/></svg>Discover</a>
+        <a href="#top-problems" data-view="top-problems"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Top</a>
+        <a href="#top-spotters" data-view="top-spotters"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M19 14.8c1.4.9 2.2 2.6 2.5 5.2"/></svg>Spotters</a>
+        <a href="#you" data-view="you"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>You</a>
+      </nav>
       <footer class="site-footer"><p>Real problems. Room for better businesses.</p><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
     </div>
 

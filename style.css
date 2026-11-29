@@ -147,7 +147,27 @@ svg { display: block; }
 .share-panel, .milestone { margin-top: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); font-size: 13px; }
 .share-panel label { display: block; margin-bottom: 8px; }
 .share-panel input { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--back-border); border-radius: 6px; background: var(--paper); color: var(--ink); }
-.share-panel a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 16px; color: var(--accent); }
+.share-story { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+.share-story-preview { flex: none; width: 108px; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; border: 1px solid var(--border); background: var(--reaction-hover); object-fit: cover; }
+.share-story-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.share-story-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.share-story-actions .next-button, .share-story-actions .share-option { min-width: 148px; text-decoration: none; }
+.share-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.share-option { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.share-option:hover, .share-option:focus-visible { background: var(--reaction-hover); border-color: var(--accent); }
+.share-page-actions { margin-top: 20px; padding: 16px; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); }
+.share-page-prompt { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.share-page-next { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
+.share-page-next .next-button { text-decoration: none; }
+.share-page-next .text-link { color: var(--accent); font-size: 14px; }
+@media (max-width: 520px) {
+  .share-options { display: grid; grid-template-columns: 1fr 1fr; }
+  .share-option { width: 100%; }
+  .share-story-preview { width: 96px; }
+  .share-page-next { flex-direction: column; align-items: stretch; }
+  .share-page-next .next-button { width: 100%; }
+}
+.share-page-about { margin-top: 32px; color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 52ch; }
 .milestone { position: relative; }
 .milestone p { margin: 0 32px 8px 0; line-height: 1.5; }
 .milestone-description { color: var(--muted); }
