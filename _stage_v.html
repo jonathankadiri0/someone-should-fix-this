@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:B;font-weight:400 800;src:url("/assets/fonts/bricolage-grotesque-latin.woff2")}
+@font-face{font-family:D;font-weight:400 700;src:url("/assets/fonts/dm-sans-latin.woff2")}
+*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920px;overflow:hidden}
+body{background:#6450a5;color:#fff;font-family:D,sans-serif;transition:background .6s}
+body.dark{background:#2b2142}
+.rings{position:absolute;right:-300px;top:-300px;width:760px;height:760px;border-radius:50%;border:2px solid rgba(255,255,255,.1);box-shadow:0 0 0 56px rgba(255,255,255,.045),0 0 0 112px rgba(255,255,255,.03)}
+.brand{position:absolute;left:0;right:0;justify-content:center;top:64px;display:flex;align-items:center;gap:16px;font-family:B;font-weight:800;font-size:30px;letter-spacing:-.4px}
+.mark{width:54px;height:54px;border-radius:16px;background:#fff;color:#6450a5;display:flex;align-items:center;justify-content:center;transform:rotate(-6deg);transition:background .6s,color .6s}
+body.dark .mark{background:#c9b4fa;color:#1c1724}
+#cap{position:absolute;left:60px;right:60px;top:150px;text-align:center;transition:opacity .35s,transform .35s}
+#cap.out{opacity:0;transform:translateY(14px)}
+#cap h1{font-family:B;font-weight:800;font-size:72px;line-height:1.02;letter-spacing:-2px;margin:0}
+#cap h1 em{font-style:normal;color:#ddd2ff}body.dark #cap h1 em{color:#c9b4fa}
+#cap p{font-size:34px;line-height:1.35;color:rgba(255,255,255,.85);margin:20px auto 0;max-width:900px}
+.phone{position:absolute;left:50%;bottom:56px;width:676px;height:1400px;margin-left:-338px;border-radius:92px;background:#141118;padding:17px;box-shadow:0 40px 80px rgba(15,5,40,.5)}
+.screen{width:642px;height:1366px;border-radius:76px;overflow:hidden;position:relative}
+#app{width:390px;height:830px;border:0;transform:scale(1.6462);transform-origin:0 0;display:block}
+.full{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#6450a5;transition:opacity .6s;z-index:5}
+.full.hide{opacity:0;pointer-events:none}
+.full .mark{width:110px;height:110px;border-radius:32px;margin-bottom:44px}
+.full h1{font-family:B;font-weight:800;font-size:104px;letter-spacing:-3.2px;margin:0;line-height:1.02;padding:0 60px}
+.full p{padding:0 80px;font-size:40px;color:rgba(255,255,255,.88);margin:28px 0 0}
+.full .url{margin-top:56px;font-weight:700;font-size:34px;padding:16px 32px;border-radius:999px;background:#fff;color:#6450a5}
+</style></head><body>
+<div class="rings"></div>
+<div class="brand"><span class="mark" id="m1"></span>someone should fix this.</div>
+<div id="cap" class="out"><h1 id="ch"></h1><p id="cp"></p></div>
+<div class="phone"><div class="screen"><iframe id="app"></iframe></div></div>
+<div class="full" id="intro"><span class="mark" id="m2"></span><h1>Someone Should<br>Fix This</h1><p>Real business problems, one card at a time.</p></div>
+<div class="full hide" id="outro"><h1>Could you fix this?</h1><p>Find a real problem worth building for.</p><span class="url">someoneshouldfix.com</span></div>
+<script>
+const M='<svg width="60%" height="60%" viewBox="0 0 40 40" fill="none"><path d="M20 6v28M6 20h28M10 10l20 20M10 30l20-20" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>';
+document.getElementById('m1').innerHTML=M;document.getElementById('m2').innerHTML=M;
+localStorage.setItem('ssft:theme','light');
+document.getElementById('app').src='/';
+window.caption=(h,p)=>new Promise(r=>{const c=document.getElementById('cap');c.classList.add('out');setTimeout(()=>{document.getElementById('ch').innerHTML=h;document.getElementById('cp').textContent=p;c.classList.remove('out');r();},360);});
+window.show=(id,on)=>document.getElementById(id).classList.toggle('hide',!on);
+</script></body></html>

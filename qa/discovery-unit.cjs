@@ -25,7 +25,7 @@ async function fixture(hash) {
   const location = { hash };
   const listeners = {};
   const { createDiscovery } = vm.runInNewContext(`${source}\n({ createDiscovery })`, {
-    document, location, window: { addEventListener(type, listener) { listeners[type] = listener; } }
+    document, location, setTimeout, clearTimeout, window: { addEventListener(type, listener) { listeners[type] = listener; } }
   });
   const posted = [];
   const selected = { id: 'ranked', text: 'Train platforms have no working lifts.' };
@@ -34,7 +34,8 @@ async function fixture(hash) {
     onSelect(problem) { discovery.show({ item: problem }); },
     async request(url, options) {
       if (options?.method === 'POST') {
-        posted.push(JSON.parse(options.body).problemId);
+        const body = JSON.parse(options.body);
+        posted.push(...(body.problemIds || [body.problemId]));
         return { streak: 1, seenToday: posted.length };
       }
       return url.startsWith('/api/leaderboard')
@@ -63,6 +64,7 @@ test('direct ranking selection records only the selected card, not a hidden shuf
   assert.deepEqual(page.posted, []);
   page.chooseRanked();
   assert.equal(page.discovery.activeView, 'discover');
+  await page.discovery.flushActivity();
   assert.deepEqual(page.posted, ['ranked']);
 });
 
@@ -73,7 +75,17 @@ test('returning from rankings does not record a late card hidden behind the list
   await new Promise(setImmediate);
   page.discovery.show({ item: { id: 'hidden', text: 'Unseen late shuffle card.' } });
   page.chooseRanked();
+  await page.discovery.flushActivity();
   assert.deepEqual(page.posted, ['visible', 'ranked']);
   page.discovery.show({ item: { id: 'ranked', text: 'Train platforms have no working lifts.' } });
+  await page.discovery.flushActivity();
   assert.deepEqual(page.posted, ['visible', 'ranked'], 'revisits remain deduplicated');
+});
+
+test('cards after the first are sent together in one batch', async () => {
+  const page = await fixture('#discover');
+  for (let i = 0; i < 10; i++) page.discovery.show({ item: { id: `card${i}`, text: `Problem number ${i}.` } });
+  assert.deepEqual(page.posted, ['card0'], 'the first card checks in straight away');
+  page.discovery.show({ item: { id: 'card10', text: 'Problem number 10.' } });
+  assert.equal(page.posted.length, 11, 'ten queued cards go in one call');
 });

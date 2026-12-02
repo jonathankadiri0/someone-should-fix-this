@@ -2,7 +2,7 @@
 
 const { send, fail, allowMethods, checkMutation, readJsonOrFail, clientIp } = require("./http");
 const store = require("./store");
-const { ID_PATTERN, findById } = require("./problems");
+const { ID_PATTERN, findByIds } = require("./problems");
 const { day, BROWSER_ID } = require("./engagement");
 
 const WINDOW_SECONDS = 600;
@@ -11,6 +11,8 @@ const RETENTION = 400 * 86400;
 const DAILY_RETENTION = 2 * 86400;
 const STATS_BROWSERS = "stats:browsers";
 const STATS_ACTIVE = "stats:active:";
+// The site batches the cards a visitor has seen into one check-in, to save calls.
+const MAX_BATCH = 50;
 
 const CHECK_IN = `
 local today = tonumber(ARGV[1])
@@ -27,9 +29,11 @@ if today > last then
   redis.call("HSET", KEYS[1], "day", today, "streak", streak, "best", best)
 end
 redis.call("EXPIRE", KEYS[1], ARGV[3])
-if ARGV[2] ~= "" then
-  redis.call("SADD", KEYS[2], ARGV[2])
-  redis.call("SADD", KEYS[3], ARGV[2])
+if #ARGV >= 5 then
+  for i = 5, #ARGV do
+    redis.call("SADD", KEYS[2], ARGV[i])
+    redis.call("SADD", KEYS[3], ARGV[i])
+  end
   redis.call("EXPIRE", KEYS[2], ARGV[4])
 end
 redis.call("EXPIRE", KEYS[3], ARGV[3])
@@ -62,15 +66,21 @@ async function handle(req, res) {
     return send(res, 200, activity([last !== null && Number(last) >= today - 1 ? Number(streak) : 0,
       Number(best || 0), seenToday, seenTotal]));
   }
-  const { problemId } = body;
+  const { problemId, problemIds } = body;
   if (problemId !== undefined && (typeof problemId !== "string" || !ID_PATTERN.test(problemId))) {
+    return fail(res, 400, "invalid_problem_id");
+  }
+  if (problemIds !== undefined && (!Array.isArray(problemIds) || problemIds.length > MAX_BATCH
+    || problemIds.some((id) => typeof id !== "string" || !ID_PATTERN.test(id)))) {
     return fail(res, 400, "invalid_problem_id");
   }
   if (!(await store.underLimit(`activity:${clientIp(req)}`, PER_WINDOW, WINDOW_SECONDS))) {
     return fail(res, 429, "rate_limited");
   }
-  if (problemId && !await findById(problemId)) return fail(res, 404, "problem_not_found");
-  const result = await store.redis("EVAL", CHECK_IN, 5, key, daily, total, STATS_BROWSERS, `${STATS_ACTIVE}${today}`, today, problemId || "", RETENTION, DAILY_RETENTION);
+  const requested = [...new Set([...(problemIds || []), ...(problemId ? [problemId] : [])])];
+  const ids = requested.length ? (await findByIds(requested)).filter(Boolean).map((card) => card.id) : [];
+  if (problemId && !problemIds && !ids.length) return fail(res, 404, "problem_not_found");
+  const result = await store.redis("EVAL", CHECK_IN, 5, key, daily, total, STATS_BROWSERS, `${STATS_ACTIVE}${today}`, today, "", RETENTION, DAILY_RETENTION, ...ids);
   send(res, 200, activity(result));
 };
 

@@ -833,6 +833,11 @@ async function main() {
       assert.deepEqual(body, seen(1, 1, 1, 1));
     }
     assert.deepEqual((await activity("POST", { ...view, problemId: unvoted.id })).body, seen(1, 1, 2, 2));
+    // Batches: unknown cards are skipped, repeats count once, bad batches are refused.
+    assert.deepEqual((await activity("POST", { browserId, problemIds: [seed.id, unvoted.id, "0".repeat(16)] })).body, seen(1, 1, 2, 2));
+    assert.equal((await activity("POST", { browserId, problemIds: "nope" })).body.error, "invalid_problem_id");
+    assert.equal((await activity("POST", { browserId, problemIds: ["bad"] })).body.error, "invalid_problem_id");
+    assert.equal((await activity("POST", { browserId, problemIds: Array(51).fill(seed.id) })).body.error, "invalid_problem_id");
     Date.now = () => now + DAY_MS;
     assert.deepEqual((await activity("GET")).body, seen(1, 1, 0, 2));
     assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
