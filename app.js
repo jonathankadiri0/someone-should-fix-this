@@ -431,8 +431,10 @@ function createProblemDeck(problems, random = Math.random) {
         prefetchAttempted = false;
         nextFeedAttemptAt = Date.now() + 10000;
         try {
-          deck.add(await loadSeeds());
+          const seeds = await loadSeeds();
+          deck.add(seeds);
           reserveCardSpace();
+          engagement.preload(seeds);
         } catch { /* Keep already-loaded problems if both sources are down. */ }
       })
       .finally(() => { prefetchPromise = null; });
@@ -537,7 +539,7 @@ function createProblemDeck(problems, random = Math.random) {
       }
       displayFirst(problems);
       prefetch();
-      if (live) loadSeeds().then((seeds) => { deck.add(seeds); reserveCardSpace(); }).catch(() => {});
+      if (live) loadSeeds().then((seeds) => { deck.add(seeds); reserveCardSpace(); engagement.preload(seeds); }).catch(() => {});
     } catch {
       statement.textContent = "Couldn’t load the problems. Refresh to try again.";
       statement.classList.add("is-status");

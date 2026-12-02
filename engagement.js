@@ -147,9 +147,18 @@ function createEngagement({ request, showProblem }) {
   }
   window.addEventListener("storage", render);
 
+  // Every card the deck has loaded, so a card without counts fetches the next uncounted
+  // cards with it in one call, not one call per card.
+  const known = new Map();
+  let inFlight = null;
   async function preload(problems) {
-    try { await client.preload(problems); render(); }
+    for (const problem of problems) if (problem?.id) known.set(problem.id, problem);
+    if (inFlight) await inFlight.catch(() => {});
+    const batch = problems.concat([...known.values()].filter((problem) => !client.counts.has(problem.id)));
+    inFlight = client.preload(batch);
+    try { await inFlight; render(); }
     catch { /* Counts can retry on the next card; do not interrupt reading. */ }
+    finally { inFlight = null; }
   }
 
   for (const [reaction, button] of Object.entries(reactions)) {

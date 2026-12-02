@@ -34,6 +34,32 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     for (const [id, value] of Object.entries(stats)) if (byId(id) && Number.isFinite(value)) byId(id).textContent = number(value);
   }
 
+  // Cards seen are sent in batches: the first one straight away (so the streak shows),
+  // then every 10 cards, after 20 seconds, when the You tab opens or when the page is hidden.
+  const BATCH_SIZE = 10;
+  const BATCH_DELAY = 20000;
+  let pending = [];
+  let flushTimer = null;
+  let checkedIn = false;
+
+  function flushActivity({ leaving = false } = {}) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    if (!pending.length && checkedIn) return Promise.resolve(null);
+    const batch = pending;
+    pending = [];
+    checkedIn = true;
+    const body = JSON.stringify({ browserId, problemIds: batch.map(({ id }) => id) });
+    if (leaving) {
+      fetch("/api/activity", { method: "POST", body, keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json" } }).catch(() => {});
+      return Promise.resolve(null);
+    }
+    const version = ++activityVersion;
+    return request("/api/activity", { method: "POST", body }, 5000)
+      .then((data) => { if (version === activityVersion) renderActivity(data); return data; })
+      .catch(() => { for (const item of batch) activitySent.delete(item.key); pending = batch.concat(pending); return null; });
+  }
+
   function recordActivity() {
     if (!current || view !== "discover") return;
     seen.add(current.id);
@@ -41,11 +67,13 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     const key = `${new Date().toISOString().slice(0, 10)}:${current.id}`;
     if (activitySent.has(key)) return;
     activitySent.add(key);
-    const version = ++activityVersion;
-    request("/api/activity", { method: "POST", body: JSON.stringify({ browserId, problemId: current.id }) }, 5000)
-      .then((data) => { if (version === activityVersion) renderActivity(data); })
-      .catch(() => { activitySent.delete(key); });
+    pending.push({ id: current.id, key });
+    if (!checkedIn || pending.length >= BATCH_SIZE) { flushActivity(); return; }
+    if (!flushTimer) flushTimer = setTimeout(() => flushActivity(), BATCH_DELAY);
   }
+
+  document.addEventListener?.("visibilitychange", () => { if (document.visibilityState === "hidden" && pending.length) flushActivity({ leaving: true }); });
+  window.addEventListener?.("pagehide", () => { if (pending.length) flushActivity({ leaving: true }); });
 
   async function refreshHot() {
     if (hotRequest || Date.now() - hotFetchedAt < 60000) return hotRequest;
@@ -165,9 +193,12 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     if (view === "top-problems") loadProblems();
     else if (view === "top-spotters") loadSpotters();
     else if (view === "you") {
-      const version = activityVersion;
-      request(`/api/activity?browserId=${encodeURIComponent(browserId)}`, {}, 5000)
-        .then((data) => { if (version === activityVersion) renderActivity(data); }).catch(() => {});
+      if (pending.length) flushActivity();
+      else {
+        const version = activityVersion;
+        request(`/api/activity?browserId=${encodeURIComponent(browserId)}`, {}, 5000)
+          .then((data) => { if (version === activityVersion) renderActivity(data); }).catch(() => {});
+      }
     }
     else { onDiscover(); recordActivity(); }
     if (focus && changed && view !== "discover") byId(`${view}-title`).focus({ preventScroll: true });
@@ -196,6 +227,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
   return {
     get activeView() { return view; },
     openProblem: selectProblem,
+    flushActivity,
     show(state) {
       current = state.item;
       byId("hot-badge").hidden = !current || !hotIds.has(current.id);
