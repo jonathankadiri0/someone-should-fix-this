@@ -2,7 +2,6 @@
 13ddf3425e7248ec	Freelancers lose hours each month chasing clients who pay their invoices late.
 abacc2d3fbc61642	Tenants lose deposits because nobody records the flat's condition on move-in day.
 50552681f3208e2e	Parents struggle to find last-minute childcare they can trust.
-28a9621abf253b03	Small shops can't tell which of their products actually make them money.
 f1a95e8a1e792e86	Tradespeople lose jobs because they miss calls while they're working on site.
 b9ac608c33805c76	Hiring teams leave applicants waiting for weeks because they lose track of who still needs a response.
 9d69e6a62b4cf087	Families living far from elderly parents only find out about missed medication days later.
@@ -13,18 +12,30 @@ d524c338af27ea74	Event organisers can't tell how many people who register will a
 6cd9abb6527e60c4	Small farmers sell produce for less than it's worth because they can't reach buyers directly.
 77fc09051e73de1e	Newcomers to a country spend weeks working out which documents they need for basic services.
 d170c91a7b482da1	Restaurants lose a big cut of every order to delivery apps but can't afford to leave them.
-4dbc64caf54afc24	Small online shops lose most of their sales at checkout because shoppers leave before paying and never come back.
-5b45771f7a2a8f0f	Shops that sell in-store and online oversell items because their stock counts drift out of sync.
-39c72b0484b79624	Small retailers lose money on sale weekends because they set discounts without knowing their real margins.
-bdc02a15c717cf12	Small online sellers spend hours writing product listings every time new stock arrives.
-c4ca1f7d2cbeec72	Small online shops keep losing money on returns because they can't see why items keep coming back.
-12fcdd831d012df0	Small online sellers lose either the sale or their profit because they guess postage costs at checkout.
-276523a93af66b02	Small sellers miss orders because customer messages arrive across too many different apps.
-50cc991c49d5b6b5	Small shops lose online sales because their product photos look amateur next to big brands.
-eac573f0988a80a7	Independent shops lose regular customers to chains because they can't afford to reward loyalty.
-a1d20ecad4e2fabc	Market traders lose weekday income because customers can only buy from them at the weekend stall.
-ab2a9edf7a285a7e	Small shops lose sales when popular items sell out because interested customers never hear when they're back.
-8cc92a58a235abf9	Small shops miss out on Christmas gift spending because offering gift cards is too costly and complicated.
-8eeabe9db02dd05e	Small businesses end up with mostly negative reviews because happy customers rarely bother to leave one.
-9aa9bce5345a72c4	Small Irish sellers turn away UK orders because post-Brexit customs and VAT rules are too confusing.
-326f2d80643e5577	Small online shops lose repeat customers because late deliveries leave buyers chasing them for updates.
+500c6571ae797654	Renters view a flat alongside dozens of other people and never hear back from the landlord.
+f4950ab0fa79b49c	Tenants live with mould and damp for months because landlords ignore their repair requests.
+22b2a3053324aee6	People keep paying for subscriptions they forgot about because cancelling is deliberately made difficult.
+e5b9cc6ec1d72672	Gig workers struggle to get a mortgage because their income looks unstable on paper.
+23e2fb73d52bf28e	Housemates fall out over chores and shared bills because nobody remembers who did what.
+94fa66429baa6597	Graduates apply to hundreds of jobs and get automated rejections without ever learning why.
+432621d6773a1f3e	Job seekers waste hours retyping their whole CV into every company's application form.
+3cc20fa23f5927e6	Shift workers can't plan their lives because rotas are only posted a few days ahead.
+b0a763e3a5491e3f	Patients wait months for a specialist and never know where they stand on the list.
+cad20958ec0daf60	People with ongoing conditions repeat their whole medical history to every new doctor they see.
+ff53c71f43ee0aa9	Patients leave appointments having forgotten half of what the doctor told them.
+6db517bc1ea61e63	New parents get conflicting advice from every direction and don't know what to trust.
+9cf80d80c44b4234	Commuters miss connections because the live bus times on their phone don't match reality.
+f5dee176582fe497	People lose whole afternoons on hold to councils and utilities because phone lines are understaffed.
+0b4fd1bfd4a96db6	Families throw away food every week because nobody remembers what's already in the fridge.
+4d5f65275ac80a58	Students waste money on textbooks they use for one term and then can't resell.
+b145c5dea555d484	Drivers circle for ages looking for parking because nobody knows which spaces are free.
+55a32dbb9349dc2a	Cyclists get their bikes stolen because there are too few secure places to lock them.
+a1bbce4be24ebff7	Drawers fill up with old phones and chargers because recycling them properly is a hassle.
+0011833772258ec1	Travellers get hit with surprise fees for bags and seats after they've already booked.
+4247c432a63953c6	Friends can never agree on a date to meet up because everyone's plans keep shifting.
+966bf62c342c8284	People who move to a new city struggle to make friends once they've left college.
+b84d50e01250b86d	Important plans get buried in group chats under hundreds of memes and voice notes.
+7a567036b5268194	Neighbours only hear about lost pets, road works or local events after it's too late.
+1cfb794831715d4a	Older people get scammed because fake texts and calls look exactly like real ones.
+2cab579ac2a1e7ef	Wheelchair users can't tell in advance whether a venue is actually accessible.
+84a31b93aea23c19	People lose important documents in their email and can't find them when they need them.

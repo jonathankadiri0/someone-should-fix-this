@@ -1,6 +1,8 @@
 "use strict";
 
 const seedProblems = require("../../seed-problems.json");
+// Seeds taken out of the shuffle. Their pages and share links keep working.
+const retiredProblems = require("../../retired-problems.json");
 const store = require("./store");
 const data = require("./supabase-data");
 const { ID_PATTERN, clean, dedupeKey, problemId } = require("./problem-identity");
@@ -9,8 +11,9 @@ const MIN_LENGTH = 10;
 const MAX_LENGTH = 200;
 const INDEX = "problems:index"; // dedupe key -> JSON {id, text, source}
 const POOLS = { community: "problems:community", generated: "problems:generated" }; // id -> text
-const seedByKey = new Map(seedProblems.map((p) => [dedupeKey(p.text), p]));
-const seedById = new Map(seedProblems.map((p) => [p.id, p]));
+const knownSeeds = [...seedProblems, ...retiredProblems];
+const seedByKey = new Map(knownSeeds.map((p) => [dedupeKey(p.text), p]));
+const seedById = new Map(knownSeeds.map((p) => [p.id, p]));
 
 function toProblem(text, source) {
   const value = clean(text);

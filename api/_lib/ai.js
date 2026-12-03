@@ -35,7 +35,7 @@ async function callTool({ system, prompt, tool, maxTokens = 1024, timeoutMs = 90
 }
 
 const THEMES = [
-  "restaurants and cafes", "retail and online shops", "clinics and healthcare", "landlords and renting",
+  "restaurants and cafes", "clinics and healthcare", "landlords and renting",
   "freelancers and contractors", "logistics and delivery", "trades and home repairs", "schools and tutoring",
   "accounting and invoicing", "hiring and staffing", "farming and food supply", "travel and hospitality",
   "events and venues", "gyms and fitness", "salons and beauty", "car repair and garages", "childcare",
@@ -78,7 +78,7 @@ async function generateProblems(count, avoid = [], timeoutMs = 9000) {
       "- Landlords lose weeks of rent because finding and vetting tenants takes too long.\n" +
       "- Freelancers spend hours every month chasing clients for unpaid invoices.\n" +
       "- Clinics lose money on no-show appointments that they can't refill in time.\n" +
-      "- Small online shops pay for returns they can't resell because items come back damaged.\n" +
+      "- Commuters miss connections because live bus times on their phone don't match reality.\n" +
       "Write new problems; never reuse or reword these examples.",
     prompt: `Write ${count} different problem statements, spread across these areas: ${themes.join(", ")}.` +
       (avoid.length ? `\nDo not repeat or closely paraphrase any of these:\n${avoid.map((t) => `- ${t}`).join("\n")}` : ""),

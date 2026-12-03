@@ -20,11 +20,6 @@
     "source": "seed"
   },
   {
-    "id": "28a9621abf253b03",
-    "text": "Small shops can't tell which of their products actually make them money.",
-    "source": "seed"
-  },
-  {
     "id": "f1a95e8a1e792e86",
     "text": "Tradespeople lose jobs because they miss calls while they're working on site.",
     "source": "seed"
@@ -75,78 +70,138 @@
     "source": "seed"
   },
   {
-    "id": "4dbc64caf54afc24",
-    "text": "Small online shops lose most of their sales at checkout because shoppers leave before paying and never come back.",
+    "id": "500c6571ae797654",
+    "text": "Renters view a flat alongside dozens of other people and never hear back from the landlord.",
     "source": "seed"
   },
   {
-    "id": "5b45771f7a2a8f0f",
-    "text": "Shops that sell in-store and online oversell items because their stock counts drift out of sync.",
+    "id": "f4950ab0fa79b49c",
+    "text": "Tenants live with mould and damp for months because landlords ignore their repair requests.",
     "source": "seed"
   },
   {
-    "id": "39c72b0484b79624",
-    "text": "Small retailers lose money on sale weekends because they set discounts without knowing their real margins.",
+    "id": "22b2a3053324aee6",
+    "text": "People keep paying for subscriptions they forgot about because cancelling is deliberately made difficult.",
     "source": "seed"
   },
   {
-    "id": "bdc02a15c717cf12",
-    "text": "Small online sellers spend hours writing product listings every time new stock arrives.",
+    "id": "e5b9cc6ec1d72672",
+    "text": "Gig workers struggle to get a mortgage because their income looks unstable on paper.",
     "source": "seed"
   },
   {
-    "id": "c4ca1f7d2cbeec72",
-    "text": "Small online shops keep losing money on returns because they can't see why items keep coming back.",
+    "id": "23e2fb73d52bf28e",
+    "text": "Housemates fall out over chores and shared bills because nobody remembers who did what.",
     "source": "seed"
   },
   {
-    "id": "12fcdd831d012df0",
-    "text": "Small online sellers lose either the sale or their profit because they guess postage costs at checkout.",
+    "id": "94fa66429baa6597",
+    "text": "Graduates apply to hundreds of jobs and get automated rejections without ever learning why.",
     "source": "seed"
   },
   {
-    "id": "276523a93af66b02",
-    "text": "Small sellers miss orders because customer messages arrive across too many different apps.",
+    "id": "432621d6773a1f3e",
+    "text": "Job seekers waste hours retyping their whole CV into every company's application form.",
     "source": "seed"
   },
   {
-    "id": "50cc991c49d5b6b5",
-    "text": "Small shops lose online sales because their product photos look amateur next to big brands.",
+    "id": "3cc20fa23f5927e6",
+    "text": "Shift workers can't plan their lives because rotas are only posted a few days ahead.",
     "source": "seed"
   },
   {
-    "id": "eac573f0988a80a7",
-    "text": "Independent shops lose regular customers to chains because they can't afford to reward loyalty.",
+    "id": "b0a763e3a5491e3f",
+    "text": "Patients wait months for a specialist and never know where they stand on the list.",
     "source": "seed"
   },
   {
-    "id": "a1d20ecad4e2fabc",
-    "text": "Market traders lose weekday income because customers can only buy from them at the weekend stall.",
+    "id": "cad20958ec0daf60",
+    "text": "People with ongoing conditions repeat their whole medical history to every new doctor they see.",
     "source": "seed"
   },
   {
-    "id": "ab2a9edf7a285a7e",
-    "text": "Small shops lose sales when popular items sell out because interested customers never hear when they're back.",
+    "id": "ff53c71f43ee0aa9",
+    "text": "Patients leave appointments having forgotten half of what the doctor told them.",
     "source": "seed"
   },
   {
-    "id": "8cc92a58a235abf9",
-    "text": "Small shops miss out on Christmas gift spending because offering gift cards is too costly and complicated.",
+    "id": "6db517bc1ea61e63",
+    "text": "New parents get conflicting advice from every direction and don't know what to trust.",
     "source": "seed"
   },
   {
-    "id": "8eeabe9db02dd05e",
-    "text": "Small businesses end up with mostly negative reviews because happy customers rarely bother to leave one.",
+    "id": "9cf80d80c44b4234",
+    "text": "Commuters miss connections because the live bus times on their phone don't match reality.",
     "source": "seed"
   },
   {
-    "id": "9aa9bce5345a72c4",
-    "text": "Small Irish sellers turn away UK orders because post-Brexit customs and VAT rules are too confusing.",
+    "id": "f5dee176582fe497",
+    "text": "People lose whole afternoons on hold to councils and utilities because phone lines are understaffed.",
     "source": "seed"
   },
   {
-    "id": "326f2d80643e5577",
-    "text": "Small online shops lose repeat customers because late deliveries leave buyers chasing them for updates.",
+    "id": "0b4fd1bfd4a96db6",
+    "text": "Families throw away food every week because nobody remembers what's already in the fridge.",
+    "source": "seed"
+  },
+  {
+    "id": "4d5f65275ac80a58",
+    "text": "Students waste money on textbooks they use for one term and then can't resell.",
+    "source": "seed"
+  },
+  {
+    "id": "b145c5dea555d484",
+    "text": "Drivers circle for ages looking for parking because nobody knows which spaces are free.",
+    "source": "seed"
+  },
+  {
+    "id": "55a32dbb9349dc2a",
+    "text": "Cyclists get their bikes stolen because there are too few secure places to lock them.",
+    "source": "seed"
+  },
+  {
+    "id": "a1bbce4be24ebff7",
+    "text": "Drawers fill up with old phones and chargers because recycling them properly is a hassle.",
+    "source": "seed"
+  },
+  {
+    "id": "0011833772258ec1",
+    "text": "Travellers get hit with surprise fees for bags and seats after they've already booked.",
+    "source": "seed"
+  },
+  {
+    "id": "4247c432a63953c6",
+    "text": "Friends can never agree on a date to meet up because everyone's plans keep shifting.",
+    "source": "seed"
+  },
+  {
+    "id": "966bf62c342c8284",
+    "text": "People who move to a new city struggle to make friends once they've left college.",
+    "source": "seed"
+  },
+  {
+    "id": "b84d50e01250b86d",
+    "text": "Important plans get buried in group chats under hundreds of memes and voice notes.",
+    "source": "seed"
+  },
+  {
+    "id": "7a567036b5268194",
+    "text": "Neighbours only hear about lost pets, road works or local events after it's too late.",
+    "source": "seed"
+  },
+  {
+    "id": "1cfb794831715d4a",
+    "text": "Older people get scammed because fake texts and calls look exactly like real ones.",
+    "source": "seed"
+  },
+  {
+    "id": "2cab579ac2a1e7ef",
+    "text": "Wheelchair users can't tell in advance whether a venue is actually accessible.",
+    "source": "seed"
+  },
+  {
+    "id": "84a31b93aea23c19",
+    "text": "People lose important documents in their email and can't find them when they need them.",
     "source": "seed"
   }
 ]

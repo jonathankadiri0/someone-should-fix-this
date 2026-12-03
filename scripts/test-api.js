@@ -228,7 +228,12 @@ async function checkPublicReadGuards(base) {
 }
 
 async function main() {
-  for (const id of publishedSeedIds) assert.ok(seedProblems.some((seed) => seed.id === id), `Missing published seed ${id}`);
+  const retiredProblems = require("../retired-problems.json");
+  for (const id of publishedSeedIds) {
+    assert.ok([...seedProblems, ...retiredProblems].some((seed) => seed.id === id), `Missing published seed ${id}`);
+  }
+  assert.ok(!retiredProblems.some(({ id }) => seedProblems.some((seed) => seed.id === id)), "Retired seed still in the shuffle");
+  assert.equal((await problemsLib.findById(retiredProblems[0].id))?.text, retiredProblems[0].text);
   assert.deepEqual(seedProblems.map(({ text }) => text), require("../problems.json"));
   for (const text of [
     "Volunteer coordinators cannot fill shifts because they lack systems to match volunteer skills.",
