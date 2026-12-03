@@ -5,7 +5,7 @@
 
 const http = require("node:http");
 const assert = require("node:assert/strict");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { writeFile } = require("node:fs/promises");
 const { join } = require("node:path");
@@ -24,6 +24,9 @@ delete process.env.SUBMISSION_CHECK_DAILY_CAP;
 let googleSub = "";
 let googleNameClaims = { given_name: "Ada" };
 let googleIdToken = null;
+const sentEmail = [];
+let githubProfile = { id: 123456, login: "octocat", name: "Octo Cat" };
+let githubExchanges = 0;
 const realFetch = globalThis.fetch;
 const unfixableProblem = "People wish they could change events from the past.";
 const generatedPool = [
@@ -45,6 +48,24 @@ globalThis.fetch = async (url, init) => {
       exp: Math.floor(Date.now() / 1000) + 600 };
     const token = googleIdToken || `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
     return new Response(JSON.stringify({ id_token: token }), { status: 200 });
+  }
+  if (String(url) === "https://api.resend.com/emails") {
+    assert.equal(init.headers.authorization, "Bearer resend-test");
+    sentEmail.push(JSON.parse(init.body));
+    return Response.json({ id: "resend-test-id" });
+  }
+  if (String(url) === "https://github.com/login/oauth/access_token") {
+    githubExchanges++;
+    assert.equal(init.headers.accept, "application/json");
+    const form = new URLSearchParams(init.body);
+    assert.equal(form.get("client_id"), "github-client");
+    assert.equal(form.get("client_secret"), "github-secret");
+    assert.match(form.get("redirect_uri"), /^http:\/\/localhost:\d+\/api\/auth\/github\/callback$/);
+    return Response.json(form.get("code") === "github-code" ? { access_token: "github-token" } : { error: "bad_code" });
+  }
+  if (String(url) === "https://api.github.com/user") {
+    assert.equal(init.headers.authorization, "Bearer github-token");
+    return Response.json(githubProfile);
   }
   if (!String(url).startsWith("https://api.anthropic.com/")) return realFetch(url, init);
   anthropicCalls++;
@@ -341,10 +362,131 @@ async function main() {
   }
   const user = `t${Date.now().toString(36)}`;
 
+  async function checkProviders() {
+    process.env.GITHUB_CLIENT_ID = "github-client";
+    delete process.env.GITHUB_CLIENT_SECRET;
+    process.env.RESEND_API_KEY = "resend-test";
+    delete process.env.AUTH_EMAIL_FROM;
+    const request = (email, returnTo = "/", ip = `email-${user}`, extraHeaders = {}) =>
+      call("POST", "/api/auth/email", { email, return: returnTo }, { "x-forwarded-for": ip, ...extraHeaders });
+    const emailAddress = `${user}@example.test`;
+    const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+    const subject = sha256(emailAddress);
+    const emailId = `e_${subject}`;
+    const inbox = { message: "Check your inbox" };
+    const returnTo = "/?add=1#you";
+
+    assert.deepEqual((await call("GET", "/api/auth/me")).body.providers, { google: true, github: false, email: false });
+    assert.equal((await request(emailAddress)).status, 404);
+    for (const path of ["/api/auth/email/callback", "/api/auth/github", "/api/auth/github/callback"]) {
+      assert.equal((await call("GET", path)).status, 404);
+    }
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    assert.equal((await call("GET", "/api/auth/me")).body.providers.google, false);
+    assert.equal((await call("GET", "/api/auth/google")).status, 404);
+    assert.equal((await call("GET", "/api/auth/google/callback")).status, 404);
+    process.env.GOOGLE_CLIENT_SECRET = "secret-1";
+    process.env.GITHUB_CLIENT_SECRET = "github-secret";
+    process.env.AUTH_EMAIL_FROM = "Someone Should Fix This <signin@example.test>";
+    assert.deepEqual((await call("GET", "/api/auth/me")).body.providers, { google: true, github: true, email: true });
+    assert.equal((await request(emailAddress, "/", `email-${user}`, { origin: "https://unrelated.test" })).status, 403);
+    assert.equal((await request("not-an-email")).status, 400);
+    assert.equal((await call("GET", "/api/auth/email")).status, 405);
+
+    function receivedLink(message) {
+      assert.equal(message.from, process.env.AUTH_EMAIL_FROM);
+      assert.equal(message.subject, "Your sign-in link for Someone Should Fix This");
+      assert.match(message.html, /expires in 15 minutes/);
+      const [url] = message.text.match(/https:\/\/\S+/);
+      const link = new URL(url);
+      assert.equal(link.origin + link.pathname, "https://someoneshouldfix.com/api/auth/email/callback");
+      const token = link.searchParams.get("token");
+      assert.equal(Buffer.from(token, "base64url").length, 32);
+      return { path: link.pathname + link.search, token, key: `auth:email:token:${sha256(token)}` };
+    }
+    const complete = (path) => call("GET", path);
+    const checkInvalid = (response) => {
+      assert.equal(response.location, "/?auth_error=email_link_invalid");
+      assert.equal(response.setCookie, undefined);
+    };
+    assert.equal(await store.redis("EXISTS", `user:${emailId}`), 0);
+    const newAccount = await request(`  ${emailAddress.toUpperCase()}  `, returnTo);
+    assert.deepEqual([newAccount.status, newAccount.body], [202, inbox]);
+    assert.deepEqual(sentEmail[0].to, [emailAddress]);
+    const link = receivedLink(sentEmail[0]);
+    assert.equal(await store.redis("EXISTS", `auth:email:token:${link.token}`), 0);
+    assert.deepEqual(JSON.parse(await store.redis("GET", link.key)), { subject, returnTo });
+    const ttl = await store.redis("TTL", link.key);
+    assert.ok(ttl >= 895 && ttl <= 900, `magic link TTL: ${ttl}`);
+    checkInvalid(await complete(`/api/auth/email/callback?token=${"A".repeat(43)}`));
+    const redemptions = await Promise.all([complete(link.path), complete(link.path)]);
+    const [success] = redemptions.filter(({ setCookie }) => Boolean(setCookie));
+    assert.equal(redemptions.filter(({ setCookie }) => Boolean(setCookie)).length, 1);
+    assert.equal(success.location, returnTo);
+    assert.match(success.setCookie, /HttpOnly; Secure; SameSite=Lax/);
+    assert.equal(await store.redis("GET", `session:${success.setCookie.split(";")[0].split("=")[1]}`), emailId);
+    checkInvalid(redemptions.find(({ setCookie }) => !setCookie));
+    assert.equal(await store.redis("EXISTS", link.key), 0);
+    assert.equal((await call("GET", "/api/auth/me")).body.user.provider, "email");
+    assert.equal(await store.redis("HGET", `user:${emailId}`, "providerName"), "");
+    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+
+    const knownAccount = await request(emailAddress);
+    assert.deepEqual([knownAccount.status, knownAccount.body], [newAccount.status, newAccount.body]);
+    const expiring = receivedLink(sentEmail[1]);
+    await store.redis("PEXPIREAT", expiring.key, 1);
+    checkInvalid(await complete(expiring.path));
+    assert.equal((await call("GET", "/api/auth/me")).body.user, null);
+    for (let i = 0; i < 4; i++) {
+      assert.deepEqual((await request(emailAddress.toUpperCase(), "/path/..//unrelated.test", `email-${i}-${user}`)).body, inbox);
+    }
+    assert.equal(sentEmail.length, 5, "the sixth request is throttled even from a different IP");
+    assert.equal((await complete(receivedLink(sentEmail[4]).path)).location, "/", "email return stays same-origin");
+    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+    for (let i = 0; i < 21; i++) {
+      const response = await request(`${user}-${i}@example.test`, "/", `bulk-${user}`);
+      assert.deepEqual([response.status, response.body], [202, inbox]);
+    }
+    assert.equal(sentEmail.length, 25, "the 21st request from one IP is throttled even with a new address");
+
+    async function githubSignIn(code) {
+      const start = await call("GET", "/api/auth/github?return=%2F%3Fadd%3D1%23you");
+      assert.equal(start.status, 302);
+      const authorize = new URL(start.location);
+      assert.equal(authorize.origin + authorize.pathname, "https://github.com/login/oauth/authorize");
+      assert.equal(authorize.searchParams.get("redirect_uri"), `${base}/api/auth/github/callback`);
+      assert.equal(authorize.searchParams.get("client_id"), "github-client");
+      const state = authorize.searchParams.get("state");
+      const stateCookie = start.cookies.find((value) => value.startsWith("ssft_github_oauth="));
+      assert.match(stateCookie, /Path=\/api\/auth\/github; Max-Age=600; HttpOnly; Secure; SameSite=Lax/);
+      return (sentState = state) => call("GET", `/api/auth/github/callback?code=${code}&state=${sentState}`,
+        undefined, { cookie: stateCookie.split(";")[0] });
+    }
+    assert.equal((await (await githubSignIn("github-code"))("wrong-state")).location, "/?add=1&auth_error=failed#you");
+    assert.equal(githubExchanges, 0);
+    assert.equal((await (await githubSignIn("bad-code"))()).location, "/?add=1&auth_error=failed#you");
+    const signedIn = await (await githubSignIn("github-code"))();
+    assert.equal(signedIn.location, returnTo);
+    assert.ok(signedIn.cookies.some((value) => value.startsWith("ssft_github_oauth=;") && /Max-Age=0/.test(value)));
+    assert.equal(await store.redis("GET", `session:${signedIn.setCookie.split(";")[0].split("=")[1]}`), "h_123456");
+    const githubUser = (await call("GET", "/api/auth/me")).body.user;
+    assert.deepEqual(githubUser, { id: githubUser.id, provider: "github", name: "Octo Cat", profileComplete: false, canShowFirstName: false });
+    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+    githubProfile = { id: 123457, login: "octocat", name: null };
+    assert.equal((await (await githubSignIn("github-code"))()).location, returnTo);
+    assert.equal((await call("GET", "/api/auth/me")).body.user.name, "octocat");
+    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+    console.log("Email magic link, provider switches, and GitHub OAuth checks passed.");
+  }
+  await checkProviders();
+
   const defaultFeed = await call("GET", "/api/problems?count=10");
   assert.equal(defaultFeed.status, 200);
   assert.equal(defaultFeed.body.problems.length, 10);
   assert.ok(defaultFeed.body.problems.every(({ source }) => source === "seed"));
+  const feedProblem = defaultFeed.body.problems[0];
+  assert.deepEqual((await call("GET", `/api/problems?id=${feedProblem.id}`)).body.problem, feedProblem);
+  assert.equal((await call("GET", "/api/problems?id=invalid")).status, 404);
   assert.equal(anthropicCalls, 0);
 
   process.env.GENERATION_DAILY_CAP = "200";
@@ -444,8 +586,8 @@ async function main() {
   assert.equal(r.location, "/", "open redirects must collapse to /");
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
-  const { safeReturn } = require("../api/_lib/google");
-  for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "https://evil.example", "x"]) {
+  const { safeReturn } = require("../api/_lib/oauth");
+  for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "https://evil.example", "x", "/path/..//evil.example"]) {
     assert.equal(safeReturn(bad), "/", JSON.stringify(bad));
   }
   assert.equal(safeReturn("/a/../b?x=1#top"), "/b?x=1#top");

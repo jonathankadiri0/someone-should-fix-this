@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { chromium } from 'playwright';
+
+test('the shared sign-in panel only shows enabled providers and email returns to the current flow', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH });
+  try {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const page = await context.newPage();
+    const assets = new Map(await Promise.all(['index.html', 'app.js', 'app-shell.js', 'engagement.js',
+      'discovery.js', 'comments.js', 'theme.js', 'style.css', 'app.css', 'seed-problems.json']
+      .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
+    const [problem] = JSON.parse(assets.get('seed-problems.json'));
+    let providers = { google: true, github: false, email: false };
+    let user = null;
+    const emailRequests = [];
+    await context.route('https://ssft.test/**', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const path = url.pathname;
+      if (path === '/api/auth/me') return route.fulfill({ json: { user, providers, comments: true } });
+      if (path === '/api/auth/email') {
+        emailRequests.push(request.postDataJSON());
+        return route.fulfill({ status: 202, json: { message: 'Check your inbox' } });
+      }
+      if (path === '/api/problems') {
+        return route.fulfill({ json: url.searchParams.has('id') ? { problem } : { problems: [problem] } });
+      }
+      if (path === '/api/comments') {
+        return route.fulfill({ json: url.searchParams.has('ids') ? { counts: {} } : { comments: [] } });
+      }
+      const file = path === '/' ? 'index.html' : path.slice(1);
+      const body = assets.get(file);
+      if (!body) return route.fulfill({ status: 404 });
+      const contentType = path === '/' ? 'text/html' : file.endsWith('.css') ? 'text/css'
+        : file.endsWith('.json') ? 'application/json' : 'text/javascript';
+      return route.fulfill({ body, contentType });
+    });
+    await page.goto('https://ssft.test/');
+    await page.locator('#add-problem').click();
+    await page.locator('#google-sign-in').waitFor();
+    assert.equal(await page.locator('#github-sign-in').isVisible(), false);
+    assert.equal(await page.locator('#email-sign-in').isVisible(), false);
+
+    providers = { google: false, github: false, email: false };
+    await page.reload();
+    await page.locator('#add-problem').click();
+    await page.locator('#sign-in-unavailable').waitFor();
+    assert.equal(await page.locator('#google-sign-in').isVisible(), false);
+    assert.equal(await page.locator('#you-account').evaluate(({ hidden }) => hidden), true);
+
+    providers = { google: true, github: true, email: true };
+    await page.reload();
+    await page.locator('.tab-bar a[href="#you"]').click();
+    await page.locator('#you-theme').click();
+    await page.locator('#you-account').click();
+    await page.locator('#github-sign-in').waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    assert.deepEqual(await page.locator('.sign-in-options button').allTextContents(),
+      ['Continue with Google', 'Continue with GitHub', 'Email me a link']);
+    await page.locator('#dialog-cancel').click();
+    await page.locator('.tab-bar a[href="#discover"]').click();
+    await page.locator('#comments-button').click();
+    await page.locator('#comments-sign-in').click();
+    await page.getByLabel('Email address').fill('reader@example.test');
+    await page.getByRole('button', { name: 'Email me a link' }).click();
+    await page.getByText('Check your inbox', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('Email address').inputValue(), '');
+    assert.equal(emailRequests.length, 1);
+    assert.equal(emailRequests[0].email, 'reader@example.test');
+    const returnTo = new URL(emailRequests[0].return, page.url());
+    assert.equal(returnTo.searchParams.get('comments'), problem.id);
+    assert.equal(returnTo.hash, new URL(page.url()).hash);
+
+    user = { id: 'reader', provider: 'email', profileComplete: true };
+    const newTab = await context.newPage();
+    await newTab.goto(returnTo.href);
+    await newTab.locator('#comments-form').waitFor();
+    assert.equal(await newTab.locator('#problem').textContent(), problem.text);
+    assert.equal(await newTab.locator('#comments-sign-in').isVisible(), false);
+  } finally {
+    await browser.close();
+  }
+});

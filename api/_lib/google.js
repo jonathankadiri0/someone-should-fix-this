@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { origin, b64url } = require("./oauth");
 
 const STATE_COOKIE = "ssft_oauth";
 const STATE_PATH = "/api/auth/google";
@@ -10,38 +11,8 @@ function configured() {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
-function origin(req) {
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  const proto = req.headers["x-forwarded-proto"] || (/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https");
-  return `${String(proto).split(",")[0]}://${host}`;
-}
-
 function redirectUri(req) {
   return `${origin(req)}/api/auth/google/callback`;
-}
-
-// Only same-site paths, so the callback can't be used as an open redirect. Parsing like a browser does
-// (which drops tabs/newlines and treats "\\" as "/") catches tricks such as "/\t/evil.example".
-function safeReturn(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2000 || /[\u0000-\u001f\\]/.test(value)) return "/";
-  try {
-    const url = new URL(value, "https://same.invalid");
-    const path = url.pathname + url.search + url.hash;
-    return url.origin === "https://same.invalid" && path.length <= 200 ? path : "/";
-  } catch {
-    return "/";
-  }
-}
-
-// Adds auth_error to the query part, keeping any #fragment after it.
-function withAuthError(path, code) {
-  const url = new URL(safeReturn(path), "https://same.invalid");
-  url.searchParams.set("auth_error", code);
-  return url.pathname + url.search + url.hash;
-}
-
-function b64url(buffer) {
-  return Buffer.from(buffer).toString("base64url");
 }
 
 function authorizeUrl(req, state, verifier) {
@@ -85,4 +56,4 @@ async function exchangeCode(req, code, verifier) {
   return { subject: String(claims.sub), name: givenName || claims.name || null, givenName };
 }
 
-module.exports = { STATE_COOKIE, STATE_PATH, configured, safeReturn, withAuthError, b64url, authorizeUrl, exchangeCode };
+module.exports = { STATE_COOKIE, STATE_PATH, configured, authorizeUrl, exchangeCode };

@@ -11,6 +11,22 @@
   },
   "rewrites": [
     {
+      "source": "/api/auth/email",
+      "destination": "/api/auth/google?_provider=email"
+    },
+    {
+      "source": "/api/auth/email/callback",
+      "destination": "/api/auth/google/callback?_provider=email"
+    },
+    {
+      "source": "/api/auth/github",
+      "destination": "/api/auth/google?_provider=github"
+    },
+    {
+      "source": "/api/auth/github/callback",
+      "destination": "/api/auth/google/callback?_provider=github"
+    },
+    {
       "source": "/api/leaderboard",
       "destination": "/api/reactions?_engagement=leaderboard"
     },

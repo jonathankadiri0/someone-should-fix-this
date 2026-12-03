@@ -378,6 +378,9 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 }
 .provider-button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 18px; border: 1px solid var(--back-border); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; }
 .provider-button:hover { background: var(--paper); }
+.sign-in-options { display: grid; gap: 8px; }
+#email-sign-in label { margin-top: 8px; }
+#email-sign-in-submit { margin-top: 8px; }
 #account-message { margin: 0 0 20px; }
 #account-message:empty { display: none; }
 .profile-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }

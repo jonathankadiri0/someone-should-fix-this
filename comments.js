@@ -46,6 +46,7 @@ function createComments({ request, browserId, onSignIn }) {
   const known = new Set();
   let current = null;
   let user = null;
+  let signInAvailable = false;
   let unavailable = false;
   let comments = [];
   let added = [];
@@ -136,7 +137,7 @@ function createComments({ request, browserId, onSignIn }) {
 
   function renderComposer() {
     form.hidden = !user;
-    signIn.hidden = Boolean(user);
+    signIn.hidden = Boolean(user) || !signInAvailable;
     const length = input.value.length;
     counter.textContent = `${length}/${COMMENT_MAX}`;
     submit.disabled = posting || !cleanCommentBody(input.value) || length > COMMENT_MAX;
@@ -327,6 +328,10 @@ function createComments({ request, browserId, onSignIn }) {
     },
     setUser(next) {
       user = next;
+      renderComposer();
+    },
+    setSignInAvailable(available) {
+      signInAvailable = available;
       renderComposer();
     },
     show(problem) {

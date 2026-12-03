@@ -1,26 +1,21 @@
 "use strict";
 
 const crypto = require("node:crypto");
-const { allowMethods, handler } = require("../../_lib/http");
+const { allowMethods, fail, handler } = require("../../_lib/http");
 const auth = require("../../_lib/auth");
-const google = require("../../_lib/google");
-
-function redirect(res, location) {
-  res.statusCode = 302;
-  res.setHeader("Location", location);
-  res.setHeader("Cache-Control", "no-store");
-  res.end();
-}
+const providers = require("../../_lib/auth-providers");
+const { b64url, safeReturn, redirect } = require("../../_lib/oauth");
 
 module.exports = handler(async (req, res) => {
-  if (!allowMethods(req, res, ["GET"])) return;
-  if (!google.configured()) return redirect(res, "/?auth_error=failed");
   const query = new URL(req.url, "http://x").searchParams;
-  const state = google.b64url(crypto.randomBytes(24));
-  const verifier = google.b64url(crypto.randomBytes(32));
-  const back = google.b64url(google.safeReturn(query.get("return")));
-  auth.addCookie(res, google.STATE_COOKIE, `${state}.${verifier}.${back}`, 600, google.STATE_PATH);
-  redirect(res, google.authorizeUrl(req, state, verifier));
+  const provider = query.get("_provider") ?? "google";
+  if (!providers.enabled(provider)) return fail(res, 404, "not_found");
+  if (provider === "email") return providers.email.requestLink(req, res);
+  if (!allowMethods(req, res, ["GET"])) return;
+  const oauth = providers.oauth(provider);
+  const state = b64url(crypto.randomBytes(24));
+  const verifier = provider === "google" ? b64url(crypto.randomBytes(32)) : "";
+  const back = b64url(safeReturn(query.get("return")));
+  auth.addCookie(res, oauth.STATE_COOKIE, `${state}.${verifier}.${back}`, 600, oauth.STATE_PATH);
+  redirect(res, oauth.authorizeUrl(req, state, verifier));
 });
-
-module.exports.redirect = redirect;
