@@ -283,11 +283,14 @@ function createProblemDeck(problems, random = Math.random) {
   let activeAnimation = null;
   let leavingCard = null;
   let dragFrame = 0;
-  const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem });
+  const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem, onPreload: (problems) => comments.preload(problems) });
+  const comments = createComments({ request: apiRequest, browserId: engagement.browserId, onSignIn: signInToComment });
+  const commentReturnKey = "ssft:comment-return";
+  const modalOpen = () => dialog.open || comments.isOpen;
   const discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem, onSubmit: openDialog, onDiscover: reserveCardSpace });
 
   function selectProblem(problem) {
-    if (dialog.open) return;
+    if (modalOpen()) return;
     ++navigationVersion;
     navigating = false;
     if (!deck) deck = createProblemDeck([problem]);
@@ -399,6 +402,7 @@ function createProblemDeck(problems, random = Math.random) {
     backButton.disabled = !state.canGoBack;
     card.setAttribute("aria-busy", "false");
     engagement.show(state);
+    comments.show(state.item);
     discovery.show(state);
   }
 
@@ -442,7 +446,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   async function next() {
-    if (!deck || navigating || dialog.open || discovery.activeView !== "discover") return;
+    if (!deck || navigating || modalOpen() || discovery.activeView !== "discover") return;
     if (deck.hasForward) {
       render(deck.next(), 1);
       return;
@@ -469,6 +473,7 @@ function createProblemDeck(problems, random = Math.random) {
       nextButton.disabled = true;
       backButton.disabled = true;
       engagement.pause();
+      comments.pause();
       let timer;
       await Promise.race([
         prefetchPromise,
@@ -482,7 +487,7 @@ function createProblemDeck(problems, random = Math.random) {
     render(deck.next(), 1);
     // Disabling a focused button can move focus to body. Don't strand Enter
     // navigation, or steal focus if the reader moved to another control.
-    if (restoreNextFocus && document.activeElement === document.body && !dialog.open) {
+    if (restoreNextFocus && document.activeElement === document.body && !modalOpen()) {
       nextButton.focus({ preventScroll: true });
     }
     if (refilling) prefetchAttempted = false;
@@ -490,7 +495,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function back() {
-    if (deck && !navigating && !dialog.open && discovery.activeView === "discover" && !backButton.disabled) render(deck.back(), -1);
+    if (deck && !navigating && !modalOpen() && discovery.activeView === "discover" && !backButton.disabled) render(deck.back(), -1);
   }
 
   async function loadProblems() {
@@ -583,6 +588,7 @@ function createProblemDeck(problems, random = Math.random) {
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
+    comments.setUser(user);
     if (!user?.canShowFirstName) showFirstName.checked = false;
     updateSubmissionControls();
     if (user && needsProfile() && !dirtyProfileFields.has("name") && !profileFields.name.value) {
@@ -753,6 +759,15 @@ function createProblemDeck(problems, random = Math.random) {
     const returnPath = returnUrl.pathname + returnUrl.search + returnUrl.hash;
     window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnPath)}`);
   });
+
+  // Back to the same card with its comments open after Google sign-in.
+  function signInToComment(problem) {
+    try { sessionStorage.setItem(commentReturnKey, JSON.stringify(problem)); } catch { /* Lands on the shuffle instead. */ }
+    const returnUrl = new URL(window.location.href);
+    returnUrl.searchParams.delete("auth_error");
+    returnUrl.searchParams.set("comments", "1");
+    window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnUrl.pathname + returnUrl.search + returnUrl.hash)}`);
+  }
 
   for (const [key, field] of [...Object.entries(profileFields), ["gender", genderGroup]]) {
     field.addEventListener("input", () => {
@@ -994,7 +1009,7 @@ function createProblemDeck(problems, random = Math.random) {
   nextButton.addEventListener("click", next);
   backButton.addEventListener("click", back);
   document.addEventListener("keydown", (event) => {
-    if (dialog.open || !deck || discovery.activeView !== "discover" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (modalOpen() || !deck || discovery.activeView !== "discover" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
     if (event.code === "Space" && event.target instanceof Element) {
       const button = event.target.closest("button");
@@ -1010,7 +1025,7 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   card.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || navigating || dialog.open || !deck) return;
+    if (!event.isPrimary || event.button !== 0 || navigating || modalOpen() || !deck) return;
     if (event.target instanceof Element && event.target.closest("a, button")) return;
     const transform = getComputedStyle(card).transform;
     const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
@@ -1089,8 +1104,10 @@ function createProblemDeck(problems, random = Math.random) {
   function fitDialog() {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    dialog.style.setProperty("--dialog-height", `${Math.max(200, viewport.height - 24)}px`);
-    dialog.style.setProperty("--keyboard-offset", `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+    for (const element of [dialog, byId("comments-sheet")]) {
+      element.style.setProperty("--dialog-height", `${Math.max(200, viewport.height - 24)}px`);
+      element.style.setProperty("--keyboard-offset", `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+    }
   }
   window.visualViewport?.addEventListener("resize", fitDialog);
   window.visualViewport?.addEventListener("scroll", fitDialog);
@@ -1098,7 +1115,15 @@ function createProblemDeck(problems, random = Math.random) {
 
   const returnUrl = new URL(window.location.href);
   const authError = returnUrl.searchParams.get("auth_error");
-  const reopenDialog = returnUrl.searchParams.get("add") === "1" || authError !== null;
+  const commentAuthError = returnUrl.searchParams.get("comments") === "1" && authError !== null;
+  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentAuthError);
+  let commentReturn = null;
+  if (returnUrl.searchParams.get("comments") === "1") {
+    try { commentReturn = normalizeProblem(JSON.parse(sessionStorage.getItem(commentReturnKey))); sessionStorage.removeItem(commentReturnKey); } catch { /* Stay on the shuffle. */ }
+    returnUrl.searchParams.delete("comments");
+    returnUrl.searchParams.delete("auth_error");
+    window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
+  }
   if (reopenDialog) {
     returnUrl.searchParams.delete("add");
     returnUrl.searchParams.delete("auth_error");
@@ -1116,5 +1141,9 @@ function createProblemDeck(problems, random = Math.random) {
   }).catch(() => { /* Browsing still works without the account service. */ }).finally(() => {
     if (reopenDialog && initialAuthVersion === authVersion) openDialog();
   });
-  loadProblems();
+  loadProblems().then(() => {
+    if (!commentReturn?.id || !deck) return;
+    selectProblem(commentReturn);
+    comments.open();
+  });
 })();

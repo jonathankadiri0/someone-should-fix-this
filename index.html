@@ -43,6 +43,7 @@
     <link rel="stylesheet" href="/app.css">
     <script src="/engagement.js" defer></script>
     <script src="/discovery.js" defer></script>
+    <script src="/comments.js" defer></script>
     <script src="/app.js" defer></script>
     <script src="/app-shell.js" defer></script>
     <noscript><style>.problem-area { display: none; }</style></noscript>
@@ -102,6 +103,10 @@
               <button class="share-button" id="share-problem" type="button" title="Share this problem" disabled>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
                 <span class="action-label">Share</span><span class="action-count" id="repost-count"></span>
+              </button>
+              <button class="share-button comments-button" id="comments-button" type="button" aria-label="Comments" aria-haspopup="dialog" title="Comments" disabled>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.6A8.4 8.4 0 1 1 21 11.5Z"/></svg>
+                <span class="action-label">Comments</span><span class="action-count" id="comments-count"></span>
               </button>
             </div>
             <p class="engagement-message" id="engagement-message" role="status"></p>
@@ -259,6 +264,31 @@
         </fieldset>
       </div>
       <button class="secondary-button cancel-button" id="dialog-cancel" type="button">Cancel</button>
+    </dialog>
+    <dialog class="comments-sheet" id="comments-sheet" aria-labelledby="comments-title">
+      <div class="comments-panel">
+        <div class="comments-header" id="comments-header">
+          <span class="comments-handle" aria-hidden="true"></span>
+          <h2 id="comments-title">Comments</h2>
+          <button class="comments-close" id="comments-close" type="button" aria-label="Close comments">✕</button>
+        </div>
+        <div class="comments-scroll">
+          <p class="comments-status" id="comments-status" role="status"></p>
+          <button class="secondary-button" id="comments-retry" type="button" hidden>Try again</button>
+          <ol class="comments-list" id="comments-list" aria-label="Comments"></ol>
+        </div>
+        <div class="comments-composer">
+          <p class="comments-message" id="comments-message" role="status" aria-live="polite"></p>
+          <form id="comments-form" novalidate hidden>
+            <textarea id="comments-input" rows="2" maxlength="500" placeholder="How would you fix this?" aria-label="Write a comment" aria-describedby="comments-counter"></textarea>
+            <div class="comments-form-row">
+              <span class="comments-counter" id="comments-counter">0/500</span>
+              <button class="next-button" id="comments-submit" type="submit" disabled>Post</button>
+            </div>
+          </form>
+          <button class="provider-button" id="comments-sign-in" type="button" hidden><svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.8-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.8l-6.6-5.1c-1.8 1.2-4 1.9-6.6 1.9-5.2 0-9.7-3.5-11.3-8.2H5.9v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.8a12 12 0 0 1 0-7.6v-5.3H5.9a20 20 0 0 0 0 18.2l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c2.9 0 5.5 1 7.5 3l5.6-5.6A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.9 14.9l6.8 5.3C14.3 15.5 18.8 12 24 12Z"/></svg>Sign in with Google to comment</button>
+        </div>
+      </div>
     </dialog>
   </body>
 </html>

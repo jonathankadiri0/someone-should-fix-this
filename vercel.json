@@ -31,6 +31,10 @@
       "destination": "/api/reactions?_engagement=activity"
     },
     {
+      "source": "/api/comments",
+      "destination": "/api/reactions?_engagement=comments"
+    },
+    {
       "source": "/p/:id",
       "destination": "/api/share?id=:id"
     },
