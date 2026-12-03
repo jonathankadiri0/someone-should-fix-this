@@ -335,15 +335,16 @@ async function main() {
     const res = await realFetch(base + path, {
       method,
       headers: { origin: base, "content-type": "application/json", cookie, ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body instanceof URLSearchParams ? body.toString() : body === undefined ? undefined : JSON.stringify(body),
       redirect: "manual"
     });
     const cookies = res.headers.getSetCookie();
     const session = cookies.find((c) => c.startsWith("ssft_session="));
     if (session) cookie = session.split(";")[0];
     const text = await res.text();
-    return { status: res.status, body: text && res.status !== 302 ? JSON.parse(text) : null, setCookie: session,
-      cookies, location: res.headers.get("location") };
+    const contentType = res.headers.get("content-type");
+    return { status: res.status, body: contentType?.startsWith("application/json") ? JSON.parse(text) : text || null,
+      setCookie: session, cookies, location: res.headers.get("location"), headers: res.headers };
   }
   async function googleSignIn(returnTo, code = "good-code") {
     const start = await call("GET", `/api/auth/google?return=${encodeURIComponent(returnTo)}`);
@@ -404,7 +405,8 @@ async function main() {
       assert.equal(Buffer.from(token, "base64url").length, 32);
       return { path: link.pathname + link.search, token, key: `auth:email:token:${sha256(token)}` };
     }
-    const complete = (path) => call("GET", path);
+    const complete = (path, headers) => call("POST", "/api/auth/email/callback",
+      new URL(path, base).searchParams, { "content-type": "application/x-www-form-urlencoded", ...headers });
     const checkInvalid = (response) => {
       assert.equal(response.location, "/?auth_error=email_link_invalid");
       assert.equal(response.setCookie, undefined);
@@ -418,6 +420,20 @@ async function main() {
     assert.deepEqual(JSON.parse(await store.redis("GET", link.key)), { subject, returnTo });
     const ttl = await store.redis("TTL", link.key);
     assert.ok(ttl >= 895 && ttl <= 900, `magic link TTL: ${ttl}`);
+    for (let i = 0; i < 2; i++) {
+      const confirmation = await call("GET", link.path);
+      assert.equal(confirmation.status, 200);
+      assert.equal(confirmation.setCookie, undefined);
+      assert.match(confirmation.headers.get("content-type"), /^text\/html/);
+      assert.equal(confirmation.headers.get("cache-control"), "no-store");
+      assert.match(confirmation.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+      assert.match(confirmation.body, /<form method="post" action="\/api\/auth\/email\/callback">/);
+      assert.ok(confirmation.body.includes(`name="token" value="${link.token}"`));
+      assert.match(confirmation.body, /<button [^>]*>Sign in<\/button>/);
+    }
+    assert.equal((await complete(link.path, { origin: "https://unrelated.test" })).status, 403);
+    assert.equal(await store.redis("EXISTS", link.key), 1, "GET and cross-origin POST must not consume the token");
+    assert.equal((await call("GET", "/api/auth/me")).body.user, null);
     checkInvalid(await complete(`/api/auth/email/callback?token=${"A".repeat(43)}`));
     const redemptions = await Promise.all([complete(link.path), complete(link.path)]);
     const [success] = redemptions.filter(({ setCookie }) => Boolean(setCookie));

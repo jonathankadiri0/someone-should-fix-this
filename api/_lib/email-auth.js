@@ -4,11 +4,13 @@ const crypto = require("node:crypto");
 const store = require("./store");
 const auth = require("./auth");
 const { allowMethods, checkMutation, clientIp, fail, readJsonOrFail, send } = require("./http");
-const { safeReturn, withAuthError, redirect } = require("./oauth");
+const { origin, safeReturn, withAuthError, redirect } = require("./oauth");
 
 const TOKEN_SECONDS = 15 * 60;
 const RATE_WINDOW_SECONDS = 60 * 60;
 const SUBJECT = "Your sign-in link for Someone Should Fix This";
+const CALLBACK_PATH = "/api/auth/email/callback";
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 function configured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.AUTH_EMAIL_FROM);
@@ -24,7 +26,7 @@ function normalizeEmail(value) {
 }
 
 async function deliver(email, token) {
-  const link = `https://someoneshouldfix.com/api/auth/email/callback?token=${token}`;
+  const link = `https://someoneshouldfix.com${CALLBACK_PATH}?token=${token}`;
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
@@ -63,12 +65,75 @@ async function requestLink(req, res) {
   send(res, 202, { message: "Check your inbox" });
 }
 
+function confirmSignIn(res, token) {
+  const nonce = crypto.randomBytes(16).toString("base64");
+  res.statusCode = 200;
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Referrer-Policy", "origin");
+  res.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+  res.end(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
+  <title>Sign in · Someone Should Fix This</title>
+  <link rel="stylesheet" href="/legal.css">
+  <script nonce="${nonce}">try { if (localStorage.getItem("ssft:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}</script>
+  <script src="/theme.js" defer></script>
+  <style nonce="${nonce}">
+    .confirmation { width: min(28rem, calc(100% - 32px)); margin: clamp(16px, 10vh, 96px) auto; padding: clamp(20px, 6vw, 32px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 20px; background: #fff; }
+    [data-theme="dark"] .confirmation { background: #281f34; }
+    .confirmation h1 { margin: 24px 0 12px; }
+    .submit { width: 100%; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 9px; background: #5b21b6; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    [data-theme="dark"] .submit { background: #c9b4fa; color: #201237; }
+    .submit:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main class="confirmation">
+    <header class="legal-header">
+      <a class="wordmark" href="/">Someone Should Fix This</a>
+      <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden></button>
+    </header>
+    <h1>Confirm your sign-in</h1>
+    <form method="post" action="${CALLBACK_PATH}">
+      <input type="hidden" name="token" value="${token}">
+      <button class="submit" type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>`);
+}
+
+async function readFormToken(req) {
+  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) return req.body.token;
+  let body = req.body ? String(req.body) : "";
+  if (!req.body) {
+    for await (const chunk of req) {
+      body += chunk;
+      if (body.length > 1024) return null;
+    }
+  }
+  const tokens = new URLSearchParams(body).getAll("token");
+  return tokens.length === 1 ? tokens[0] : null;
+}
+
 async function finish(req, res, query) {
-  if (!allowMethods(req, res, ["GET"])) return;
+  if (!allowMethods(req, res, ["GET", "POST"])) return;
+  if (req.method === "GET") {
+    const token = query.get("token") || "";
+    return confirmSignIn(res, TOKEN_PATTERN.test(token) ? token : "");
+  }
   res.setHeader("Referrer-Policy", "no-referrer");
-  const token = query.get("token") || "";
+  if (req.headers.origin !== origin(req) || !/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
+    return fail(res, 403, "bad_origin");
+  }
+  const token = await readFormToken(req);
   const invalid = () => redirect(res, withAuthError("/", "email_link_invalid"));
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return invalid();
+  if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) return invalid();
   const stored = await store.redis("EVAL", `
     local current = redis.call("GET", KEYS[1])
     if current then redis.call("DEL", KEYS[1]) end
