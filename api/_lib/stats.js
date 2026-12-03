@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const { send, fail, allowMethods } = require("./http");
 const store = require("./store");
 const data = require("./supabase-data");
-const { STATS_BROWSERS, STATS_ACTIVE } = require("./activity");
+const { STATS_BROWSERS, STATS_ACTIVE, STATS_LIVE, STATS_COUNTRIES, STATS_COUNTRIES_DAY, LIVE_MS } = require("./activity");
 const { day } = require("./engagement");
 
 const PREFIX = "engagement:activity:";
@@ -52,12 +52,27 @@ async function countVisitors() {
   return { visitors: browsers === null ? await backfillBrowsers() : Number(browsers), today: Number(today || 0) };
 }
 
+function sortedCounts(rows) {
+  const list = [];
+  for (let i = 0; i < (rows || []).length; i += 2) list.push({ country: rows[i], count: Number(rows[i + 1]) });
+  return list.sort((a, b) => b.count - a.count || a.country.localeCompare(b.country));
+}
+
+async function liveAndCountries() {
+  const [live, countries, countriesToday] = await Promise.all([
+    store.redis("ZCOUNT", STATS_LIVE, Date.now() - LIVE_MS, "+inf"),
+    store.redis("HGETALL", STATS_COUNTRIES),
+    store.redis("HGETALL", `${STATS_COUNTRIES_DAY}${day()}`)
+  ]);
+  return { live: Number(live || 0), countries: sortedCounts(countries), countriesToday: sortedCounts(countriesToday) };
+}
+
 module.exports = async (req, res) => {
   if (!allowMethods(req, res, ["GET"])) return;
   if (!process.env.STATS_KEY) return fail(res, 503, "stats_not_configured");
   const key = new URL(req.url, "http://x").searchParams.get("key");
   if (!keyMatches(key)) return fail(res, 401, "bad_key");
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
-  const [users, visitors] = await Promise.all([countUsers(), countVisitors()]);
-  send(res, 200, { signedUp: users, ...visitors });
+  const [users, visitors, now] = await Promise.all([countUsers(), countVisitors(), liveAndCountries()]);
+  send(res, 200, { signedUp: users, ...visitors, ...now });
 };
