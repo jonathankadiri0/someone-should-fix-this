@@ -1135,10 +1135,11 @@ function createProblemDeck(problems, random = Math.random) {
   }
   const initialAuthVersion = authVersion;
   apiRequest("/api/auth/me").then((data) => {
+    comments.setAvailable(data?.comments !== false);
     if (initialAuthVersion !== authVersion) return;
     setUser(data?.user || null);
     showPanel();
-  }).catch(() => { /* Browsing still works without the account service. */ }).finally(() => {
+  }).catch(() => { comments.setAvailable(true); /* Browsing still works without the account service. */ }).finally(() => {
     if (reopenDialog && initialAuthVersion === authVersion) openDialog();
   });
   loadProblems().then(() => {

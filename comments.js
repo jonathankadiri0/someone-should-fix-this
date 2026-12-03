@@ -45,13 +45,19 @@ function createComments({ request, browserId, onSignIn }) {
   let loadVersion = 0;
   let posting = false;
   let pendingId = 0;
+  let inFlight = null;
+  let markReady;
+  // Counts wait for /api/auth/me to say whether comments are on, so deploys without them make no requests.
+  const ready = new Promise((resolve) => { markReady = resolve; setTimeout(resolve, 5000); });
+
+  function disable() {
+    unavailable = true;
+    button.hidden = true;
+    if (sheet.open) sheet.close();
+  }
 
   function unavailableError(error) {
-    if (error?.status === 503 && error.code === "storage_unavailable") {
-      unavailable = true;
-      button.hidden = true;
-      if (sheet.open) sheet.close();
-    }
+    if (error?.status === 503 && error.code === "storage_unavailable") disable();
   }
 
   function renderButton() {
@@ -67,15 +73,17 @@ function createComments({ request, browserId, onSignIn }) {
   }
 
   async function preload(problems) {
-    if (unavailable) return;
     for (const problem of problems) if (problem?.id) known.add(problem.id);
+    await ready;
+    while (inFlight) await inFlight;
+    if (unavailable) return;
     const ids = [...known].filter((id) => !counts.has(id)).slice(0, 20);
     if (!ids.length) return;
-    try {
-      const data = await request(`/api/comments?ids=${encodeURIComponent(ids.join(","))}`, {}, 5000);
+    inFlight = request(`/api/comments?ids=${encodeURIComponent(ids.join(","))}`, {}, 5000).then((data) => {
       for (const id of ids) if (Number.isInteger(data?.counts?.[id]) && !counts.has(id)) counts.set(id, data.counts[id]);
       renderButton();
-    } catch (error) { unavailableError(error); }
+    }, unavailableError).finally(() => { inFlight = null; });
+    await inFlight;
   }
 
   function node(tag, className, text) {
@@ -285,6 +293,10 @@ function createComments({ request, browserId, onSignIn }) {
     preload,
     open,
     get isOpen() { return sheet.open; },
+    setAvailable(available) {
+      if (!available) disable();
+      markReady();
+    },
     setUser(next) {
       user = next;
       renderComposer();
