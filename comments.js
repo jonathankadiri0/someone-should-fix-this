@@ -42,6 +42,7 @@ function createComments({ request, browserId, onSignIn }) {
   let unavailable = false;
   let comments = [];
   let openFor = null;
+  let draftFor = null;
   let loadVersion = 0;
   let posting = false;
   let pendingId = 0;
@@ -155,6 +156,8 @@ function createComments({ request, browserId, onSignIn }) {
   function open() {
     if (!current || unavailable) return;
     openFor = current;
+    if (draftFor !== current.id) input.value = "";
+    draftFor = current.id;
     message.textContent = "";
     byId("comments-title").textContent = "Comments";
     renderComposer();
@@ -187,7 +190,7 @@ function createComments({ request, browserId, onSignIn }) {
     } catch (error) {
       comments = comments.filter((comment) => comment !== temp);
       setCount(problem.id, (counts.get(problem.id) || 1) - 1);
-      if (!input.value) input.value = draft;
+      if (!input.value && draftFor === problem.id) input.value = draft;
       unavailableError(error);
       if (error?.status === 401) { user = null; message.textContent = "Your sign-in expired. Sign in again to comment."; }
       else message.textContent = error?.status === 429 ? "Slow down a sec — try again in a few minutes."
