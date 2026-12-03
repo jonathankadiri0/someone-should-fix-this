@@ -11,6 +11,8 @@ const RATE_WINDOW_SECONDS = 60 * 60;
 const SUBJECT = "Your sign-in link for Someone Should Fix This";
 const CALLBACK_PATH = "/api/auth/email/callback";
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const CANONICAL_HOST = "www.someoneshouldfix.com";
+const SITE_HOSTS = new Set([CANONICAL_HOST, "someoneshouldfix.com", "ssft-preview.vercel.app"]);
 
 function configured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.AUTH_EMAIL_FROM);
@@ -25,8 +27,18 @@ function normalizeEmail(value) {
   return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(email) ? email : null;
 }
 
-async function deliver(email, token) {
-  const link = `https://someoneshouldfix.com${CALLBACK_PATH}?token=${token}`;
+function emailOrigin(req) {
+  try {
+    const url = new URL(origin(req));
+    if (SITE_HOSTS.has(url.host)) return `https://${url.host}`;
+    if (!process.env.VERCEL && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+        ["http:", "https:"].includes(url.protocol)) return url.origin;
+  } catch {}
+  return `https://${CANONICAL_HOST}`;
+}
+
+async function deliver(email, token, linkOrigin) {
+  const link = `${linkOrigin}${CALLBACK_PATH}?token=${token}`;
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
@@ -57,7 +69,7 @@ async function requestLink(req, res) {
       subject, returnTo: safeReturn(body.return)
     }), "EX", TOKEN_SECONDS);
     try {
-      await deliver(email, token);
+      await deliver(email, token, emailOrigin(req));
     } catch {
       console.error("Email sign-in: delivery failed");
     }

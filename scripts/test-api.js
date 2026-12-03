@@ -394,13 +394,13 @@ async function main() {
     assert.equal((await request("not-an-email")).status, 400);
     assert.equal((await call("GET", "/api/auth/email")).status, 405);
 
-    function receivedLink(message) {
+    function receivedLink(message, expectedOrigin = base) {
       assert.equal(message.from, process.env.AUTH_EMAIL_FROM);
       assert.equal(message.subject, "Your sign-in link for Someone Should Fix This");
       assert.match(message.html, /expires in 15 minutes/);
-      const [url] = message.text.match(/https:\/\/\S+/);
+      const [url] = message.text.match(/https?:\/\/\S+/);
       const link = new URL(url);
-      assert.equal(link.origin + link.pathname, "https://someoneshouldfix.com/api/auth/email/callback");
+      assert.equal(link.origin + link.pathname, `${expectedOrigin}/api/auth/email/callback`);
       const token = link.searchParams.get("token");
       assert.equal(Buffer.from(token, "base64url").length, 32);
       return { path: link.pathname + link.search, token, key: `auth:email:token:${sha256(token)}` };
@@ -476,6 +476,28 @@ async function main() {
     assert.equal((await complete(otherLink.path)).status, 302);
     assert.notEqual((await call("GET", "/api/auth/me")).body.user.id, beforeSwitch.id);
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+
+    const previewHost = "ssft-preview.vercel.app";
+    const productionHost = "www.someoneshouldfix.com";
+    for (const [host, expectedHost] of [
+      [previewHost, previewHost],
+      [productionHost, productionHost],
+      ["someoneshouldfix.com", "someoneshouldfix.com"],
+      [`${previewHost}.unrelated.test`, productionHost],
+      ["test-deploy.vercel.app", productionHost]
+    ]) {
+      assert.equal((await request(`${user}@${host}`, returnTo, `host-${user}`, {
+        origin: `https://${host}`, "x-forwarded-host": host, "x-forwarded-proto": "https"
+      })).status, 202);
+      receivedLink(sentEmail.at(-1), `https://${expectedHost}`);
+    }
+    for (const host of [previewHost, productionHost]) {
+      const start = await call("GET", "/api/auth/github", undefined, {
+        "x-forwarded-host": host, "x-forwarded-proto": "https"
+      });
+      assert.equal(start.status, 302);
+      assert.equal(new URL(start.location).searchParams.get("redirect_uri"), `https://${host}/api/auth/github/callback`);
+    }
 
     async function githubSignIn(code) {
       const start = await call("GET", "/api/auth/github?return=%2F%3Fadd%3D1%23you");
