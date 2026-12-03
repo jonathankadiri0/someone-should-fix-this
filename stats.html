@@ -7,33 +7,91 @@
     <meta name="referrer" content="no-referrer">
     <title>Users</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #000; color: #fff; }
-      body { display: grid; place-items: center; font-family: system-ui, sans-serif; }
-      #n { font-size: min(40vw, 60vh); font-weight: 700; font-variant-numeric: tabular-nums;
-           line-height: 1; transition: color .6s; }
+      html, body { margin: 0; min-height: 100%; background: #000; color: #fff; }
+      body { font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center;
+             padding: 24px 16px 40px; box-sizing: border-box; }
+      #sub { font-size: 18px; opacity: .6; text-align: center; }
+      #n { font-size: min(26vw, 30vh); font-weight: 700; font-variant-numeric: tabular-nums;
+           line-height: 1.1; margin: 8px 0 12px; transition: color .6s; }
       #n.bump { color: #4ade80; }
-      #sub { position: fixed; top: 24px; width: 100%; text-align: center; font-size: 18px; opacity: .6; }
-      #sub b { color: #fff; opacity: 1; }
-      #msg { position: fixed; bottom: 16px; font-size: 14px; opacity: .45; }
+      #extra { font-size: 18px; opacity: .7; text-align: center; }
+      #live { margin: 24px 0 8px; font-size: 22px; display: flex; align-items: center; gap: 10px;
+              font-variant-numeric: tabular-nums; }
+      #live b { font-size: 34px; }
+      .dot { width: 12px; height: 12px; border-radius: 50%; background: #4ade80; animation: pulse 2s infinite; }
+      @keyframes pulse { 50% { opacity: .3; } }
+      #live-note { font-size: 13px; opacity: .45; margin-bottom: 20px; }
+      .panels { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; width: 100%; max-width: 720px; }
+      .panel { flex: 1 1 300px; background: #111; border-radius: 14px; padding: 16px; }
+      .panel h2 { font-size: 15px; font-weight: 600; opacity: .7; margin: 0 0 10px; }
+      .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; font-size: 16px; padding: 6px 0;
+             position: relative; font-variant-numeric: tabular-nums; }
+      .row span { position: relative; z-index: 1; }
+      .bar { position: absolute; left: 0; top: 2px; bottom: 2px; background: #6450a5; opacity: .45;
+             border-radius: 6px; z-index: 0; }
+      .empty { opacity: .45; font-size: 14px; }
+      #msg { margin-top: 20px; font-size: 14px; opacity: .45; }
+      @media (prefers-reduced-motion: reduce) { .dot { animation: none; } #n { transition: none; } }
     </style>
   </head>
   <body>
     <div id="sub">people who used it</div>
     <div id="n">–</div>
+    <div id="extra"></div>
+    <div id="live"><span class="dot" aria-hidden="true"></span><b id="live-n">–</b> on the site now</div>
+    <div id="live-note">active in the last 5 minutes</div>
+    <div class="panels">
+      <section class="panel"><h2>Countries today</h2><div id="today"></div></section>
+      <section class="panel"><h2>Countries, all time</h2><div id="all"></div></section>
+    </div>
     <div id="msg"></div>
-    <div id="extra" style="position:fixed;bottom:48px;width:100%;text-align:center;font-size:20px;opacity:.7"></div>
     <script>
       const n = document.getElementById("n");
       const msg = document.getElementById("msg");
       const extra = document.getElementById("extra");
+      const liveN = document.getElementById("live-n");
       const key = new URLSearchParams(location.search).get("key") || "";
+      const names = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch { return null; } })();
       let last = null;
+
+      function label(code) {
+        if (!/^[A-Z]{2}$/.test(code)) return "Unknown";
+        const flag = String.fromCodePoint(...[...code].map((c) => 127397 + c.charCodeAt(0)));
+        let name = code;
+        try { name = names?.of(code) || code; } catch {}
+        return flag + " " + name;
+      }
+
+      function list(el, rows) {
+        el.replaceChildren();
+        if (!rows?.length) {
+          const p = document.createElement("div");
+          p.className = "empty";
+          p.textContent = "No visits recorded yet";
+          return el.append(p);
+        }
+        const top = rows[0].count;
+        for (const { country, count } of rows.slice(0, 15)) {
+          const row = document.createElement("div");
+          row.className = "row";
+          const bar = document.createElement("div");
+          bar.className = "bar";
+          bar.style.width = Math.max(4, (count / top) * 100) + "%";
+          const name = document.createElement("span");
+          name.textContent = label(country);
+          const num = document.createElement("span");
+          num.textContent = count.toLocaleString();
+          row.append(bar, name, num);
+          el.append(row);
+        }
+      }
+
       async function tick() {
         try {
           const res = await fetch("/api/stats?key=" + encodeURIComponent(key), { cache: "no-store" });
           const body = await res.json();
           if (!res.ok) { msg.textContent = body.error || "error"; return; }
-          msg.textContent = "";
+          msg.textContent = "Updates every 10 seconds";
           if (last !== null && body.visitors > last) {
             n.classList.add("bump");
             setTimeout(() => n.classList.remove("bump"), 1500);
@@ -41,6 +99,9 @@
           last = body.visitors;
           n.textContent = body.visitors.toLocaleString();
           extra.textContent = body.today.toLocaleString() + " today  ·  " + body.signedUp.toLocaleString() + " signed up";
+          liveN.textContent = (body.live ?? 0).toLocaleString();
+          list(document.getElementById("today"), body.countriesToday);
+          list(document.getElementById("all"), body.countries);
         } catch { msg.textContent = "offline"; }
       }
       tick();

@@ -857,6 +857,33 @@ async function main() {
     Date.now = originalNow;
   }
 
+  // Owner stats: live visitors and visitor countries (country code only).
+  {
+    process.env.STATS_KEY = "stats-secret";
+    const stats = async () => (await call("GET", "/api/stats?key=stats-secret")).body;
+    const before = await stats();
+    assert.equal((await call("GET", "/api/stats?key=wrong")).status, 401);
+    const visitor = (id, headers) => call("POST", "/api/activity", { browserId: id, problemId: seed.id }, headers);
+    const ie = "c0ffee00-0000-4000-8000-0000000000a1";
+    const gb = "c0ffee00-0000-4000-8000-0000000000a2";
+    assert.equal((await visitor(ie, { "x-vercel-ip-country": "ie" })).status, 200);
+    assert.equal((await visitor(ie, { "x-vercel-ip-country": "IE" })).status, 200);
+    assert.equal((await visitor(gb, { "x-vercel-ip-country": "GB" })).status, 200);
+    assert.equal((await visitor("c0ffee00-0000-4000-8000-0000000000a3", { "x-vercel-ip-country": "<script>" })).status, 200);
+    const after = await stats();
+    const count = (rows, code) => rows.find((row) => row.country === code)?.count || 0;
+    assert.equal(after.live, before.live + 3, "three browsers active now");
+    assert.equal(count(after.countries, "IE") - count(before.countries, "IE"), 1, "a repeat visit counts once");
+    assert.equal(count(after.countries, "GB") - count(before.countries, "GB"), 1);
+    assert.equal(count(after.countries, "??") - count(before.countries, "??"), 1, "bad codes become unknown");
+    assert.equal(count(after.countriesToday, "IE") - count(before.countriesToday, "IE"), 1);
+    assert.ok(!after.countries.some(({ country }) => country.includes("<")));
+    const live = require("../api/_lib/activity");
+    Date.now = () => originalNow() + 4 * DAY_MS + live.LIVE_MS;
+    try { assert.equal((await stats()).live, 0, "visitors drop off after five quiet minutes"); }
+    finally { Date.now = originalNow; }
+  }
+
   const rateHeaders = { "x-forwarded-for": "192.0.2.2" };
   for (let i = 0; i < 60; i += 1) assert.equal((await react(vote, rateHeaders)).status, 200);
   assert.equal((await react(vote, rateHeaders)).status, 429);
