@@ -65,7 +65,7 @@ async function requestLink(req, res) {
   send(res, 202, { message: "Check your inbox" });
 }
 
-function confirmSignIn(res, token) {
+function confirmSignIn(res, token, signedIn) {
   const nonce = crypto.randomBytes(16).toString("base64");
   res.statusCode = 200;
   res.setHeader("Cache-Control", "no-store");
@@ -99,6 +99,8 @@ function confirmSignIn(res, token) {
       <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden></button>
     </header>
     <h1>Confirm your sign-in</h1>
+    <p>Only continue if you asked for this link.</p>
+    ${signedIn ? "<p>Continuing signs you out of your current account in this browser.</p>" : ""}
     <form method="post" action="${CALLBACK_PATH}">
       <input type="hidden" name="token" value="${token}">
       <button class="submit" type="submit">Sign in</button>
@@ -125,7 +127,7 @@ async function finish(req, res, query) {
   if (!allowMethods(req, res, ["GET", "POST"])) return;
   if (req.method === "GET") {
     const token = query.get("token") || "";
-    return confirmSignIn(res, TOKEN_PATTERN.test(token) ? token : "");
+    return confirmSignIn(res, TOKEN_PATTERN.test(token) ? token : "", Boolean(await auth.currentUser(req)));
   }
   res.setHeader("Referrer-Policy", "no-referrer");
   if (req.headers.origin !== origin(req) || !/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {

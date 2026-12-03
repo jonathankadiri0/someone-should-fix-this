@@ -421,7 +421,7 @@ async function main() {
     const ttl = await store.redis("TTL", link.key);
     assert.ok(ttl >= 895 && ttl <= 900, `magic link TTL: ${ttl}`);
     for (let i = 0; i < 2; i++) {
-      const confirmation = await call("GET", link.path);
+      const confirmation = await call("GET", link.path, undefined, i ? { cookie: `ssft_session=${"A".repeat(43)}` } : {});
       assert.equal(confirmation.status, 200);
       assert.equal(confirmation.setCookie, undefined);
       assert.match(confirmation.headers.get("content-type"), /^text\/html/);
@@ -430,6 +430,8 @@ async function main() {
       assert.match(confirmation.body, /<form method="post" action="\/api\/auth\/email\/callback">/);
       assert.ok(confirmation.body.includes(`name="token" value="${link.token}"`));
       assert.match(confirmation.body, /<button [^>]*>Sign in<\/button>/);
+      assert.match(confirmation.body, /Only continue if you asked for this link\./);
+      assert.doesNotMatch(confirmation.body, /signs you out of your current account/);
     }
     assert.equal((await complete(link.path, { origin: "https://unrelated.test" })).status, 403);
     assert.equal(await store.redis("EXISTS", link.key), 1, "GET and cross-origin POST must not consume the token");
@@ -464,6 +466,16 @@ async function main() {
       assert.deepEqual([response.status, response.body], [202, inbox]);
     }
     assert.equal(sentEmail.length, 25, "the 21st request from one IP is throttled even with a new address");
+    await complete(receivedLink(sentEmail[2]).path);
+    const beforeSwitch = (await call("GET", "/api/auth/me")).body.user;
+    const otherLink = receivedLink(sentEmail[5]);
+    const switchConfirmation = await call("GET", otherLink.path);
+    assert.match(switchConfirmation.body, /Continuing signs you out of your current account in this browser\./);
+    assert.equal(switchConfirmation.setCookie, undefined);
+    assert.deepEqual((await call("GET", "/api/auth/me")).body.user, beforeSwitch);
+    assert.equal((await complete(otherLink.path)).status, 302);
+    assert.notEqual((await call("GET", "/api/auth/me")).body.user.id, beforeSwitch.id);
+    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
     async function githubSignIn(code) {
       const start = await call("GET", "/api/auth/github?return=%2F%3Fadd%3D1%23you");
