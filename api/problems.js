@@ -2,7 +2,7 @@
 
 const crypto = require("crypto");
 
-const { send, allowMethods, handler } = require("./_lib/http");
+const { send, fail, allowMethods, handler } = require("./_lib/http");
 const { allowPublicRead } = require("./_lib/public-read");
 const store = require("./_lib/store");
 const data = require("./_lib/supabase-data");
@@ -127,7 +127,13 @@ function shuffle(list) {
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["GET"])) return;
   if (!await allowPublicRead(req, res, "feed")) return;
-  const requested = Number.parseInt(new URL(req.url, "http://x").searchParams.get("count"), 10);
+  const query = new URL(req.url, "http://x").searchParams;
+  if (query.has("id")) {
+    const problem = await problems.findById(query.get("id"));
+    if (!problem) return fail(res, 404, "not_found");
+    return send(res, 200, { problem: problems.publicProblem(problem) });
+  }
+  const requested = Number.parseInt(query.get("count"), 10);
   const count = Number.isFinite(requested) ? Math.min(20, Math.max(1, requested)) : 10;
 
   const communityTarget = Math.round(count * COMMUNITY_SHARE);

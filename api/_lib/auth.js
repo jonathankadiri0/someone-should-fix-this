@@ -6,6 +6,7 @@ const data = require("./supabase-data");
 
 const COOKIE = "ssft_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const PROVIDER_PREFIX = new Map([["google", "g"], ["email", "e"], ["github", "h"], ["test", "t"]]);
 const PROFILE_TEXT = ["name", "role"];
 const REQUIRED = ["name"];
 const GENDERS = ["female", "male", "non_binary", "prefer_not_to_say"];
@@ -52,7 +53,9 @@ async function endSession(req, res) {
 
 // Creates the account on first sign-in; keeps an existing account's profile untouched.
 async function upsertUser({ provider, subject, name, givenName }) {
-  const id = `${provider[0]}_${subject}`;
+  const prefix = PROVIDER_PREFIX.get(provider);
+  if (!prefix) throw new Error("Unknown auth provider");
+  const id = `${prefix}_${subject}`;
   if (data.enabled) {
     await data.upsertUser(id, { provider, name, givenName });
     return id;

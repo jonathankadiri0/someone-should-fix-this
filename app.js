@@ -139,6 +139,14 @@ function createProblemDeck(problems, random = Math.random) {
   const signOutButton = byId("sign-out");
   const accountPanel = byId("account-panel");
   const googleSignIn = byId("google-sign-in");
+  const githubSignIn = byId("github-sign-in");
+  const emailSignIn = byId("email-sign-in");
+  const signInEmail = byId("sign-in-email");
+  const emailSignInSubmit = byId("email-sign-in-submit");
+  const youAccount = byId("you-account");
+  let dialogContext = "add";
+  let signInProblem = null;
+  let emailRequestVersion = 0;
   const profilePanel = byId("profile-panel");
   const profileForm = byId("profile-form");
   const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
@@ -285,7 +293,6 @@ function createProblemDeck(problems, random = Math.random) {
   let dragFrame = 0;
   const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem, onPreload: (problems) => comments.preload(problems) });
   const comments = createComments({ request: apiRequest, browserId: engagement.browserId, onSignIn: signInToComment });
-  const commentReturnKey = "ssft:comment-return";
   const modalOpen = () => dialog.open || comments.isOpen;
   const discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem, onSubmit: openDialog, onDiscover: reserveCardSpace });
 
@@ -584,7 +591,7 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function setUser(nextUser) {
-    nextUser = typeof nextUser?.id === "string" && ["google", "test"].includes(nextUser.provider) ? nextUser : null;
+    nextUser = typeof nextUser?.id === "string" && ["google", "github", "email", "test"].includes(nextUser.provider) ? nextUser : null;
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
@@ -602,6 +609,15 @@ function createProblemDeck(problems, random = Math.random) {
       }
       pendingDraft = null;
     }
+  }
+
+  function setSignInProviders(providers) {
+    googleSignIn.hidden = providers?.google !== true;
+    githubSignIn.hidden = providers?.github !== true;
+    emailSignIn.hidden = providers?.email !== true;
+    const canSignIn = !googleSignIn.hidden || !githubSignIn.hidden || !emailSignIn.hidden;
+    byId("sign-in-unavailable").hidden = canSignIn;
+    comments.setSignInAvailable(canSignIn);
   }
 
   async function loadProfile() {
@@ -638,24 +654,41 @@ function createProblemDeck(problems, random = Math.random) {
 
   function showPanel() {
     const profileNeeded = needsProfile();
+    const adding = dialogContext === "add";
     accountPanel.hidden = Boolean(user);
     profilePanel.hidden = !profileNeeded;
     writingPanel.hidden = !user || profileNeeded;
     signOutButton.hidden = !user;
-    byId("dialog-title").textContent = profileNeeded ? "A bit about you" : "Add a problem";
+    youAccount.textContent = user ? "Sign out" : "Sign in";
+    youAccount.hidden = !user && googleSignIn.hidden && githubSignIn.hidden && emailSignIn.hidden;
+    byId("dialog-title").textContent = user ? (profileNeeded ? "A bit about you" : "Add a problem")
+      : adding ? "Add a problem" : "Sign in";
+    byId("account-eyebrow").textContent = adding || user ? "Share a problem" : "Your account";
+    byId("account-description").textContent = adding
+      ? "Sign in to add a problem. Your card is anonymous unless you choose to show your first name."
+      : dialogContext === "comments" ? "Sign in to join the conversation." : "Choose how you’d like to sign in.";
     if (dialog.open) loadProfile();
     if (dialog.open) focusPanel();
   }
 
   function focusPanel() {
     if (!dialog.open) return;
-    if (!user) googleSignIn.focus();
+    if (!user) {
+      const first = [googleSignIn, githubSignIn, emailSignInSubmit].find((control) => !(control.closest("[hidden]")));
+      (first || byId("dialog-cancel")).focus();
+    }
     else if (needsProfile()) profileFields.name.focus();
     else if (submissionState === "approved") seeButton.focus();
     else submissionText.focus();
   }
 
   function openDialog() {
+    openSignInPanel("add");
+  }
+
+  function openSignInPanel(context, problem = null) {
+    dialogContext = context;
+    signInProblem = problem;
     showPanel();
     if (!dialog.open) dialog.showModal();
     loadProfile();
@@ -672,7 +705,8 @@ function createProblemDeck(problems, random = Math.random) {
     showFirstName.disabled = checking || !canShowFirstName;
     attributionHint.textContent = canShowFirstName
       ? "Your first name from Google will appear on this card and its share preview. We remember your choice for next time."
-      : "Add a first name to your Google profile, then sign in again to show it on cards.";
+      : user?.provider === "google" ? "Add a first name to your Google profile, then sign in again to show it on cards."
+        : "This account doesn’t have a verified first name to show. Your card will be anonymous.";
     submissionForm.setAttribute("aria-busy", String(checking));
     submissionSubmit.disabled = checking || dailyLimited || length < 10 || length > 200;
     submissionSubmit.hidden = dailyLimited || submissionState === "approved";
@@ -726,10 +760,18 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   addButton.addEventListener("click", openDialog);
+  youAccount.addEventListener("click", () => user ? signOutButton.click() : openSignInPanel("account"));
   byId("dialog-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     touchStart = null;
-    addButton.focus();
+    ++emailRequestVersion;
+    emailSignIn.reset();
+    emailSignInSubmit.disabled = false;
+    emailSignIn.removeAttribute("aria-busy");
+    accountMessage.textContent = "";
+    const trigger = dialogContext === "comments" ? byId("comments-sign-in")
+      : dialogContext === "account" ? youAccount : addButton;
+    trigger.focus();
   });
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
@@ -746,27 +788,56 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  googleSignIn.addEventListener("click", () => {
-    const draft = draftOwner && submissionText.value
-      ? { owner: draftOwner, text: submissionText.value } : pendingDraft;
-    try {
-      if (draft) sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
-      else sessionStorage.removeItem(draftStorageKey);
-    } catch { /* No auth tokens or provider credentials are stored in the browser. */ }
+  function signInReturnPath() {
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.delete("auth_error");
-    returnUrl.searchParams.set("add", "1");
-    const returnPath = returnUrl.pathname + returnUrl.search + returnUrl.hash;
-    window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnPath)}`);
+    if (dialogContext === "comments" && signInProblem) returnUrl.searchParams.set("comments", signInProblem.id);
+    if (dialogContext === "add") {
+      const draft = draftOwner && submissionText.value
+        ? { owner: draftOwner, text: submissionText.value } : pendingDraft;
+      try {
+        if (draft) sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
+        else sessionStorage.removeItem(draftStorageKey);
+      } catch { /* Storage is optional. */ }
+      returnUrl.searchParams.set("add", "1");
+    }
+    return returnUrl.pathname + returnUrl.search + returnUrl.hash;
+  }
+
+  for (const [provider, button] of [["google", googleSignIn], ["github", githubSignIn]]) {
+    button.addEventListener("click", () => {
+      window.location.assign(`/api/auth/${provider}?return=${encodeURIComponent(signInReturnPath())}`);
+    });
+  }
+  emailSignIn.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (emailSignInSubmit.disabled) return;
+    const version = ++emailRequestVersion;
+    emailSignInSubmit.disabled = true;
+    emailSignIn.setAttribute("aria-busy", "true");
+    accountMessage.textContent = "";
+    try {
+      await apiRequest("/api/auth/email", {
+        method: "POST",
+        body: JSON.stringify({ email: signInEmail.value, return: signInReturnPath() })
+      });
+      if (version !== emailRequestVersion) return;
+      signInEmail.value = "";
+      accountMessage.textContent = "Check your inbox";
+    } catch (error) {
+      if (version !== emailRequestVersion) return;
+      accountMessage.textContent = error.code === "invalid_email"
+        ? "Enter a valid email address." : "Couldn’t request a link. Try again.";
+    } finally {
+      if (version === emailRequestVersion) {
+        emailSignInSubmit.disabled = false;
+        emailSignIn.removeAttribute("aria-busy");
+      }
+    }
   });
 
-  // Back to the same card with its comments open after Google sign-in.
   function signInToComment(problem) {
-    try { sessionStorage.setItem(commentReturnKey, JSON.stringify(problem)); } catch { /* Lands on the shuffle instead. */ }
-    const returnUrl = new URL(window.location.href);
-    returnUrl.searchParams.delete("auth_error");
-    returnUrl.searchParams.set("comments", "1");
-    window.location.assign(`/api/auth/google?return=${encodeURIComponent(returnUrl.pathname + returnUrl.search + returnUrl.hash)}`);
+    openSignInPanel("comments", problem);
   }
 
   for (const [key, field] of [...Object.entries(profileFields), ["gender", genderGroup]]) {
@@ -872,6 +943,7 @@ function createProblemDeck(problems, random = Math.random) {
       const version = authVersion;
       apiRequest("/api/auth/me").then((data) => {
         if (version !== authVersion) return;
+        setSignInProviders(data?.providers);
         setUser(data?.user || null);
         showPanel();
       }).catch(() => { /* Logout already cleared the server session. */ });
@@ -964,6 +1036,7 @@ function createProblemDeck(problems, random = Math.random) {
         const refreshVersion = ++authVersion;
         const session = await apiRequest("/api/auth/me", {}, 5000).catch(() => null);
         if (refreshVersion !== authVersion) return;
+        if (session) setSignInProviders(session.providers);
         if (user?.id === session?.user?.id) resetProfile();
         setUser(session?.user);
         resetSubmission();
@@ -1115,36 +1188,42 @@ function createProblemDeck(problems, random = Math.random) {
 
   const returnUrl = new URL(window.location.href);
   const authError = returnUrl.searchParams.get("auth_error");
-  const commentAuthError = returnUrl.searchParams.get("comments") === "1" && authError !== null;
-  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentAuthError);
-  let commentReturn = null;
-  if (returnUrl.searchParams.get("comments") === "1") {
-    try { commentReturn = normalizeProblem(JSON.parse(sessionStorage.getItem(commentReturnKey))); sessionStorage.removeItem(commentReturnKey); } catch { /* Stay on the shuffle. */ }
+  const commentReturnId = returnUrl.searchParams.get("comments") || "";
+  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentReturnId);
+  if (commentReturnId || reopenDialog) {
     returnUrl.searchParams.delete("comments");
-    returnUrl.searchParams.delete("auth_error");
-    window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
-  }
-  if (reopenDialog) {
     returnUrl.searchParams.delete("add");
     returnUrl.searchParams.delete("auth_error");
     window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
   }
   if (authError !== null) {
     accountMessage.textContent = authError === "cancelled"
-      ? "Sign-in was cancelled. Try again when you’re ready." : "Sign-in didn’t work. Try again.";
+      ? "Sign-in was cancelled. Try again when you’re ready."
+      : authError === "email_link_invalid" ? "That sign-in link is invalid or has expired. Request a new one."
+        : "Sign-in didn’t work. Try again.";
   }
   const initialAuthVersion = authVersion;
-  apiRequest("/api/auth/me").then((data) => {
+  const authReady = apiRequest("/api/auth/me").then((data) => {
     comments.setAvailable(data?.comments !== false);
     if (initialAuthVersion !== authVersion) return;
+    setSignInProviders(data?.providers);
     setUser(data?.user || null);
     showPanel();
-  }).catch(() => { comments.setAvailable(true); /* Browsing still works without the account service. */ }).finally(() => {
+  }).catch(() => {
+    comments.setAvailable(true);
+    setSignInProviders();
+  }).finally(() => {
     if (reopenDialog && initialAuthVersion === authVersion) openDialog();
   });
-  loadProblems().then(() => {
-    if (!commentReturn?.id || !deck) return;
-    selectProblem(commentReturn);
-    comments.open();
-  });
+  const feedReady = loadProblems();
+  if (/^[0-9a-f]{16}$/.test(commentReturnId)) {
+    const problem = apiRequest(`/api/problems?id=${commentReturnId}`, {}, 5000)
+      .then((data) => normalizeProblem(data?.problem)).catch(() => null);
+    Promise.all([feedReady, authReady, problem]).then(([, , commentReturn]) => {
+      if (!commentReturn?.id || modalOpen()) return;
+      selectProblem(commentReturn);
+      comments.open();
+      if (authError && !user && comments.isOpen) signInToComment(commentReturn);
+    });
+  }
 })();
