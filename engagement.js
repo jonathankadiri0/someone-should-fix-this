@@ -94,7 +94,7 @@ function createReactionClient(request, storage, makeId) {
   };
 }
 
-function createEngagement({ request, showProblem }) {
+function createEngagement({ request, showProblem, onPreload }) {
   const byId = (id) => document.getElementById(id);
   let storage;
   try { storage = window.localStorage; } catch { storage = { getItem() {}, setItem() {} }; }
@@ -152,6 +152,7 @@ function createEngagement({ request, showProblem }) {
   const known = new Map();
   let inFlight = null;
   async function preload(problems) {
+    onPreload?.(problems);
     for (const problem of problems) if (problem?.id) known.set(problem.id, problem);
     if (inFlight) await inFlight.catch(() => {});
     const batch = problems.concat([...known.values()].filter((problem) => !client.counts.has(problem.id)));

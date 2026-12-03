@@ -154,9 +154,50 @@ function rankedSpotters(period, today, limit) {
   return rpc("rank_spotters", { ranking_period: period, today, max_rows: limit });
 }
 
+function commentFromRow({ id, body, created_at, user_id }) {
+  return { id, body, createdAt: created_at, userId: user_id };
+}
+
+// Newest visible comments for a card, returned oldest first.
+async function listComments(problemId, limit = 50) {
+  const rows = await result(table("comments").select("id,body,created_at,user_id").eq("problem_id", problemId)
+    .eq("deleted", false).lt("report_count", 3).order("created_at", { ascending: false }).limit(limit));
+  return rows.reverse().map(commentFromRow);
+}
+
+async function countComments(ids) {
+  const counts = Object.fromEntries(ids.map((id) => [id, 0]));
+  for (const { problem_id, total } of await rpc("count_comments", { problem_ids: ids })) counts[problem_id] = Number(total);
+  return counts;
+}
+
+async function insertComment(problemId, userId, body) {
+  return commentFromRow(await result(table("comments").insert({ problem_id: problemId, user_id: userId, body })
+    .select("id,body,created_at,user_id").single()));
+}
+
+// Only the author can delete; returns whether a comment was deleted.
+async function softDeleteComment(id, userId) {
+  const rows = await result(table("comments").update({ deleted: true }).eq("id", id).eq("user_id", userId)
+    .eq("deleted", false).select("id"));
+  return rows.length > 0;
+}
+
+function reportComment(id, reporter) {
+  return rpc("report_comment", { target_id: id, reporter_id: reporter });
+}
+
+// Names for comment authors: profile name (or the provider name) and the anonymous preference.
+async function commentAuthors(userIds) {
+  if (!userIds.length) return new Map();
+  const rows = await result(table("users").select("id,profile_name,provider_name,anonymous_spotter").in("id", userIds));
+  return new Map(rows.map((row) => [row.id, { name: row.profile_name || row.provider_name, anonymous: row.anonymous_spotter }]));
+}
+
 module.exports = {
   enabled, configured, table, result, rpc, problemRow, submissionRow, saveProblem, findProblem, findProblems,
   reserveGeneration, saveGeneratedProblem, releaseGeneration,
   sampleProblems, countProblems, saveSubmission, upsertUser, readUser, saveProfile, spotterFields, savePreference,
-  readReactionRows, recordReaction, rankedProblems, rankedSpotters
+  readReactionRows, recordReaction, rankedProblems, rankedSpotters,
+  listComments, countComments, insertComment, softDeleteComment, reportComment, commentAuthors
 };
