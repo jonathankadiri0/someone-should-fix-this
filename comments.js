@@ -53,6 +53,7 @@ function createComments({ request, browserId, onSignIn }) {
   let openFor = null;
   let draftFor = null;
   let loadVersion = 0;
+  let loading = false;
   let posting = false;
   let pendingId = 0;
   let inFlight = null;
@@ -144,12 +145,14 @@ function createComments({ request, browserId, onSignIn }) {
   async function load() {
     const problem = openFor;
     const version = ++loadVersion;
+    loading = true;
     comments = [];
     list.replaceChildren();
     setStatus("loading", "Loading comments…");
     try {
       const data = await request(`/api/comments?problemId=${encodeURIComponent(problem.id)}`, {}, 8000);
       if (version !== loadVersion) return;
+      loading = false;
       if (!Array.isArray(data?.comments)) throw new Error("Invalid comments response");
       comments = mergeComments(data.comments, added, removed);
       if (comments.length < 50) setCount(problem.id, comments.filter((comment) => !reported.has(comment.id)).length);
@@ -157,6 +160,7 @@ function createComments({ request, browserId, onSignIn }) {
       renderList();
     } catch (error) {
       if (version !== loadVersion) return;
+      loading = false;
       unavailableError(error);
       setStatus("error", "Couldn’t load comments.");
     }
@@ -198,8 +202,12 @@ function createComments({ request, browserId, onSignIn }) {
     try {
       const data = await request("/api/comments", { method: "POST", body: JSON.stringify({ problemId: problem.id, body: text }) }, 10000);
       if (!data?.comment?.id) throw new Error("Invalid comment response");
-      comments = comments.map((comment) => (comment === temp ? data.comment : comment));
+      // A list load that finished first may already hold the saved comment.
+      const loaded = comments.some((comment) => comment.id === data.comment.id);
+      comments = loaded ? comments.filter((comment) => comment !== temp)
+        : comments.map((comment) => (comment === temp ? data.comment : comment));
       added = added.map((comment) => (comment === temp ? data.comment : comment));
+      if (!loading && comments.length < 50) setCount(problem.id, comments.filter((comment) => !reported.has(comment.id)).length);
     } catch (error) {
       comments = comments.filter((comment) => comment !== temp);
       added = added.filter((comment) => comment !== temp);
@@ -271,6 +279,7 @@ function createComments({ request, browserId, onSignIn }) {
   sheet.addEventListener("click", (event) => { if (event.target === sheet) sheet.close(); });
   sheet.addEventListener("close", () => {
     ++loadVersion;
+    loading = false;
     openFor = null;
     sheet.style.transform = "";
     if (!button.hidden && !button.disabled) button.focus();

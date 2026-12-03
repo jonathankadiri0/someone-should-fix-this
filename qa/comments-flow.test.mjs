@@ -53,3 +53,56 @@ test('a comment posted while the list is still loading stays visible after the s
     await browser.close();
   }
 });
+
+test('a list load that returns the saved comment before its 201 leaves one copy and a count of 1', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    const assets = new Map(await Promise.all(['index.html', 'app.js', 'engagement.js', 'discovery.js', 'comments.js', 'theme.js', 'style.css', 'app.css', 'seed-problems.json']
+      .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
+    const saved = { id: '22222222-2222-4222-8222-222222222222', body: 'Put the timetable on the stop.', createdAt: new Date().toISOString(), authorName: 'Aoife', mine: true };
+    let postSaved;
+    const postReceived = new Promise((resolve) => { postSaved = resolve; });
+    let listSent;
+    const listDone = new Promise((resolve) => { listSent = resolve; });
+    await page.route('https://ssft.test/**', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const path = url.pathname;
+      if (path === '/api/auth/me') {
+        return route.fulfill({ json: { user: { id: 'reader', name: 'Aoife Byrne', provider: 'google', profileComplete: true }, comments: true } });
+      }
+      if (path === '/api/comments' && request.method() === 'GET') {
+        if (url.searchParams.has('ids')) return route.fulfill({ json: { counts: {} } });
+        await postReceived;
+        await route.fulfill({ json: { comments: [saved] } });
+        return listSent();
+      }
+      if (path === '/api/comments') {
+        postSaved();
+        await listDone;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return route.fulfill({ status: 201, json: { comment: saved } });
+      }
+      const file = path === '/' ? 'index.html' : path.slice(1);
+      const body = assets.get(file);
+      if (!body) return route.fulfill({ status: 404 });
+      const contentType = path === '/' ? 'text/html' : file.endsWith('.css') ? 'text/css' : file.endsWith('.json') ? 'application/json' : 'text/javascript';
+      return route.fulfill({ body, contentType });
+    });
+    await page.goto('https://ssft.test/');
+    await page.waitForFunction(() => !document.querySelector('#comments-button').disabled);
+    await page.locator('#comments-button').click();
+    await page.locator('#comments-form').waitFor();
+    await page.locator('#comments-input').fill(saved.body);
+    await page.locator('#comments-submit').click();
+    await listDone;
+    await page.waitForFunction(() => !document.querySelector('.comment.is-pending'));
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.comment', { hasText: saved.body }).count(), 1);
+    assert.equal(await page.locator('#comments-count').textContent(), '1');
+    assert.equal(await page.locator('#comments-button').getAttribute('aria-label'), 'Comments, 1 comment');
+  } finally {
+    await browser.close();
+  }
+});
