@@ -83,7 +83,7 @@
     </div>
     <section class="card"><h2>Countries today</h2><div id="c-today"></div></section>
     <section class="card"><h2>Countries, all time</h2><div id="c-all"></div></section>
-    <div class="foot" id="msg">Updates every 10 seconds</div>
+    <div class="foot" id="msg"></div>
 
     <script>
       const $ = (id) => document.getElementById(id);
@@ -128,7 +128,7 @@
           const res = await fetch("/api/stats?key=" + encodeURIComponent(key), { cache: "no-store" });
           const body = await res.json();
           if (!res.ok) { $("msg").textContent = body.error === "bad_key" ? "Wrong key in the link" : (body.error || "error"); return; }
-          $("msg").textContent = "Updates every 10 seconds";
+          $("msg").textContent = "";
           if (last !== null && body.visitors > last) {
             $("n").classList.add("bump");
             setTimeout(() => $("n").classList.remove("bump"), 1500);
