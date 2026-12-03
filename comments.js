@@ -15,6 +15,13 @@ function relativeTime(iso, now = Date.now()) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+// The loaded list, plus comments posted and minus comments removed while it was loading.
+function mergeComments(loaded, added, removed) {
+  const ids = new Set(loaded.map((comment) => comment.id));
+  return [...loaded.filter((comment) => !removed.has(comment.id)),
+    ...added.filter((comment) => !ids.has(comment.id) && !removed.has(comment.id))];
+}
+
 // Comments sheet: a <dialog> that is a bottom sheet on phones and a centred panel on desktop.
 // Bodies and names are only ever rendered with textContent.
 function createComments({ request, browserId, onSignIn }) {
@@ -41,6 +48,8 @@ function createComments({ request, browserId, onSignIn }) {
   let user = null;
   let unavailable = false;
   let comments = [];
+  let added = [];
+  let removed = new Set();
   let openFor = null;
   let draftFor = null;
   let loadVersion = 0;
@@ -142,7 +151,7 @@ function createComments({ request, browserId, onSignIn }) {
       const data = await request(`/api/comments?problemId=${encodeURIComponent(problem.id)}`, {}, 8000);
       if (version !== loadVersion) return;
       if (!Array.isArray(data?.comments)) throw new Error("Invalid comments response");
-      comments = data.comments;
+      comments = mergeComments(data.comments, added, removed);
       if (comments.length < 50) setCount(problem.id, comments.filter((comment) => !reported.has(comment.id)).length);
       setStatus("ready", "");
       renderList();
@@ -156,6 +165,8 @@ function createComments({ request, browserId, onSignIn }) {
   function open() {
     if (!current || unavailable) return;
     openFor = current;
+    added = [];
+    removed = new Set();
     if (draftFor !== current.id) input.value = "";
     draftFor = current.id;
     message.textContent = "";
@@ -177,6 +188,7 @@ function createComments({ request, browserId, onSignIn }) {
     posting = true;
     message.textContent = "";
     comments = [...comments, temp];
+    added = [...added, temp];
     input.value = "";
     setStatus("ready", "");
     renderList();
@@ -187,8 +199,10 @@ function createComments({ request, browserId, onSignIn }) {
       const data = await request("/api/comments", { method: "POST", body: JSON.stringify({ problemId: problem.id, body: text }) }, 10000);
       if (!data?.comment?.id) throw new Error("Invalid comment response");
       comments = comments.map((comment) => (comment === temp ? data.comment : comment));
+      added = added.map((comment) => (comment === temp ? data.comment : comment));
     } catch (error) {
       comments = comments.filter((comment) => comment !== temp);
+      added = added.filter((comment) => comment !== temp);
       setCount(problem.id, (counts.get(problem.id) || 1) - 1);
       if (!input.value && draftFor === problem.id) input.value = draft;
       unavailableError(error);
@@ -211,6 +225,7 @@ function createComments({ request, browserId, onSignIn }) {
     const problem = openFor;
     const index = comments.indexOf(comment);
     comments = comments.filter((item) => item !== comment);
+    removed.add(comment.id);
     renderList();
     setCount(problem.id, (counts.get(problem.id) || 1) - 1);
     message.textContent = "";
@@ -220,6 +235,7 @@ function createComments({ request, browserId, onSignIn }) {
       message.textContent = "Comment deleted.";
     } catch (error) {
       if (error?.status === 404) { message.textContent = "Comment deleted."; return; }
+      removed.delete(comment.id);
       comments.splice(Math.max(0, index), 0, comment);
       setCount(problem.id, (counts.get(problem.id) || 0) + 1);
       if (openFor?.id === problem.id) renderList();
