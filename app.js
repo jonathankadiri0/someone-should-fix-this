@@ -82,14 +82,14 @@ function createProblemDeck(problems, random = Math.random) {
   function refill() {
     bag = shuffle(catalog.map((_, index) => index));
     const last = bag.length - 1;
-    if (bag.length > 1 && bag[last] === history[position]) {
+    if (bag.length > 1 && bag[last] === history[position]?.index) {
       const other = Math.floor(random() * last);
       [bag[last], bag[other]] = [bag[other], bag[last]];
     }
   }
 
   function current() {
-    const item = catalog[history[position]];
+    const item = catalog[history[position]?.index];
     return { item, problem: item?.text, number: position + 1, canGoBack: position > 0 };
   }
 
@@ -99,13 +99,19 @@ function createProblemDeck(problems, random = Math.random) {
     get remaining() { return bag.length; },
     get hasForward() { return position < history.length - 1; },
     get texts() { return catalog.map((item) => item.text); },
+    spot() {
+      const entry = history[position];
+      if (!entry || entry.spotted) return false;
+      entry.spotted = true;
+      return true;
+    },
     next() {
       if (position === history.length - 1) {
         if (!bag.length) refill();
         if (!bag.length) return null;
         const index = bag.pop();
         dealt.add(index);
-        history.push(index);
+        history.push({ index, spotted: false });
       }
       position += 1;
       return current();
@@ -117,10 +123,10 @@ function createProblemDeck(problems, random = Math.random) {
     show(problem) {
       const index = indexOf(problem);
       if (index < 0) return null;
-      if (history[position] === index) return current();
+      if (history[position]?.index === index) return current();
       dealt.add(index);
       bag = bag.filter((entry) => entry !== index);
-      if (history[position + 1] !== index) history.splice(position + 1, 0, index);
+      if (history[position + 1]?.index !== index) history.splice(position + 1, 0, { index, spotted: false });
       position += 1;
       return current();
     }
@@ -143,6 +149,15 @@ function createProblemDeck(problems, random = Math.random) {
   const emailSignIn = byId("email-sign-in");
   const signInEmail = byId("sign-in-email");
   const emailSignInSubmit = byId("email-sign-in-submit");
+  const signupCard = byId("signup-card");
+  const signupTitle = byId("signup-card-title");
+  const signupStatus = byId("signup-card-status");
+  const cardGoogle = byId("card-google");
+  const cardGithub = byId("card-github");
+  const cardEmail = byId("card-email");
+  let signupMilestone = 0;
+  let signupAuthError = "";
+  let displayedProblem = null;
   const youAccount = byId("you-account");
   let dialogContext = "add";
   let signInProblem = null;
@@ -291,10 +306,69 @@ function createProblemDeck(problems, random = Math.random) {
   let activeAnimation = null;
   let leavingCard = null;
   let dragFrame = 0;
-  const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem, onPreload: (problems) => comments.preload(problems) });
+  let discovery;
+  let storage;
+  try { storage = window.localStorage; } catch { /* Progress still works in memory. */ }
+  const progress = createActivityProgress({ storage, request: apiRequest, makeId: createBrowserId,
+    onChange(data) { discovery?.renderActivity(data); engagement.refresh(); } });
+  const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem,
+    onPreload: (problems) => comments.preload(problems), activity: progress });
   const comments = createComments({ request: apiRequest, browserId: engagement.browserId, onSignIn: signInToComment });
   const modalOpen = () => dialog.open || comments.isOpen;
-  const discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem, onSubmit: openDialog, onDiscover: reserveCardSpace });
+  discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem,
+    onSubmit: openDialog, onDiscover() { reserveCardSpace(); }, progress });
+  progress.refresh();
+  progress.importBrowserActivity(engagement.browserId);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") progress.flush();
+    else progress.refresh();
+  });
+  window.addEventListener("pagehide", () => progress.flush());
+
+  function signupEvent(event) {
+    const prompt = `${engagement.browserId}.${signupMilestone}`;
+    apiRequest("/api/activity?mode=signup-card", {
+      method: "POST", keepalive: true, body: JSON.stringify({ prompt, event })
+    }, 5000).catch(() => {});
+  }
+
+  function showSignup(direction = 0) {
+    if (signupMilestone || user || !displayedProblem || discovery.activeView !== "discover"
+      || [cardGoogle, cardGithub, cardEmail].every((control) => control.hidden)) return false;
+    const milestone = progress.availablePrompt();
+    if (!milestone) return false;
+    animateCard(direction);
+    signupMilestone = milestone;
+    progress.shown(milestone);
+    signupTitle.textContent = milestone === 5 ? "You've spotted 5 problems 🔥 Save your streak?"
+      : "You're on a roll – 25 spotted. Don't lose it?";
+    signupStatus.textContent = signupAuthError;
+    signupAuthError = "";
+    signupCard.hidden = false;
+    card.classList.add("is-signup");
+    backButton.disabled = false;
+    engagement.pause();
+    comments.pause();
+    byId("feed-message").textContent = signupTitle.textContent;
+    signupEvent("signup_card_shown");
+    return true;
+  }
+
+  function dismissSignup() {
+    signupEvent("signup_card_dismissed");
+    progress.dismiss();
+  }
+
+  function closeSignup() {
+    if (!signupMilestone) return;
+    const moveFocus = signupCard.contains(document.activeElement);
+    signupMilestone = 0;
+    signupCard.hidden = true;
+    card.classList.remove("is-signup");
+    cardEmail.reset();
+    signupStatus.textContent = "";
+    if (moveFocus) nextButton.focus({ preventScroll: true });
+  }
 
   function selectProblem(problem) {
     if (modalOpen()) return;
@@ -400,6 +474,8 @@ function createProblemDeck(problems, random = Math.random) {
   function render(state, direction = 0) {
     if (!state) return;
     animateCard(direction);
+    closeSignup();
+    displayedProblem = state;
     statement.textContent = state.problem;
     statement.classList.remove("is-status");
     problemSource.hidden = state.item.source !== "community";
@@ -411,6 +487,7 @@ function createProblemDeck(problems, random = Math.random) {
     engagement.show(state);
     comments.show(state.item);
     discovery.show(state);
+    if (!direction) showSignup();
   }
 
   function readBatch(data) {
@@ -454,6 +531,16 @@ function createProblemDeck(problems, random = Math.random) {
 
   async function next() {
     if (!deck || navigating || modalOpen() || discovery.activeView !== "discover") return;
+    if (signupMilestone) {
+      dismissSignup();
+      if (!deck.hasForward && !deck.remaining) {
+        animateCard(1);
+        closeSignup();
+      }
+    } else if (!deck.hasForward && deck.spot()) {
+      progress.swipe();
+      if (showSignup(1)) return;
+    }
     if (deck.hasForward) {
       render(deck.next(), 1);
       return;
@@ -502,7 +589,12 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function back() {
-    if (deck && !navigating && !modalOpen() && discovery.activeView === "discover" && !backButton.disabled) render(deck.back(), -1);
+    if (deck && !navigating && !modalOpen() && discovery.activeView === "discover" && !backButton.disabled) {
+      if (signupMilestone) {
+        dismissSignup();
+        render(displayedProblem, -1);
+      } else render(deck.back(), -1);
+    }
   }
 
   async function loadProblems() {
@@ -595,6 +687,10 @@ function createProblemDeck(problems, random = Math.random) {
     if (user?.id !== nextUser?.id) resetProfile();
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
+    progress.setOwner(user?.id || null);
+    byId("you-progress-description").textContent = user
+      ? "Your progress is saved to your account." : "Sign in to keep your streak, reactions and spot count.";
+    if (user && signupMilestone) render(displayedProblem);
     comments.setUser(user);
     if (!user?.canShowFirstName) showFirstName.checked = false;
     updateSubmissionControls();
@@ -615,6 +711,9 @@ function createProblemDeck(problems, random = Math.random) {
     googleSignIn.hidden = providers?.google !== true;
     githubSignIn.hidden = providers?.github !== true;
     emailSignIn.hidden = providers?.email !== true;
+    cardGoogle.hidden = googleSignIn.hidden;
+    cardGithub.hidden = githubSignIn.hidden;
+    cardEmail.hidden = emailSignIn.hidden;
     const canSignIn = !googleSignIn.hidden || !githubSignIn.hidden || !emailSignIn.hidden;
     byId("sign-in-unavailable").hidden = canSignIn;
     comments.setSignInAvailable(canSignIn);
@@ -809,6 +908,36 @@ function createProblemDeck(problems, random = Math.random) {
       window.location.assign(`/api/auth/${provider}?return=${encodeURIComponent(signInReturnPath())}`);
     });
   }
+  function cardReturnPath() {
+    return `/?signup_card=${engagement.browserId}.${signupMilestone}`;
+  }
+
+  for (const [provider, button] of [["google", cardGoogle], ["github", cardGithub]]) {
+    button.addEventListener("click", () => {
+      window.location.assign(`/api/auth/${provider}?return=${encodeURIComponent(cardReturnPath())}`);
+    });
+  }
+
+  cardEmail.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const milestone = signupMilestone;
+    const button = cardEmail.querySelector("button");
+    if (!milestone || button.disabled) return;
+    button.disabled = true;
+    signupStatus.textContent = "";
+    try {
+      await apiRequest("/api/auth/email", { method: "POST",
+        body: JSON.stringify({ email: byId("card-email-input").value, return: cardReturnPath() }) });
+      if (signupMilestone !== milestone) return;
+      cardEmail.reset();
+      signupStatus.textContent = "Check your inbox";
+    } catch (error) {
+      if (signupMilestone === milestone) signupStatus.textContent = error.code === "invalid_email"
+        ? "Enter a valid email address." : "Couldn’t request a link. Try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
   emailSignIn.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (emailSignInSubmit.disabled) return;
@@ -1099,7 +1228,7 @@ function createProblemDeck(problems, random = Math.random) {
 
   card.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || navigating || modalOpen() || !deck) return;
-    if (event.target instanceof Element && event.target.closest("a, button")) return;
+    if (event.target instanceof Element && event.target.closest("a, button, input, label")) return;
     const transform = getComputedStyle(card).transform;
     const matrix = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
     activeAnimation?.cancel();
@@ -1188,12 +1317,14 @@ function createProblemDeck(problems, random = Math.random) {
 
   const returnUrl = new URL(window.location.href);
   const authError = returnUrl.searchParams.get("auth_error");
+  const cardReturn = returnUrl.searchParams.has("signup_card");
   const commentReturnId = returnUrl.searchParams.get("comments") || "";
-  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentReturnId);
-  if (commentReturnId || reopenDialog) {
+  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentReturnId && !cardReturn);
+  if (commentReturnId || reopenDialog || cardReturn) {
     returnUrl.searchParams.delete("comments");
     returnUrl.searchParams.delete("add");
     returnUrl.searchParams.delete("auth_error");
+    returnUrl.searchParams.delete("signup_card");
     window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
   }
   if (authError !== null) {
@@ -1201,6 +1332,7 @@ function createProblemDeck(problems, random = Math.random) {
       ? "Sign-in was cancelled. Try again when you’re ready."
       : authError === "email_link_invalid" ? "That sign-in link is invalid or has expired. Request a new one."
         : "Sign-in didn’t work. Try again.";
+    if (cardReturn) signupAuthError = accountMessage.textContent;
   }
   const initialAuthVersion = authVersion;
   const authReady = apiRequest("/api/auth/me").then((data) => {
@@ -1209,6 +1341,7 @@ function createProblemDeck(problems, random = Math.random) {
     setSignInProviders(data?.providers);
     setUser(data?.user || null);
     showPanel();
+    showSignup();
   }).catch(() => {
     comments.setAvailable(true);
     setSignInProviders();

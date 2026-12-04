@@ -7,7 +7,7 @@ async function openForm(run, handlers) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    const assets = new Map(await Promise.all(['index.html', 'app.js', 'discovery.js', 'engagement.js', 'comments.js', 'theme.js', 'style.css']
+    const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'discovery.js', 'engagement.js', 'comments.js', 'theme.js', 'style.css']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
     await page.route('https://ssft.test/**', async (route) => {
       const request = route.request();

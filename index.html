@@ -41,6 +41,7 @@
     <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/app.css">
+    <script src="/activity-progress.js" defer></script>
     <script src="/engagement.js" defer></script>
     <script src="/discovery.js" defer></script>
     <script src="/comments.js" defer></script>
@@ -75,7 +76,7 @@
             <a href="#top-problems" data-view="top-problems">Top problems</a>
             <a href="#top-spotters" data-view="top-spotters">Top spotters</a>
           </nav>
-          <span class="streak-badge" id="streak-badge" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 3c1 5-3 5-3 9-1-1-2-2-2-4-3 3-4 5-4 7a8 8 0 0 0 16 0c0-4-3-8-7-12Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span id="streak-text"></span></span>
+          <span class="streak-badge" id="streak-badge"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 3c1 5-3 5-3 9-1-1-2-2-2-4-3 3-4 5-4 7a8 8 0 0 0 16 0c0-4-3-8-7-12Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span id="streak-text">0-day streak</span></span>
         </div>
 
         <div class="workspace" id="discover-view">
@@ -89,6 +90,21 @@
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
                 <div class="card-bottom"><span class="problem-score" id="problem-score" title="Points come from reactions and slowly fade, so newer problems can rise">— pts</span><a href="#top-problems" class="card-ranking-link">See what’s rising <span aria-hidden="true">↗</span></a></div>
+                <section class="signup-card-content" id="signup-card" aria-labelledby="signup-card-title" hidden>
+                  <span class="card-label">Save your progress</span>
+                  <h2 id="signup-card-title" tabindex="-1"></h2>
+                  <p>Sign in to keep your streak, reactions and spot count.</p>
+                  <div class="signup-card-options">
+                    <button class="provider-button" id="card-google" type="button" hidden>Continue with Google</button>
+                    <button class="provider-button" id="card-github" type="button" hidden>Continue with GitHub</button>
+                    <form class="signup-card-email" id="card-email" hidden>
+                      <label class="sr-only" for="card-email-input">Email for the sign-in link</label>
+                      <input id="card-email-input" type="email" autocomplete="email" placeholder="Email address" maxlength="254" required>
+                      <button class="provider-button" type="submit">Email me a link</button>
+                    </form>
+                  </div>
+                  <p class="signup-card-status" id="signup-card-status" role="status"></p>
+                </section>
               </div>
             </div>
             <div class="engagement-actions" role="group" aria-label="React to this problem">
@@ -171,12 +187,12 @@
         <section class="ranking-view you-view" id="you-view" aria-labelledby="you-title" hidden>
           <p class="eyebrow">Your corner</p>
           <h1 id="you-title" class="board-title" tabindex="-1">Keep<br><span>spotting.</span></h1>
-          <p class="board-description">Your streak is saved on this device. Sign in to add problems and earn spotter points.</p>
+          <p class="board-description" id="you-progress-description">Sign in to keep your streak, reactions and spot count.</p>
           <dl class="you-stats">
             <div><dt>Day streak</dt><dd id="you-streak">—</dd></div>
             <div><dt>Best streak</dt><dd id="you-best">—</dd></div>
-            <div><dt>Seen today</dt><dd id="you-today">—</dd></div>
-            <div><dt>Seen in total</dt><dd id="you-total">—</dd></div>
+            <div><dt>Spotted today</dt><dd id="you-today">—</dd></div>
+            <div><dt>Total spotted</dt><dd id="you-total">—</dd></div>
           </dl>
           <div class="you-actions">
             <button class="next-button" id="you-add" type="button">Add a problem</button>

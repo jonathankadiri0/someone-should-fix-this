@@ -84,7 +84,7 @@ async function scorePage(config, save) {
     }).finally(() => clearTimeout(timer));
     const { lhr } = await lighthouse(config.url, {
       port, logLevel: 'error', onlyCategories: ['accessibility', 'performance'],
-      blockedUrlPatterns: [`*${apiPath}*`],
+      blockedUrlPatterns: [`*${apiPath}*`, '*/api/activity*'],
     });
     const data = lhr.audits['final-screenshot']?.details?.data;
     const screenshot = typeof data === 'string' && /^data:image\/(jpeg|png);base64,(.+)$/.exec(data);
@@ -152,6 +152,8 @@ async function main() {
             serviceWorkers: 'block',
           });
           page = await context.newPage();
+          await page.route(/\/api\/activity(?:\?|$)/, (route) => route.request().method() === 'POST'
+            ? route.fulfill({ status: 204 }) : route.continue());
           await page.route(config.apiMatch, async (route) => {
             await route.fulfill({ json: apiFixture });
             replayed++;

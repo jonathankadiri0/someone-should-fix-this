@@ -56,6 +56,11 @@
       .row span:last-child { font-weight: 700; }
       .bar { position: absolute; left: 0; top: 2px; bottom: 2px; background: var(--bar); border-radius: 10px; z-index: 0; }
       .empty { color: var(--card-muted); font-size: 14px; }
+      .funnel { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .funnel :is(th, td) { text-align: right; padding: 6px 0 6px 8px; }
+      .funnel th:first-child { text-align: left; padding-left: 0; }
+      .funnel tbody th { font-weight: 400; }
+      .funnel .source th { padding-left: 12px; color: var(--card-muted); }
       .foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
       @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .big { transition: none; } }
     </style>
@@ -81,6 +86,21 @@
       <div class="label"><span class="dot" aria-hidden="true"></span><span>On the site now</span></div>
       <div class="n" id="live-n">–</div>
     </div>
+    <section class="card">
+      <h2>In-deck sign-up card</h2>
+      <table class="funnel">
+        <thead><tr><th scope="col">Event</th><th scope="col">Today</th><th scope="col">7 days</th></tr></thead>
+        <tbody>
+          <tr data-metric="signup_card_shown"><th scope="row">Shown</th><td>–</td><td>–</td></tr>
+          <tr data-metric="signup_card_dismissed"><th scope="row">Dismissed</th><td>–</td><td>–</td></tr>
+          <tr data-metric="signup_from_card"><th scope="row">Signed in from card</th><td>–</td><td>–</td></tr>
+          <tr class="source" data-metric="signup_from_card:google"><th scope="row">Google</th><td>–</td><td>–</td></tr>
+          <tr class="source" data-metric="signup_from_card:github"><th scope="row">GitHub</th><td>–</td><td>–</td></tr>
+          <tr class="source" data-metric="signup_from_card:email"><th scope="row">Email</th><td>–</td><td>–</td></tr>
+          <tr data-metric="conversion"><th scope="row">Sign-up conversion</th><td>–</td><td>–</td></tr>
+        </tbody>
+      </table>
+    </section>
     <section class="card"><h2>Countries today</h2><div id="c-today"></div></section>
     <section class="card"><h2>Countries, all time</h2><div id="c-all"></div></section>
     <div class="foot" id="msg"></div>
@@ -140,6 +160,15 @@
           const live = body.live ?? 0;
           $("live-n").textContent = live.toLocaleString();
           $("live-pill").textContent = live.toLocaleString() + " live";
+          for (const row of document.querySelectorAll("[data-metric]")) {
+            const metric = row.dataset.metric;
+            for (const [index, window] of ["today", "week"].entries()) {
+              const value = body.signupCard?.[window]?.[metric];
+              row.cells[index + 1].textContent = value == null ? "–" : metric === "conversion"
+                ? value.toLocaleString(undefined, { style: "percent", maximumFractionDigits: 1 })
+                : value.toLocaleString();
+            }
+          }
           list($("c-today"), body.countriesToday);
           list($("c-all"), body.countries);
         } catch { $("msg").textContent = "Offline, retrying…"; }

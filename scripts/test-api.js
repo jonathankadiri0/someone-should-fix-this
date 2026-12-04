@@ -720,9 +720,24 @@ async function main() {
   assert.match(qaUser.id, /^[0-9a-f]{16}$/);
   assert.notEqual(qaUser.id, me.id);
   assert.equal(qaUser.profileComplete, false);
+  const localDay = day();
+  const progressPath = "/api/activity?mode=progress";
+  const progress = (owner, snapshot) => call("POST", progressPath, { owner, snapshot, localDay });
+  const snapshot = { id: "c0ffee00-0000-4000-8000-000000000019", revision: 3, total: 2,
+    days: { [localDay - 1]: 1, [localDay]: 1 }, reactions: [`${publishedSeedIds[0]}:like`] };
+  assert.equal((await progress("another-account", snapshot)).status, 403);
+  const result = { streak: 2, best: 2, seenToday: 1, seenTotal: 2, reactions: snapshot.reactions };
+  assert.deepEqual((await progress(qaUser.id, snapshot)).body, result);
+  assert.deepEqual((await progress(qaUser.id, snapshot)).body, result, "replayed merge is idempotent");
+  assert.deepEqual((await call("GET", `${progressPath}&localDay=${localDay}`)).body, result);
+  const legacy = { id: "c0ffee00-0000-4000-8000-000000000020", revision: 1, total: 0,
+    days: {}, reactions: [], legacy: { last: localDay, otherLast: localDay - 1, importedOn: localDay, streak: 3, best: 3 } };
+  assert.equal((await progress(qaUser.id, { ...legacy, legacy: { ...legacy.legacy, otherLast: localDay - 2 } })).status, 400);
+  assert.deepEqual((await progress(qaUser.id, legacy)).body, { ...result, streak: 4, best: 4 });
   delete process.env.VERCEL_ENV;
   delete process.env.TEST_SIGNIN_SECRET;
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+  assert.equal((await call("GET", `${progressPath}&localDay=${localDay}`)).status, 401);
   r = await (await googleSignIn("/")).finish();
 
   const unique = `train stations in ${user} rarely say which carriage will be least crowded `;
@@ -1025,6 +1040,8 @@ async function main() {
   assert.equal((await activity("POST", { ...view, problemId: "0".repeat(16) })).status, 404);
   try {
     Date.now = () => now;
+    assert.equal((await activity("POST", { browserId, visitOnly: true })).status, 204);
+    assert.deepEqual((await activity("GET")).body, seen(0, 0, 0, 0), "visitor telemetry does not start a swipe streak");
     assert.deepEqual((await activity("POST", { browserId })).body, seen(1, 1, 0, 0));
     for (const { body } of await Promise.all([activity("POST", view), activity("POST", view)])) {
       assert.deepEqual(body, seen(1, 1, 1, 1));
@@ -1041,6 +1058,8 @@ async function main() {
     assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
     Date.now = () => now + 3 * DAY_MS;
     assert.deepEqual((await activity("GET")).body, seen(0, 2, 0, 2));
+    assert.deepEqual((await call("GET", `/api/activity?browserId=${browserId}&legacy=1`)).body.legacy,
+      { last: Math.floor(now / DAY_MS) + 1, streak: 2, best: 2 });
     assert.deepEqual((await activity("POST", view)).body, seen(1, 2, 1, 2));
     const bucket = Math.floor(Date.now() / 1000 / 600);
     await store.redis("SET", `rl:activity:192.0.2.4:${bucket}`, 180, "EX", 600);
@@ -1055,6 +1074,23 @@ async function main() {
     const stats = async () => (await call("GET", "/api/stats?key=stats-secret")).body;
     const before = await stats();
     assert.equal((await call("GET", "/api/stats?key=wrong")).status, 401);
+    const prompt = "c0ffee00-0000-4000-8000-0000000000f5.5";
+    const event = (type) => call("POST", "/api/activity?mode=signup-card", { prompt, event: type });
+    assert.equal((await event("signup_card_shown")).status, 204);
+    assert.equal((await event("signup_card_shown")).status, 204);
+    assert.equal((await event("signup_card_dismissed")).status, 204);
+    assert.equal((await event("signup_from_card")).status, 400, "only auth can log a conversion");
+    const fromCard = `/?signup_card=${prompt}`;
+    await (await googleSignIn(fromCard)).finish({ error: "access_denied" });
+    assert.equal((await stats()).signupCard.today.signup_from_card, before.signupCard.today.signup_from_card);
+    assert.equal((await (await googleSignIn(fromCard)).finish()).location, "/");
+    const funnel = (await stats()).signupCard;
+    for (const window of ["today", "week"]) {
+      assert.equal(funnel[window].signup_card_shown - before.signupCard[window].signup_card_shown, 1);
+      assert.equal(funnel[window].signup_card_dismissed - before.signupCard[window].signup_card_dismissed, 1);
+      assert.equal(funnel[window]["signup_from_card:google"] - before.signupCard[window]["signup_from_card:google"], 1);
+      assert.equal(funnel[window].conversion, funnel[window].signup_from_card / funnel[window].signup_card_shown);
+    }
     const visitor = (id, headers) => call("POST", "/api/activity", { browserId: id, problemId: seed.id }, headers);
     const ie = "c0ffee00-0000-4000-8000-0000000000a1";
     const gb = "c0ffee00-0000-4000-8000-0000000000a2";

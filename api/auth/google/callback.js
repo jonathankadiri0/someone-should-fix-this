@@ -4,6 +4,7 @@ const { allowMethods, clientIp, fail, handler } = require("../../_lib/http");
 const store = require("../../_lib/store");
 const auth = require("../../_lib/auth");
 const providers = require("../../_lib/auth-providers");
+const signupCard = require("../../_lib/signup-card");
 const { redirect, safeReturn, sameState, withAuthError } = require("../../_lib/oauth");
 
 module.exports = handler(async (req, res) => {
@@ -32,5 +33,5 @@ module.exports = handler(async (req, res) => {
   }
   const userId = await auth.upsertUser({ provider, ...identity });
   await auth.startSession(res, userId);
-  redirect(res, returnTo);
+  redirect(res, await signupCard.completed(returnTo, provider));
 });
