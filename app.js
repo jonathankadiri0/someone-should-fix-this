@@ -1441,11 +1441,11 @@ function createProblemDeck(problems, random = Math.random) {
         subscribedWeekly: data?.subscribedWeekly === true,
         subscribedStreak: data?.subscribedStreak === true,
         email: data?.email || emailPrefsState.email,
-        hasEmail: Boolean(data?.hasEmail || data?.email)
+        hasEmail: data?.hasEmail === true
       };
       if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
       if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
-      if (youEmailForm) youEmailForm.hidden = true;
+      if (youEmailForm) youEmailForm.hidden = !data?.pendingConfirmation;
       if (youEmailStatus) {
         youEmailStatus.textContent = data?.pendingConfirmation
           ? (data.message || "Check your inbox to confirm your email address.")

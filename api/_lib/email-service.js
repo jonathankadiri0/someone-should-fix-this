@@ -182,7 +182,7 @@ async function handleSubscribers(req, res) {
       subscribedWeekly: Boolean(sub?.confirmed && sub?.subscribedWeekly),
       subscribedStreak: Boolean(sub?.confirmed && sub?.subscribedStreak),
       email: sub?.email || null,
-      hasEmail: Boolean(sub?.email),
+      hasEmail: Boolean(sub?.email && sub?.confirmed),
       timezone: sub?.timezone || tz || null
     });
   }
@@ -275,7 +275,7 @@ async function handleSubscribers(req, res) {
         subscribedWeekly: false,
         subscribedStreak: false,
         email: pending.email,
-        hasEmail: true,
+        hasEmail: false,
         timezone: pending.timezone
       });
     }
