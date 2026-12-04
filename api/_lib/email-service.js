@@ -314,8 +314,9 @@ async function handleSubscribers(req, res) {
     return send(res, 202, { message: "Check your inbox to confirm your subscription." });
   }
 
-  const confirmToken = emailStore.makeToken();
-  const confirmExpiresAt = new Date(Date.now() + CONFIRM_TTL_MS).toISOString();
+  const hasActiveConfirm = Boolean(existing?.confirmToken && existing.confirmExpiresAt && Date.parse(existing.confirmExpiresAt) > Date.now());
+  const confirmToken = hasActiveConfirm ? existing.confirmToken : `wk_${emailStore.makeToken()}`;
+  const confirmExpiresAt = hasActiveConfirm ? existing.confirmExpiresAt : new Date(Date.now() + CONFIRM_TTL_MS).toISOString();
   const subscriber = await emailStore.upsertSubscriber({
     email,
     subscribedWeekly: existing?.subscribedWeekly ?? false,

@@ -202,7 +202,7 @@ async function confirmSubscriberByToken(token) {
     return { ok: false, alreadyConfirmed: false, subscriber: null };
   }
   const alreadyConfirmed = sub.confirmed && (sub.subscribedWeekly || sub.subscribedStreak);
-  const nextWeekly = sub.userId ? sub.subscribedWeekly : true;
+  const nextWeekly = token.startsWith("wk_") || !sub.userId ? true : sub.subscribedWeekly;
   const now = new Date().toISOString();
   if (data.enabled) {
     const updated = await data.result(data.table("subscribers").update({
