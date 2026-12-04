@@ -385,8 +385,11 @@ async function handleUnsubscribe(req, res) {
   const raw = await readRawBody(req, 4096);
   const form = new URLSearchParams(raw);
 
-  // RFC 8058 One-Click Unsubscribe from mail clients
-  if (form.get("List-Unsubscribe") === "One-Click") {
+  // RFC 8058 One-Click Unsubscribe from mail clients (supports both form-urlencoded and multipart/form-data)
+  const isOneClick = form.get("List-Unsubscribe") === "One-Click"
+    || /name=["']?List-Unsubscribe["']?[\r\n\s]+One-Click/i.test(raw)
+    || raw.includes("List-Unsubscribe=One-Click");
+  if (isOneClick) {
     const type = params.get("type");
     const patch = type === "weekly"
       ? { subscribedWeekly: false }
@@ -398,6 +401,9 @@ async function handleUnsubscribe(req, res) {
   }
 
   const action = form.get("action");
+  if (action !== "save" && action !== "unsubscribe_all") {
+    return fail(res, 400, "invalid_action");
+  }
   const unsubscribedAll = action === "unsubscribe_all";
   const updated = await emailStore.updateSubscriberByToken(token, unsubscribedAll
     ? { subscribedWeekly: false, subscribedStreak: false }
