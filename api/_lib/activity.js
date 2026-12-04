@@ -25,26 +25,31 @@ const MAX_BATCH = 50;
 
 const CHECK_IN = `
 local today = tonumber(ARGV[1])
-local history = redis.call("HMGET", KEYS[1], "day", "streak", "best")
+local history = redis.call("HMGET", KEYS[1], "day", "streak", "best", "visitsDay")
 local last = tonumber(history[1] or -2)
+local visit = tonumber(history[4] or history[1] or -2)
 local streak = tonumber(history[2] or 0)
 local best = tonumber(history[3] or 0)
 local now = tonumber(ARGV[5])
 redis.call("ZADD", KEYS[6], now, ARGV[7])
 redis.call("ZREMRANGEBYSCORE", KEYS[6], "-inf", now - tonumber(ARGV[8]))
 redis.call("EXPIRE", KEYS[6], 3600)
-if today > last then
-  if not history[1] then redis.call("HINCRBY", KEYS[7], ARGV[6], 1) end
+if today > visit then
+  if visit == -2 then redis.call("HINCRBY", KEYS[7], ARGV[6], 1) end
   redis.call("HINCRBY", KEYS[8], ARGV[6], 1)
   redis.call("EXPIRE", KEYS[8], ARGV[4])
-  if redis.call("EXISTS", KEYS[4]) == 1 and not history[1] then redis.call("INCR", KEYS[4]) end
+  if redis.call("EXISTS", KEYS[4]) == 1 and visit == -2 then redis.call("INCR", KEYS[4]) end
   redis.call("INCR", KEYS[5])
   redis.call("EXPIRE", KEYS[5], ARGV[4])
+  redis.call("HSET", KEYS[1], "visitsDay", today)
+end
+redis.call("EXPIRE", KEYS[1], ARGV[3])
+if ARGV[2] == "visit" then return {} end
+if today > last then
   streak = (today == last + 1) and streak + 1 or 1
   best = math.max(best, streak)
   redis.call("HSET", KEYS[1], "day", today, "streak", streak, "best", best)
 end
-redis.call("EXPIRE", KEYS[1], ARGV[3])
 if #ARGV >= 9 then
   for i = 9, #ARGV do
     redis.call("SADD", KEYS[2], ARGV[i])
@@ -158,7 +163,7 @@ async function handle(req, res) {
     return send(res, 200, activity([last !== null && Number(last) >= today - 1 ? Number(streak) : 0,
       Number(best || 0), seenToday, seenTotal]));
   }
-  const { problemId, problemIds } = body;
+  const { problemId, problemIds, visitOnly } = body;
   if (problemId !== undefined && (typeof problemId !== "string" || !ID_PATTERN.test(problemId))) {
     return fail(res, 400, "invalid_problem_id");
   }
@@ -169,12 +174,13 @@ async function handle(req, res) {
   if (!(await store.underLimit(`activity:${clientIp(req)}`, PER_WINDOW, WINDOW_SECONDS))) {
     return fail(res, 429, "rate_limited");
   }
-  const requested = [...new Set([...(problemIds || []), ...(problemId ? [problemId] : [])])];
+  const requested = visitOnly === true ? [] : [...new Set([...(problemIds || []), ...(problemId ? [problemId] : [])])];
   const ids = requested.length ? (await findByIds(requested)).filter(Boolean).map((card) => card.id) : [];
-  if (problemId && !problemIds && !ids.length) return fail(res, 404, "problem_not_found");
+  if (visitOnly !== true && problemId && !problemIds && !ids.length) return fail(res, 404, "problem_not_found");
   const result = await store.redis("EVAL", CHECK_IN, 8, key, daily, total, STATS_BROWSERS, `${STATS_ACTIVE}${today}`,
     STATS_LIVE, STATS_COUNTRIES, `${STATS_COUNTRIES_DAY}${today}`,
-    today, "", RETENTION, DAILY_RETENTION, Date.now(), country(req), browserId.toLowerCase(), LIVE_MS, ...ids);
+    today, visitOnly === true ? "visit" : "", RETENTION, DAILY_RETENTION, Date.now(), country(req), browserId.toLowerCase(), LIVE_MS, ...ids);
+  if (visitOnly === true) return send(res, 204);
   send(res, 200, activity(result));
 };
 

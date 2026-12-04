@@ -1036,6 +1036,8 @@ async function main() {
   assert.equal((await activity("POST", { ...view, problemId: "0".repeat(16) })).status, 404);
   try {
     Date.now = () => now;
+    assert.equal((await activity("POST", { browserId, visitOnly: true })).status, 204);
+    assert.deepEqual((await activity("GET")).body, seen(0, 0, 0, 0), "visitor telemetry does not start a swipe streak");
     assert.deepEqual((await activity("POST", { browserId })).body, seen(1, 1, 0, 0));
     for (const { body } of await Promise.all([activity("POST", view), activity("POST", view)])) {
       assert.deepEqual(body, seen(1, 1, 1, 1));

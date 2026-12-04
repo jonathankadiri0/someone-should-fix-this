@@ -55,7 +55,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover, p
     const batch = pending;
     pending = [];
     checkedIn = true;
-    const body = JSON.stringify({ browserId, problemIds: batch.map(({ id }) => id) });
+    const body = JSON.stringify(progress ? { browserId, visitOnly: true } : { browserId, problemIds: batch.map(({ id }) => id) });
     if (leaving) {
       fetch("/api/activity", { method: "POST", body, keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json" } }).catch(() => {});
       return Promise.resolve(null);
