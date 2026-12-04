@@ -114,3 +114,38 @@ test("an existing browser streak continues with local swipes and transfers witho
   await progress.importBrowserActivity("browser");
   assert.equal(updated.best, 0);
 });
+
+test("failed account progress saves survive reload and sign-out without leaking to other accounts", async () => {
+  const entries = new Map();
+  const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries), removeItem: entries.delete.bind(entries) };
+  const day = 20791;
+  const vote = "abcdef0123456789:like";
+  let offline = true, ids = 0, updated;
+  const snapshots = new Map();
+  const create = () => createActivityProgress({ storage, makeId: () => String(++ids), now: () => day,
+    onChange: (summary) => { updated = summary; },
+    request: async (_, options) => {
+      if (offline) throw new Error("Offline");
+      if (options.body) {
+        const { owner, snapshot } = JSON.parse(options.body);
+        assert.equal(owner, "reader");
+        snapshots.set(snapshot.id, snapshot);
+      }
+      return summarizeProgress(snapshots.values(), day);
+    } });
+  let progress = create();
+  progress.setOwner("reader");
+  progress.swipe();
+  progress.react(vote);
+  await progress.refresh();
+  progress.setOwner(null);
+  progress = create();
+  progress.setOwner("other");
+  assert.equal(progress.hasReaction(vote), false);
+  progress.setOwner("reader");
+  assert.equal(progress.hasReaction(vote), true);
+  offline = false;
+  await progress.refresh();
+  assert.deepEqual(updated, { streak: 1, best: 1, seenToday: 1, seenTotal: 1, reactions: [vote] });
+  assert.equal(entries.has("ssft:pending-progress:reader"), false);
+});

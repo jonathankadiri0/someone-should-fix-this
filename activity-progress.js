@@ -108,6 +108,32 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       body: JSON.stringify({ owner: expected, localDay: now(), snapshot }) }, 5000);
   }
 
+  const pendingKey = (id) => `ssft:pending-progress:${id}`;
+  function pendingFor(id) {
+    const stored = load(pendingKey(id));
+    const pending = new Map((Array.isArray(stored) ? stored : []).map((entry) => [entry.id, entry]));
+    for (const entry of retries.get(id) || []) {
+      if ((pending.get(entry.id)?.revision ?? 0) < entry.revision) pending.set(entry.id, entry);
+    }
+    return pending;
+  }
+
+  function savePending(id, pending) {
+    if (pending.size) {
+      const entries = [...pending.values()];
+      retries.set(id, entries);
+      return save(pendingKey(id), entries);
+    }
+    retries.delete(id);
+    remove(pendingKey(id));
+  }
+
+  function queue(id, snapshot) {
+    const pending = pendingFor(id);
+    if ((pending.get(snapshot.id)?.revision ?? 0) < snapshot.revision) pending.set(snapshot.id, snapshot);
+    return savePending(id, pending);
+  }
+
   async function sync() {
     clearTimeout(timer);
     if (!owner) {
@@ -118,42 +144,34 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
     const operation = ++version;
     try {
       let data;
-      const key = `ssft:pending-progress:${expected}`;
-      const stored = load(key);
-      const pending = retries.get(expected) || (Array.isArray(stored) ? stored : []);
-      if (legacy) {
-        if (!pending.some((entry) => entry.id === legacy.id)) pending.push(legacy);
-        retries.set(expected, pending);
-      }
+      if (legacy) queue(expected, legacy);
       if (anonymous.revision && (!anonymous.owner || anonymous.owner === expected)) {
         const snapshot = { ...anonymous, owner: expected };
-        if (!pending.some((entry) => entry.id === snapshot.id)) pending.push(snapshot);
-        retries.set(expected, pending);
-        if (save(key, pending)) {
+        if (queue(expected, snapshot)) {
           remove(progressKey);
           for (const key of legacyKeys) remove(key);
         }
         anonymous = fresh();
       }
-      for (const snapshot of [...pending]) {
+      for (const snapshot of pendingFor(expected).values()) {
         data = await write(snapshot, expected);
         if (legacyKey && snapshot.legacy) {
           if (legacy?.id === snapshot.id) legacy = null;
           save(legacyKey, true);
         }
-        const index = pending.indexOf(snapshot);
-        if (index !== -1) pending.splice(index, 1);
-        if (pending.length) save(key, pending);
-        else {
-          retries.delete(expected);
-          remove(key);
-          if (loadProgress(progressKey)?.id === snapshot.id) remove(progressKey);
+        const pending = pendingFor(expected);
+        if (pending.get(snapshot.id)?.revision === snapshot.revision) {
+          pending.delete(snapshot.id);
+          savePending(expected, pending);
+        }
+        if (loadProgress(progressKey)?.id === snapshot.id) {
+          remove(progressKey);
           for (const key of legacyKeys) remove(key);
         }
+        if (expected !== owner || version !== operation) return;
       }
       if (expected !== owner || version !== operation) return;
-      if (signed.revision) data = await write(signed, expected);
-      else if (!data) data = await request(`${endpoint}&localDay=${now()}`, {}, 5000);
+      if (!data) data = await request(`${endpoint}&localDay=${now()}`, {}, 5000);
       if (expected !== owner || version !== operation) return;
       account = data;
       report();
@@ -162,6 +180,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
 
   function changed() {
     if (owner) {
+      queue(owner, { ...signed, days: { ...signed.days }, reactions: [...signed.reactions] });
       clearTimeout(timer);
       timer = setTimeout(sync, 300);
     } else {
@@ -192,7 +211,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       sync();
     },
     flush() {
-      if (owner && signed.revision) write(signed, owner).catch(() => {});
+      if (owner && pendingFor(owner).size) sync();
     },
     swipe() {
       if (!owner) refreshAnonymous();
@@ -224,7 +243,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
     hasReaction(vote) {
       return owner
         ? signed.reactions.includes(vote) || account?.reactions?.includes(vote)
-          || retries.get(owner)?.some((entry) => entry.reactions.includes(vote))
+          || [...pendingFor(owner).values()].some((entry) => entry.reactions.includes(vote))
           || anonymous.reactions.includes(vote)
         : anonymous.reactions.includes(vote);
     },
