@@ -4,6 +4,8 @@ const crypto = require("node:crypto");
 const store = require("./store");
 const auth = require("./auth");
 const signupCard = require("./signup-card");
+const resend = require("./resend");
+const emailStore = require("./email-store");
 const { allowMethods, checkMutation, clientIp, fail, readJsonOrFail, send } = require("./http");
 const { origin, safeReturn, withAuthError, redirect } = require("./oauth");
 
@@ -40,19 +42,13 @@ function emailOrigin(req) {
 
 async function deliver(email, token, linkOrigin) {
   const link = `${linkOrigin}${CALLBACK_PATH}?token=${token}`;
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      from: process.env.AUTH_EMAIL_FROM,
-      to: [email],
-      subject: SUBJECT,
-      html: `<h1>${SUBJECT}</h1><p><a style="display:inline-block;border-radius:8px;padding:12px 20px;background:#5b21b6;color:white;text-decoration:none" href="${link}">Sign in</a></p><p>This link expires in 15 minutes and can only be used once. If you didn’t request it, you can ignore this email.</p>`,
-      text: `${SUBJECT}\n\nSign in: ${link}\n\nThis link expires in 15 minutes and can only be used once. If you didn’t request it, you can ignore this email.`
-    }),
-    signal: AbortSignal.timeout(5000)
+  await resend.sendEmail({
+    from: process.env.AUTH_EMAIL_FROM,
+    to: [email],
+    subject: SUBJECT,
+    html: `<h1>${SUBJECT}</h1><p><a style="display:inline-block;border-radius:8px;padding:12px 20px;background:#5b21b6;color:white;text-decoration:none" href="${link}">Sign in</a></p><p>This link expires in 15 minutes and can only be used once. If you didn’t request it, you can ignore this email.</p>`,
+    text: `${SUBJECT}\n\nSign in: ${link}\n\nThis link expires in 15 minutes and can only be used once. If you didn’t request it, you can ignore this email.`
   });
-  if (!response.ok) throw new Error(`Resend send failed (${response.status})`);
 }
 
 async function requestLink(req, res) {
@@ -61,13 +57,18 @@ async function requestLink(req, res) {
   if (!body) return;
   const email = normalizeEmail(body.email);
   if (!email) return fail(res, 400, "invalid_email");
+  const weeklyOptIn = body.weeklyOptIn === true;
+  const timezone = emailStore.validTimezone(body.timezone) ? body.timezone : null;
 
   const subject = sha256(email);
   if (await store.underLimit(`auth:email:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS) &&
       await store.underLimit(`auth:email:address:${subject}`, 5, RATE_WINDOW_SECONDS)) {
     const token = crypto.randomBytes(32).toString("base64url");
     await store.redis("SET", `auth:email:token:${sha256(token)}`, JSON.stringify({
-      subject, returnTo: safeReturn(body.return)
+      subject,
+      returnTo: safeReturn(body.return),
+      ...(weeklyOptIn ? { email, weeklyOptIn: true } : {}),
+      ...(timezone ? { timezone } : {})
     }), "EX", TOKEN_SECONDS);
     try {
       await deliver(email, token, emailOrigin(req));
@@ -155,8 +156,23 @@ async function finish(req, res, query) {
     return current
   `, 1, `auth:email:token:${sha256(token)}`);
   if (!stored) return invalid();
-  const { subject, returnTo } = JSON.parse(stored);
+  const { subject, returnTo, email, weeklyOptIn, timezone } = JSON.parse(stored);
   const userId = await auth.upsertUser({ provider: "email", subject });
+  if (timezone) {
+    try { await emailStore.saveUserTimezone(userId, timezone); } catch {}
+  }
+  if (weeklyOptIn && email) {
+    try {
+      await emailStore.upsertSubscriber({
+        email,
+        userId,
+        subscribedWeekly: true,
+        confirmed: true,
+        timezone,
+        consentGivenAt: new Date().toISOString()
+      });
+    } catch {}
+  }
   await auth.startSession(res, userId);
   redirect(res, await signupCard.completed(safeReturn(returnTo), "email"));
 }

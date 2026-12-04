@@ -155,8 +155,29 @@ function createProblemDeck(problems, random = Math.random) {
   const cardGoogle = byId("card-google");
   const cardGithub = byId("card-github");
   const cardEmail = byId("card-email");
+  const cardWeeklyOptIn = byId("card-weekly-optin");
+  const dialogWeeklyOptIn = byId("dialog-weekly-optin");
+  const newsletterCard = byId("newsletter-card");
+  const newsletterForm = byId("newsletter-card-form");
+  const newsletterEmail = byId("newsletter-card-email");
+  const newsletterStatus = byId("newsletter-card-status");
+  const youEmailPrefs = byId("you-email-prefs");
+  const youWeeklyToggle = byId("you-weekly-toggle");
+  const youStreakToggle = byId("you-streak-toggle");
+  const youEmailForm = byId("you-email-form");
+  const youEmailInput = byId("you-email-input");
+  const youEmailStatus = byId("you-email-status");
   let signupMilestone = 0;
   let signupAuthError = "";
+  let newsletterShowing = false;
+  let newsletterDismissed = false;
+  let sessionSwipes = 0;
+  let emailPrefsLoadedFor = null;
+  let emailPrefsState = { subscribedWeekly: false, subscribedStreak: false, email: null, hasEmail: false };
+  try {
+    newsletterDismissed = sessionStorage.getItem("ssft:newsletter-dismissed") === "1"
+      || localStorage.getItem("ssft:newsletter-subscribed") === "1";
+  } catch {}
   let displayedProblem = null;
   const youAccount = byId("you-account");
   let dialogContext = "add";
@@ -359,6 +380,41 @@ function createProblemDeck(problems, random = Math.random) {
     progress.dismiss();
   }
 
+  function browserTimezone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
+  }
+
+  function showNewsletter(direction = 0) {
+    if (newsletterShowing || newsletterDismissed || signupMilestone || user || !displayedProblem
+      || discovery.activeView !== "discover" || sessionSwipes < 15 || !newsletterCard) return false;
+    animateCard(direction);
+    newsletterShowing = true;
+    newsletterStatus.textContent = "";
+    newsletterCard.hidden = false;
+    card.classList.add("is-newsletter");
+    backButton.disabled = false;
+    engagement.pause();
+    comments.pause();
+    byId("feed-message").textContent = "Get the 5 hottest problems every week";
+    return true;
+  }
+
+  function dismissNewsletter() {
+    newsletterDismissed = true;
+    try { sessionStorage.setItem("ssft:newsletter-dismissed", "1"); } catch {}
+  }
+
+  function closeNewsletter() {
+    if (!newsletterShowing) return;
+    const moveFocus = newsletterCard.contains(document.activeElement);
+    newsletterShowing = false;
+    newsletterCard.hidden = true;
+    card.classList.remove("is-newsletter");
+    newsletterForm.reset();
+    newsletterStatus.textContent = "";
+    if (moveFocus) nextButton.focus({ preventScroll: true });
+  }
+
   function closeSignup() {
     if (!signupMilestone) return;
     const moveFocus = signupCard.contains(document.activeElement);
@@ -475,6 +531,7 @@ function createProblemDeck(problems, random = Math.random) {
     if (!state) return;
     animateCard(direction);
     closeSignup();
+    closeNewsletter();
     displayedProblem = state;
     statement.textContent = state.problem;
     statement.classList.remove("is-status");
@@ -537,9 +594,17 @@ function createProblemDeck(problems, random = Math.random) {
         animateCard(1);
         closeSignup();
       }
+    } else if (newsletterShowing) {
+      dismissNewsletter();
+      if (!deck.hasForward && !deck.remaining) {
+        animateCard(1);
+        closeNewsletter();
+      }
     } else if (!deck.hasForward && deck.spot()) {
       progress.swipe();
+      if (!user) sessionSwipes++;
       if (showSignup(1)) return;
+      if (showNewsletter(1)) return;
     }
     if (deck.hasForward) {
       render(deck.next(), 1);
@@ -592,6 +657,9 @@ function createProblemDeck(problems, random = Math.random) {
     if (deck && !navigating && !modalOpen() && discovery.activeView === "discover" && !backButton.disabled) {
       if (signupMilestone) {
         dismissSignup();
+        render(displayedProblem, -1);
+      } else if (newsletterShowing) {
+        dismissNewsletter();
         render(displayedProblem, -1);
       } else render(deck.back(), -1);
     }
@@ -690,7 +758,18 @@ function createProblemDeck(problems, random = Math.random) {
     progress.setOwner(user?.id || null);
     byId("you-progress-description").textContent = user
       ? "Your progress is saved to your account." : "Sign in to keep your streak, reactions and spot count.";
-    if (user && signupMilestone) render(displayedProblem);
+    if (user && (signupMilestone || newsletterShowing)) render(displayedProblem);
+    if (youEmailPrefs) youEmailPrefs.hidden = !user;
+    if (user) {
+      syncUserTimezoneAndEmailPrefs(user.id);
+    } else {
+      emailPrefsLoadedFor = null;
+      emailPrefsState = { subscribedWeekly: false, subscribedStreak: false, email: null, hasEmail: false };
+      if (youWeeklyToggle) youWeeklyToggle.checked = false;
+      if (youStreakToggle) youStreakToggle.checked = false;
+      if (youEmailForm) youEmailForm.hidden = true;
+      if (youEmailStatus) youEmailStatus.textContent = "";
+    }
     comments.setUser(user);
     if (!user?.canShowFirstName) showFirstName.checked = false;
     updateSubmissionControls();
@@ -927,7 +1006,12 @@ function createProblemDeck(problems, random = Math.random) {
     signupStatus.textContent = "";
     try {
       await apiRequest("/api/auth/email", { method: "POST",
-        body: JSON.stringify({ email: byId("card-email-input").value, return: cardReturnPath() }) });
+        body: JSON.stringify({
+          email: byId("card-email-input").value,
+          return: cardReturnPath(),
+          weeklyOptIn: Boolean(cardWeeklyOptIn?.checked),
+          timezone: browserTimezone()
+        }) });
       if (signupMilestone !== milestone) return;
       cardEmail.reset();
       signupStatus.textContent = "Check your inbox";
@@ -948,7 +1032,12 @@ function createProblemDeck(problems, random = Math.random) {
     try {
       await apiRequest("/api/auth/email", {
         method: "POST",
-        body: JSON.stringify({ email: signInEmail.value, return: signInReturnPath() })
+        body: JSON.stringify({
+          email: signInEmail.value,
+          return: signInReturnPath(),
+          weeklyOptIn: Boolean(dialogWeeklyOptIn?.checked),
+          timezone: browserTimezone()
+        })
       });
       if (version !== emailRequestVersion) return;
       signInEmail.value = "";
@@ -1315,7 +1404,134 @@ function createProblemDeck(problems, random = Math.random) {
   window.visualViewport?.addEventListener("scroll", fitDialog);
   fitDialog();
 
+  async function syncUserTimezoneAndEmailPrefs(ownerId) {
+    if (!ownerId || emailPrefsLoadedFor === ownerId) return;
+    emailPrefsLoadedFor = ownerId;
+    const tz = browserTimezone();
+    if (tz) {
+      apiRequest("/api/subscribers", { method: "PATCH", body: JSON.stringify({ timezone: tz }) }, 5000).catch(() => {});
+    }
+    try {
+      const data = await apiRequest("/api/subscribers", {}, 5000);
+      if (user?.id !== ownerId) return;
+      emailPrefsState = {
+        subscribedWeekly: data?.subscribedWeekly === true,
+        subscribedStreak: data?.subscribedStreak === true,
+        email: data?.email || null,
+        hasEmail: Boolean(data?.hasEmail)
+      };
+      if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
+      if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
+      if (youEmailInput && emailPrefsState.email) youEmailInput.value = emailPrefsState.email;
+      if (youEmailForm) youEmailForm.hidden = true;
+    } catch {
+      if (user?.id === ownerId) emailPrefsLoadedFor = null;
+    }
+  }
+
+  async function saveYouEmailPrefs(patch) {
+    if (!user) return;
+    if (youEmailStatus) youEmailStatus.textContent = "Saving…";
+    try {
+      const data = await apiRequest("/api/subscribers", {
+        method: "PATCH",
+        body: JSON.stringify({ ...patch, timezone: browserTimezone() })
+      }, 5000);
+      emailPrefsState = {
+        subscribedWeekly: data?.subscribedWeekly === true,
+        subscribedStreak: data?.subscribedStreak === true,
+        email: data?.email || emailPrefsState.email,
+        hasEmail: data?.hasEmail === true
+      };
+      if (!data?.pendingConfirmation) {
+        if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
+        if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
+      }
+      if (youEmailForm) youEmailForm.hidden = !data?.pendingConfirmation;
+      if (youEmailStatus) {
+        youEmailStatus.textContent = data?.pendingConfirmation
+          ? (data.message || "Check your inbox to confirm your email address.")
+          : "Email preferences saved.";
+      }
+    } catch (error) {
+      if (error.code === "email_required" && youEmailForm) {
+        youEmailForm.hidden = false;
+        youEmailInput?.focus();
+        if (youEmailStatus) youEmailStatus.textContent = "Add your email address to enable notifications.";
+      } else if (youEmailStatus) {
+        youEmailStatus.textContent = error.code === "invalid_email"
+          ? "Enter a valid email address."
+          : error.code === "email_in_use"
+            ? "That email is already linked to another subscription."
+            : "Couldn’t save preferences. Try again.";
+      }
+      if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
+      if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
+    }
+  }
+
+  for (const [toggle, field] of [[youWeeklyToggle, "subscribedWeekly"], [youStreakToggle, "subscribedStreak"]]) {
+    toggle?.addEventListener("change", () => {
+      if (toggle.checked && !emailPrefsState.hasEmail) {
+        if (youEmailForm) youEmailForm.hidden = false;
+        youEmailInput?.focus();
+        if (youEmailStatus) youEmailStatus.textContent = "Enter your email address below to turn this on.";
+        return;
+      }
+      saveYouEmailPrefs({ [field]: toggle.checked });
+    });
+  }
+
+  youEmailForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const email = youEmailInput.value.trim();
+    if (!email) return;
+    saveYouEmailPrefs({
+      email,
+      subscribedWeekly: Boolean(youWeeklyToggle?.checked),
+      subscribedStreak: Boolean(youStreakToggle?.checked)
+    });
+  });
+
+  newsletterForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("newsletter-card-submit");
+    if (button.disabled) return;
+    button.disabled = true;
+    newsletterStatus.textContent = "";
+    try {
+      await apiRequest("/api/subscribers", {
+        method: "POST",
+        body: JSON.stringify({ email: newsletterEmail.value, timezone: browserTimezone() })
+      }, 5000);
+      newsletterForm.reset();
+      newsletterStatus.textContent = "Check your inbox to confirm your subscription.";
+      dismissNewsletter();
+      try { localStorage.setItem("ssft:newsletter-subscribed", "1"); } catch {}
+    } catch (error) {
+      newsletterStatus.textContent = error.code === "invalid_email"
+        ? "Enter a valid email address." : "Couldn’t subscribe right now. Try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   const returnUrl = new URL(window.location.href);
+  if (returnUrl.searchParams.get("utm_source") === "email") {
+    const medium = returnUrl.searchParams.get("utm_medium") || "weekly";
+    const campaign = returnUrl.searchParams.get("utm_campaign") || "";
+    const visitKey = `ssft:email-visit:${medium}:${campaign}`;
+    let alreadyTracked = false;
+    try { alreadyTracked = sessionStorage.getItem(visitKey) === "1"; } catch {}
+    if (!alreadyTracked) {
+      try { sessionStorage.setItem(visitKey, "1"); } catch {}
+      apiRequest("/api/email/visit", {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({ medium, campaign })
+      }, 5000).catch(() => {});
+    }
+  }
   const authError = returnUrl.searchParams.get("auth_error");
   const cardReturn = returnUrl.searchParams.has("signup_card");
   const commentReturnId = returnUrl.searchParams.get("comments") || "";

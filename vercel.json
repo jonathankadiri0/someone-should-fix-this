@@ -9,7 +9,49 @@
       "includeFiles": "assets/og/*.{ttf,otf}"
     }
   },
+  "crons": [
+    {
+      "path": "/api/cron/weekly",
+      "schedule": "0 9 * * 1"
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/api/subscribers",
+      "destination": "/api/reactions?_email=subscribers"
+    },
+    {
+      "source": "/api/email/confirm",
+      "destination": "/api/reactions?_email=confirm"
+    },
+    {
+      "source": "/api/email/unsubscribe",
+      "destination": "/api/reactions?_email=unsubscribe"
+    },
+    {
+      "source": "/api/email/weekly/preview",
+      "destination": "/api/reactions?_email=weekly-preview"
+    },
+    {
+      "source": "/api/email/weekly/send",
+      "destination": "/api/reactions?_email=weekly-send"
+    },
+    {
+      "source": "/api/cron/weekly",
+      "destination": "/api/reactions?_email=cron-weekly"
+    },
+    {
+      "source": "/api/cron/streak",
+      "destination": "/api/reactions?_email=cron-streak"
+    },
+    {
+      "source": "/api/webhooks/resend",
+      "destination": "/api/reactions?_email=webhook-resend"
+    },
+    {
+      "source": "/api/email/visit",
+      "destination": "/api/reactions?_email=visit"
+    },
     {
       "source": "/api/auth/email",
       "destination": "/api/auth/google?_provider=email"

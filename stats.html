@@ -101,6 +101,25 @@
         </tbody>
       </table>
     </section>
+    <section class="card">
+      <h2>Email &amp; retention</h2>
+      <table class="funnel">
+        <tbody>
+          <tr><th scope="row">Confirmed subscribers</th><td id="em-total">–</td></tr>
+          <tr class="source"><th scope="row">Weekly digest</th><td id="em-weekly">–</td></tr>
+          <tr class="source"><th scope="row">Streak reminders</th><td id="em-streak">–</td></tr>
+          <tr class="source"><th scope="row">Pending confirmation</th><td id="em-pending">–</td></tr>
+          <tr><th scope="row">Emails sent</th><td id="em-sent">–</td></tr>
+          <tr class="source"><th scope="row">Weekly sent</th><td id="em-sent-weekly">–</td></tr>
+          <tr class="source"><th scope="row">Streak sent</th><td id="em-sent-streak">–</td></tr>
+          <tr><th scope="row">Delivered</th><td id="em-delivered">–</td></tr>
+          <tr><th scope="row">Opened</th><td id="em-opened">–</td></tr>
+          <tr><th scope="row">Clicked</th><td id="em-clicked">–</td></tr>
+          <tr><th scope="row">Returned from email</th><td id="em-visits">–</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:12px;"><a id="admin-email-link" href="/admin-email" style="display:inline-block;padding:8px 14px;border-radius:999px;background:var(--stage);color:#fff;font-size:13px;font-weight:700;text-decoration:none;">Weekly email admin &rarr;</a></div>
+    </section>
     <section class="card"><h2>Countries today</h2><div id="c-today"></div></section>
     <section class="card"><h2>Countries, all time</h2><div id="c-all"></div></section>
     <div class="foot" id="msg"></div>
@@ -171,6 +190,21 @@
           }
           list($("c-today"), body.countriesToday);
           list($("c-all"), body.countries);
+          const em = body.email;
+          if (em) {
+            $("em-total").textContent = (em.subscribers?.total ?? 0).toLocaleString();
+            $("em-weekly").textContent = (em.subscribers?.weekly ?? 0).toLocaleString();
+            $("em-streak").textContent = (em.subscribers?.streak ?? 0).toLocaleString();
+            $("em-pending").textContent = (em.subscribers?.pending ?? 0).toLocaleString();
+            $("em-sent").textContent = (em.emailsSent?.total ?? 0).toLocaleString();
+            $("em-sent-weekly").textContent = (em.emailsSent?.weekly ?? 0).toLocaleString();
+            $("em-sent-streak").textContent = (em.emailsSent?.streak ?? 0).toLocaleString();
+            $("em-delivered").textContent = (em.delivered ?? 0).toLocaleString();
+            $("em-opened").textContent = (em.opened ?? 0).toLocaleString();
+            $("em-clicked").textContent = (em.clicked ?? 0).toLocaleString();
+            $("em-visits").textContent = (em.returnVisits ?? 0).toLocaleString();
+          }
+          $("admin-email-link").href = "/admin-email?key=" + encodeURIComponent(key);
         } catch { $("msg").textContent = "Offline, retrying…"; }
       }
       tick();
