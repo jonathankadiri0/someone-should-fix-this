@@ -233,7 +233,7 @@ async function handleSubscribers(req, res) {
       if (!(await store.underLimit(`email:acct:addr:${emailHash}`, 5, RATE_WINDOW_SECONDS))) {
         return fail(res, 429, "rate_limited");
       }
-      const confirmToken = emailStore.makeToken();
+      const confirmToken = `acct_${emailStore.makeToken()}`;
       const confirmExpiresAt = new Date(Date.now() + CONFIRM_TTL_MS).toISOString();
       const pending = await emailStore.upsertSubscriber({
         email: targetEmail,
