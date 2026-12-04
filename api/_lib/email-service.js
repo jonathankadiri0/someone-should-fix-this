@@ -220,6 +220,62 @@ async function handleSubscribers(req, res) {
       });
     }
 
+    const emailChanged = !existing || existing.email !== targetEmail || !existing.confirmed;
+    if (emailChanged) {
+      const byEmail = await emailStore.getSubscriberByEmail(targetEmail);
+      if (byEmail && byEmail.id !== existing?.id) {
+        return fail(res, 409, "email_in_use");
+      }
+      const confirmToken = emailStore.makeToken();
+      const confirmExpiresAt = new Date(Date.now() + CONFIRM_TTL_MS).toISOString();
+      const pending = await emailStore.upsertSubscriber({
+        email: targetEmail,
+        userId: user.id,
+        subscribedWeekly: wantsWeekly !== undefined ? Boolean(wantsWeekly) : Boolean(existing?.subscribedWeekly),
+        subscribedStreak: wantsStreak !== undefined ? Boolean(wantsStreak) : Boolean(existing?.subscribedStreak),
+        confirmed: false,
+        confirmToken,
+        confirmExpiresAt,
+        timezone,
+        consentGivenAt: (wantsWeekly === true || wantsStreak === true) ? new Date().toISOString() : undefined
+      });
+      if (resend.configured()) {
+        const origin = requestOrigin(req);
+        const confirmUrl = `${origin}/api/email/confirm?token=${encodeURIComponent(confirmToken)}`;
+        const unsubscribeUrl = `${origin}/api/email/unsubscribe?token=${encodeURIComponent(pending.unsubscribeToken)}`;
+        const rendered = templates.renderConfirmEmail({ origin, confirmUrl, unsubscribeUrl });
+        try {
+          const sent = await resend.sendEmail({
+            to: [targetEmail],
+            subject: rendered.subject,
+            html: rendered.html,
+            text: rendered.text,
+            headers: {
+              "List-Unsubscribe": `<${unsubscribeUrl}>`,
+              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+            }
+          });
+          await emailStore.recordEmailEvent({
+            resendId: sent?.id || null,
+            emailType: "confirm",
+            subscriberId: pending.id,
+            eventType: "sent"
+          });
+        } catch {
+          console.error("Subscriber email confirmation: delivery failed");
+        }
+      }
+      return send(res, 202, {
+        pendingConfirmation: true,
+        message: "Check your inbox to confirm your email address.",
+        subscribedWeekly: false,
+        subscribedStreak: false,
+        email: pending.email,
+        hasEmail: true,
+        timezone: pending.timezone
+      });
+    }
+
     const updated = await emailStore.upsertSubscriber({
       email: targetEmail,
       userId: user.id,

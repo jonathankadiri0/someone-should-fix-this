@@ -1446,7 +1446,11 @@ function createProblemDeck(problems, random = Math.random) {
       if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
       if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
       if (youEmailForm) youEmailForm.hidden = true;
-      if (youEmailStatus) youEmailStatus.textContent = "Email preferences saved.";
+      if (youEmailStatus) {
+        youEmailStatus.textContent = data?.pendingConfirmation
+          ? (data.message || "Check your inbox to confirm your email address.")
+          : "Email preferences saved.";
+      }
     } catch (error) {
       if (error.code === "email_required" && youEmailForm) {
         youEmailForm.hidden = false;
@@ -1454,7 +1458,10 @@ function createProblemDeck(problems, random = Math.random) {
         if (youEmailStatus) youEmailStatus.textContent = "Add your email address to enable notifications.";
       } else if (youEmailStatus) {
         youEmailStatus.textContent = error.code === "invalid_email"
-          ? "Enter a valid email address." : "Couldn’t save preferences. Try again.";
+          ? "Enter a valid email address."
+          : error.code === "email_in_use"
+            ? "That email is already linked to another subscription."
+            : "Couldn’t save preferences. Try again.";
       }
       if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
       if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;

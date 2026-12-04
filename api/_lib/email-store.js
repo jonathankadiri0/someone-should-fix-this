@@ -201,12 +201,13 @@ async function confirmSubscriberByToken(token) {
   if (sub.confirmExpiresAt && Date.parse(sub.confirmExpiresAt) < Date.now()) {
     return { ok: false, alreadyConfirmed: false, subscriber: null };
   }
-  const alreadyConfirmed = sub.confirmed && sub.subscribedWeekly;
+  const alreadyConfirmed = sub.confirmed && (sub.subscribedWeekly || sub.subscribedStreak);
+  const nextWeekly = sub.userId ? sub.subscribedWeekly : true;
   const now = new Date().toISOString();
   if (data.enabled) {
     const updated = await data.result(data.table("subscribers").update({
       confirmed: true,
-      subscribed_weekly: true,
+      subscribed_weekly: nextWeekly,
       confirm_token: null,
       confirm_expires_at: null,
       consent_given_at: sub.consentGivenAt || now,
@@ -218,7 +219,7 @@ async function confirmSubscriberByToken(token) {
   const updated = await saveRedisSubscriber({
     ...sub,
     confirmed: true,
-    subscribedWeekly: true,
+    subscribedWeekly: nextWeekly,
     confirmToken: null,
     confirmExpiresAt: null,
     consentGivenAt: sub.consentGivenAt || now,

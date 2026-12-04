@@ -1288,12 +1288,21 @@ async function main() {
   assert.equal(tzSync.status, 200);
   const needEmail = await call("PATCH", "/api/subscribers", { subscribedWeekly: true });
   assert.equal(needEmail.status, 400);
+  const hijackAttempt = await call("PATCH", "/api/subscribers", {
+    email: "visitor@example.com", subscribedWeekly: false
+  });
+  assert.equal(hijackAttempt.status, 409);
   const savePrefs = await call("PATCH", "/api/subscribers", {
     email: "member@example.com", subscribedWeekly: true, subscribedStreak: true, timezone: "Europe/Dublin"
   });
-  assert.equal(savePrefs.status, 200);
-  assert.equal(savePrefs.body.subscribedWeekly, true);
-  assert.equal(savePrefs.body.subscribedStreak, true);
+  assert.equal(savePrefs.status, 202);
+  assert.equal(savePrefs.body.pendingConfirmation, true);
+  assert.equal(sentEmail.length, 2);
+  const memberConfirmToken = sentEmail[1].html.match(/\/api\/email\/confirm\?token=([A-Za-z0-9_-]+)/)[1];
+  assert.equal((await fetch(`${base}/api/email/confirm?token=${memberConfirmToken}`)).status, 200);
+  const meEmailAfterConfirm = await call("GET", "/api/subscribers");
+  assert.equal(meEmailAfterConfirm.body.subscribedWeekly, true);
+  assert.equal(meEmailAfterConfirm.body.subscribedStreak, true);
 
   // 3. Admin weekly preview & test send
   const previewBad = await fetch(`${base}/api/email/weekly/preview?key=wrong`);
@@ -1307,8 +1316,8 @@ async function main() {
     mode: "test", testEmail: "owner@example.com"
   });
   assert.equal(sendTest.status, 200);
-  assert.equal(sentEmail.length, 2);
-  assert.match(sentEmail[1].subject, /^\[Test\] /);
+  assert.equal(sentEmail.length, 3);
+  assert.match(sentEmail[2].subject, /^\[Test\] /);
 
   // 4. Weekly cron (auth + idempotency)
   const cronNoAuth = await fetch(`${base}/api/cron/weekly`);
