@@ -99,7 +99,7 @@ async function getSubscriberByEmail(email) {
   const normalized = normalizeEmail(email);
   if (!normalized) return null;
   if (data.enabled) {
-    const row = await data.result(data.table("subscribers").select().ilike("email", normalized).maybeSingle());
+    const row = await data.result(data.table("subscribers").select().eq("email", normalized).maybeSingle());
     return fromRow(row);
   }
   const id = await store.redis("GET", `${REDIS_BY_EMAIL}${normalized}`);
