@@ -10,6 +10,7 @@ const activity = require("../_lib/activity");
 const spotters = require("../_lib/spotters");
 const stats = require("../_lib/stats");
 const comments = require("../_lib/comments");
+const emailService = require("../_lib/email-service");
 
 const MAX_BATCH = 20;
 const PER_WINDOW = 60;
@@ -17,6 +18,8 @@ const WINDOW_SECONDS = 600;
 
 module.exports = handler(async (req, res) => {
   const query = new URL(req.url, "http://x").searchParams;
+  const emailAction = query.get("_email");
+  if (emailAction) return emailService.handle(req, res, emailAction);
   const view = query.get("_engagement");
   if (view === "activity") return activity(req, res);
   if (view === "spotters") return spotters(req, res);

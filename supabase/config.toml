@@ -1,0 +1,2 @@
+[functions.streak-reminders]
+verify_jwt = false

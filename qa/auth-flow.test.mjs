@@ -83,13 +83,15 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await page.locator('.tab-bar a[href="#discover"]').click();
     await page.locator('#comments-button').click();
     await page.locator('#comments-sign-in').click();
-    await page.getByLabel('Email address').fill('reader@example.test');
+    await page.getByLabel('Email address', { exact: true }).fill('reader@example.test');
     await page.getByRole('button', { name: 'Email me a code' }).click();
     await page.getByRole('heading', { name: 'Check your inbox' }).waitFor();
-    assert.equal(await page.getByLabel('Email address').isVisible(), false);
+    assert.equal(await page.getByLabel('Email address', { exact: true }).isVisible(), false);
     assert.equal(await page.getByLabel('6-digit code').evaluate((input) => input === document.activeElement), true);
     assert.equal(emailRequests.length, 1);
     assert.equal(emailRequests[0].email, 'reader@example.test');
+    assert.equal(emailRequests[0].weeklyOptIn, false);
+    assert.equal(emailRequests[0].timezone, await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
     const returnTo = new URL(emailRequests[0].return, page.url());
     assert.equal(returnTo.searchParams.get('comments'), problem.id);
     assert.equal(returnTo.hash, new URL(page.url()).hash);
@@ -98,7 +100,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await page.getByRole('button', { name: 'Verify code', exact: true }).click();
     await page.getByText('That code didn’t work.', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Back to email' }).click();
-    assert.equal(await page.getByLabel('Email address').inputValue(), 'reader@example.test');
+    assert.equal(await page.getByLabel('Email address', { exact: true }).inputValue(), 'reader@example.test');
     await page.getByRole('button', { name: 'Email me a code' }).click();
     await page.getByLabel('6-digit code').fill('012345');
     await page.getByRole('button', { name: 'Verify code', exact: true }).click();
@@ -122,9 +124,11 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     for (let i = 0; i < 5; i++) await page.locator('#next-button').click();
     await page.locator('#signup-card').waitFor();
     await page.getByLabel('Email for the sign-in code').fill('card@example.test');
+    await page.locator('#card-weekly-optin').check();
     await page.locator('#card-email button').click();
     await page.getByRole('heading', { name: 'Check your inbox' }).waitFor();
     assert.equal(emailRequests.at(-1).email, 'card@example.test');
+    assert.equal(emailRequests.at(-1).weeklyOptIn, true);
     assert.match(emailRequests.at(-1).return, /^\/\?signup_card=.+\.5$/);
     await page.locator('#dialog-cancel').click();
     await page.locator('#back-button').click();
@@ -135,7 +139,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     const youUrl = page.url();
     assert.equal(new URL(youUrl).hash, '#you');
     await page.locator('#you-account').click();
-    await page.getByLabel('Email address').fill('reader@example.test');
+    await page.getByLabel('Email address', { exact: true }).fill('reader@example.test');
     await page.getByRole('button', { name: 'Email me a code' }).click();
     await page.getByLabel('6-digit code').fill('012345');
     await page.getByRole('button', { name: 'Verify code', exact: true }).click();

@@ -4,6 +4,8 @@ const crypto = require("node:crypto");
 const store = require("./store");
 const auth = require("./auth");
 const signupCard = require("./signup-card");
+const resend = require("./resend");
+const emailStore = require("./email-store");
 const { allowMethods, checkMutation, clientIp, fail, readJsonOrFail, send } = require("./http");
 const { safeReturn } = require("./oauth");
 
@@ -43,14 +45,11 @@ async function deliver(email, code) {
   const instruction = "Enter this code in the tab where you started signing in.";
   const expiry = `It expires in ${CODE_MINUTES} minutes and works only once.`;
   const ignore = "Didn’t ask for a code? You can ignore this email.";
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      from: process.env.AUTH_EMAIL_FROM,
-      to: [email],
-      subject: SUBJECT,
-      html: `<!doctype html>
+  await resend.sendEmail({
+    from: process.env.AUTH_EMAIL_FROM,
+    to: [email],
+    subject: SUBJECT,
+    html: `<!doctype html>
 <html lang="en">
 <body style="margin:0;background:#faf9fd;color:#292b26;font-family:'DM Sans',Arial,sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf9fd;">
@@ -69,11 +68,8 @@ async function deliver(email, code) {
   </table>
 </body>
 </html>`,
-      text: `${SUBJECT}\n\n${code}\n\n${instruction} ${expiry}\n\n${ignore}`
-    }),
-    signal: AbortSignal.timeout(5000)
+    text: `${SUBJECT}\n\n${code}\n\n${instruction} ${expiry}\n\n${ignore}`
   });
-  if (!response.ok) throw new Error(`Resend send failed (${response.status})`);
 }
 
 async function requestCode(req, res) {
@@ -82,6 +78,8 @@ async function requestCode(req, res) {
   if (!body) return;
   const email = normalizeEmail(body.email);
   if (!email) return fail(res, 400, "invalid_email");
+  const weeklyOptIn = body.weeklyOptIn === true;
+  const timezone = emailStore.validTimezone(body.timezone) ? body.timezone : null;
 
   const challenge = crypto.randomBytes(32).toString("base64url");
   const subject = sha256(email);
@@ -89,7 +87,9 @@ async function requestCode(req, res) {
       await store.underLimit(`auth:email:address:${subject}`, 5, RATE_WINDOW_SECONDS)) {
     const code = String(crypto.randomInt(1000000)).padStart(6, "0");
     await store.redis("SET", challengeKey(challenge), JSON.stringify({
-      subject, returnTo: safeReturn(body.return), codeHash: codeHash(req, challenge, code), attempts: 0
+      subject, returnTo: safeReturn(body.return), codeHash: codeHash(req, challenge, code), attempts: 0,
+      ...(weeklyOptIn ? { email, weeklyOptIn: true } : {}),
+      ...(timezone ? { timezone } : {})
     }), "EX", CODE_MINUTES * 60);
     try {
       await deliver(email, code);
@@ -130,12 +130,13 @@ async function verifyCode(req, res) {
     return nil
   `, 1, challengeKey(challenge), codeHash(req, challenge, code), MAX_ATTEMPTS);
   if (!stored) return invalid();
-  const { subject, returnTo } = JSON.parse(stored);
+  const { subject, returnTo, email, weeklyOptIn, timezone } = JSON.parse(stored);
+  const signIn = { subject, returnTo, email, weeklyOptIn, timezone };
   const name = await auth.emailSignInName(subject);
-  if (name) return startEmailSession(res, { subject, returnTo }, name);
+  if (name) return startEmailSession(res, signIn, name);
 
   const nameToken = crypto.randomBytes(32).toString("base64url");
-  await store.redis("SET", nameKey(req, nameToken), JSON.stringify({ subject, returnTo }), "EX", CODE_MINUTES * 60);
+  await store.redis("SET", nameKey(req, nameToken), JSON.stringify(signIn), "EX", CODE_MINUTES * 60);
   send(res, 200, { nameToken });
 }
 
@@ -150,8 +151,23 @@ async function finishWithName(req, res, { nameToken, name }) {
   await startEmailSession(res, JSON.parse(stored), profile.name);
 }
 
-async function startEmailSession(res, { subject, returnTo }, name) {
+async function startEmailSession(res, { subject, returnTo, email, weeklyOptIn, timezone }, name) {
   const userId = await auth.upsertUser({ provider: "email", subject, name });
+  if (timezone) {
+    try { await emailStore.saveUserTimezone(userId, timezone); } catch {}
+  }
+  if (weeklyOptIn && email) {
+    try {
+      await emailStore.upsertSubscriber({
+        email,
+        userId,
+        subscribedWeekly: true,
+        confirmed: true,
+        timezone,
+        consentGivenAt: new Date().toISOString()
+      });
+    } catch {}
+  }
   await auth.startSession(res, userId);
   send(res, 200, { returnTo: await signupCard.completed(safeReturn(returnTo), "email") });
 }
