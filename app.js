@@ -1443,8 +1443,10 @@ function createProblemDeck(problems, random = Math.random) {
         email: data?.email || emailPrefsState.email,
         hasEmail: data?.hasEmail === true
       };
-      if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
-      if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
+      if (!data?.pendingConfirmation) {
+        if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
+        if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
+      }
       if (youEmailForm) youEmailForm.hidden = !data?.pendingConfirmation;
       if (youEmailStatus) {
         youEmailStatus.textContent = data?.pendingConfirmation
