@@ -1046,14 +1046,16 @@ function createProblemDeck(problems, random = Math.random) {
     const milestone = signupMilestone;
     const button = cardEmail.querySelector("button");
     const email = byId("card-email-input").value;
+    const weeklyOptIn = cardWeeklyOptIn.checked;
     if (!milestone || button.disabled) return;
     button.disabled = true;
     signupStatus.textContent = "";
     try {
-      const { challenge } = await requestEmailCode(email, cardReturnPath(), cardWeeklyOptIn.checked);
+      const { challenge } = await requestEmailCode(email, cardReturnPath(), weeklyOptIn);
       if (signupMilestone !== milestone || dialog.open) return;
       cardEmail.reset();
       signInEmail.value = email;
+      dialogWeeklyOptIn.checked = weeklyOptIn;
       setEmailStep(challenge);
       openSignInPanel("signup-card");
     } catch (error) {
