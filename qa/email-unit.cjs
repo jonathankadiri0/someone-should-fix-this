@@ -84,6 +84,11 @@ test("confirm email template includes double opt-in link and plain text", () => 
   });
   assert.match(rendered.html, /\/api\/email\/confirm\?token=confirm123/);
   assert.match(rendered.text, /\/api\/email\/confirm\?token=confirm123/);
+  assert.match(rendered.html, /<meta name="color-scheme" content="light dark">/);
+  assert.match(rendered.html, /@media \(prefers-color-scheme: dark\)/);
+  assert.match(rendered.html, /#2b2142/);
+  assert.match(rendered.html, /#1c1724/);
+  assert.match(rendered.html, /#c9b4fa/);
 });
 
 test("currentWeekKey maps Sunday advance picks to Monday's digest key", () => {

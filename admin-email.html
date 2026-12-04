@@ -5,38 +5,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
-    <meta name="theme-color" content="#6450a5">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
     <title>Weekly Email Admin · Someone Should Fix This</title>
+    <script>try { var t = localStorage.getItem("ssft:theme"); if (t === "dark" || (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.dataset.theme = "dark"; } catch {}</script>
     <style>
       @font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: swap; src: url("/assets/fonts/bricolage-grotesque-latin.woff2") format("woff2"); }
       @font-face { font-family: "DM Sans"; font-weight: 400 700; font-display: swap; src: url("/assets/fonts/dm-sans-latin.woff2") format("woff2"); }
       :root { --stage: #6450a5; --ink: #fff; --muted: rgba(255,255,255,.82); --chip: rgba(255,255,255,.16);
-              --hi: #ddd2ff; --card: #fff; --card-ink: #1c1530; --card-muted: #6b6480; --border: #e5ddf7; --accent: #5b21b6; }
+              --hi: #ddd2ff; --card: #fff; --card-ink: #1c1530; --card-muted: #6b6480; --border: #e5ddf7;
+              --accent: #5b21b6; --accent-ink: #fff; --pill-bg: #f3ecff; --pill-ink: #3c1878;
+              --input-bg: #fff; --preview-wrap: #ece6f8; --frame-bg: #f4f1fa; --danger-bg: #1c1530; --danger-ink: #fff; }
+      :root[data-theme="dark"] { --stage: #2b2142; --ink: #f3edf7; --muted: rgba(243,237,247,.76); --chip: rgba(255,255,255,.1);
+              --hi: #c9b4fa; --card: #1c1724; --card-ink: #f3edf7; --card-muted: #b9afc9; --border: #493e57;
+              --accent: #c9b4fa; --accent-ink: #1c1724; --pill-bg: rgba(201,180,250,.15); --pill-ink: #ddd2ff;
+              --input-bg: #261e36; --preview-wrap: #140f1c; --frame-bg: #2b2142; --danger-bg: #f3edf7; --danger-ink: #1c1724; }
       * { box-sizing: border-box; }
       html, body { margin: 0; min-height: 100%; background: var(--stage); color: var(--ink); }
       body { font-family: "DM Sans", system-ui, sans-serif; padding: 20px 18px 48px; max-width: 900px; margin: 0 auto; }
       .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
       .brand { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 14px; line-height: 1.05; text-transform: uppercase; }
       .brand span { color: var(--hi); }
-      .nav-link { color: #fff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 8px 14px; border-radius: 999px; background: var(--chip); }
+      .nav-link { color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 700; padding: 8px 14px; border-radius: 999px; background: var(--chip); }
       h1 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: clamp(28px, 6vw, 40px); line-height: 1; margin: 0 0 18px; }
       h1 em { font-style: normal; color: var(--hi); }
-      .card { background: var(--card); color: var(--card-ink); border-radius: 18px; padding: 18px 20px; margin-bottom: 16px; }
+      .card { background: var(--card); color: var(--card-ink); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; margin-bottom: 16px; }
       .card h2 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 12px; }
       .meta { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-      .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #f3ecff; color: #3c1878; font-size: 13px; font-weight: 700; }
+      .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--pill-bg); color: var(--pill-ink); font-size: 13px; font-weight: 700; }
       label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--card-muted); }
-      select, input[type="email"] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 15px; color: var(--card-ink); background: #fff; }
+      select, input[type="email"] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 15px; color: var(--card-ink); background: var(--input-bg); }
       .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-bottom: 12px; }
-      .btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-      .btn.secondary { background: #f3ecff; color: #3c1878; }
-      .btn.danger { background: #1c1530; color: #fff; }
+      .btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+      .btn.secondary { background: var(--pill-bg); color: var(--pill-ink); }
+      .btn.secondary[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+      .btn.danger { background: var(--danger-bg); color: var(--danger-ink); }
       .btn:disabled { opacity: .5; cursor: not-allowed; }
       .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-      .status { margin-top: 10px; font-size: 14px; font-weight: 600; color: #3c1878; min-height: 1.2em; }
+      .status { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--pill-ink); min-height: 1.2em; }
       .preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-      .preview-wrap { display: flex; justify-content: center; background: #ece6f8; border-radius: 14px; padding: 14px; }
-      iframe { width: 100%; max-width: 640px; height: 680px; border: 0; border-radius: 12px; background: #f4f1fa; transition: max-width .2s; }
+      .preview-wrap { display: flex; justify-content: center; background: var(--preview-wrap); border-radius: 14px; padding: 14px; }
+      iframe { width: 100%; max-width: 640px; height: 680px; border: 0; border-radius: 12px; background: var(--frame-bg); transition: max-width .2s; }
       iframe.mobile { max-width: 390px; }
       .subject-line { font-size: 14px; color: var(--card-muted); margin: 0 0 10px; }
       .subject-line strong { color: var(--card-ink); }
@@ -81,8 +90,10 @@
       <div class="preview-bar">
         <h2 style="margin:0;">Email preview</h2>
         <div class="actions">
-          <button class="btn secondary" id="view-desktop" type="button">Desktop</button>
-          <button class="btn secondary" id="view-mobile" type="button">Mobile (390px)</button>
+          <button class="btn secondary" id="view-desktop" type="button" aria-pressed="true">Desktop</button>
+          <button class="btn secondary" id="view-mobile" type="button" aria-pressed="false">Mobile (390px)</button>
+          <button class="btn secondary" id="theme-light" type="button" aria-pressed="true">Light</button>
+          <button class="btn secondary" id="theme-dark" type="button" aria-pressed="false">Dark</button>
         </div>
       </div>
       <p class="subject-line">Subject: <strong id="subject-text">–</strong></p>
@@ -97,6 +108,19 @@
       $("back-stats").href = "/stats?key=" + encodeURIComponent(key);
       try { $("test-email").value = localStorage.getItem("ssft:admin-test-email") || ""; } catch {}
       let currentData = null;
+      let previewTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+
+      function applyPreviewTheme() {
+        $("theme-light").setAttribute("aria-pressed", String(previewTheme === "light"));
+        $("theme-dark").setAttribute("aria-pressed", String(previewTheme === "dark"));
+        try {
+          const doc = $("preview-frame").contentDocument;
+          if (doc?.documentElement) doc.documentElement.dataset.previewTheme = previewTheme;
+        } catch {}
+      }
+
+      $("preview-frame").addEventListener("load", applyPreviewTheme);
+      applyPreviewTheme();
 
       async function loadPreview(featuredId) {
         $("status").textContent = "Loading preview…";
@@ -132,8 +156,18 @@
       }
 
       $("featured-select").addEventListener("change", () => loadPreview($("featured-select").value));
-      $("view-desktop").addEventListener("click", () => $("preview-frame").classList.remove("mobile"));
-      $("view-mobile").addEventListener("click", () => $("preview-frame").classList.add("mobile"));
+      $("view-desktop").addEventListener("click", () => {
+        $("preview-frame").classList.remove("mobile");
+        $("view-desktop").setAttribute("aria-pressed", "true");
+        $("view-mobile").setAttribute("aria-pressed", "false");
+      });
+      $("view-mobile").addEventListener("click", () => {
+        $("preview-frame").classList.add("mobile");
+        $("view-desktop").setAttribute("aria-pressed", "false");
+        $("view-mobile").setAttribute("aria-pressed", "true");
+      });
+      $("theme-light").addEventListener("click", () => { previewTheme = "light"; applyPreviewTheme(); });
+      $("theme-dark").addEventListener("click", () => { previewTheme = "dark"; applyPreviewTheme(); });
 
       $("save-featured").addEventListener("click", async () => {
         $("status").textContent = "Saving featured problem…";

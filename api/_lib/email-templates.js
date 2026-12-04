@@ -25,25 +25,92 @@ function reactionSummary(counts) {
   return parts.join(" · ");
 }
 
+const DARK_EMAIL_CSS = `
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    @media (prefers-color-scheme: dark) {
+      body, .em-bg { background: #2b2142 !important; color: #f3edf7 !important; }
+      .em-card { background: #1c1724 !important; border-color: #493e57 !important; }
+      .em-header { background: #2b2142 !important; border-bottom: 1px solid #493e57 !important; }
+      .em-eyebrow { color: #c9b4fa !important; }
+      .em-heading, .em-ink { color: #f3edf7 !important; }
+      .em-muted { color: #cfc6df !important; }
+      .em-subtle { color: #a79cbe !important; }
+      .em-callout { background: #261e36 !important; border-color: #493e57 !important; border-left-color: #c9b4fa !important; }
+      .em-accent, .em-link { color: #c9b4fa !important; }
+      .em-btn-bg { background: #c9b4fa !important; }
+      .em-btn-link { color: #1c1724 !important; }
+      .em-btn-outline { border-color: #c9b4fa !important; }
+      .em-btn-outline-link { color: #c9b4fa !important; }
+      .em-divider { border-top-color: #362c47 !important; }
+      .em-footer { background: #16111e !important; border-top-color: #362c47 !important; color: #a79cbe !important; }
+    }
+    [data-ogsc] .em-bg, [data-ogsb] .em-bg { background: #2b2142 !important; color: #f3edf7 !important; }
+    [data-ogsc] .em-card, [data-ogsb] .em-card { background: #1c1724 !important; border-color: #493e57 !important; }
+    [data-ogsc] .em-header, [data-ogsb] .em-header { background: #2b2142 !important; }
+    [data-ogsc] .em-eyebrow, [data-ogsc] .em-accent, [data-ogsc] .em-link { color: #c9b4fa !important; }
+    [data-ogsc] .em-heading, [data-ogsc] .em-ink { color: #f3edf7 !important; }
+    [data-ogsc] .em-muted { color: #cfc6df !important; }
+    [data-ogsc] .em-subtle { color: #a79cbe !important; }
+    [data-ogsc] .em-callout, [data-ogsb] .em-callout { background: #261e36 !important; border-color: #493e57 !important; border-left-color: #c9b4fa !important; }
+    [data-ogsc] .em-btn-bg, [data-ogsb] .em-btn-bg { background: #c9b4fa !important; }
+    [data-ogsc] .em-btn-link { color: #1c1724 !important; }
+    [data-ogsc] .em-btn-outline { border-color: #c9b4fa !important; }
+    [data-ogsc] .em-btn-outline-link { color: #c9b4fa !important; }
+    [data-ogsc] .em-footer, [data-ogsb] .em-footer { background: #16111e !important; border-top-color: #362c47 !important; color: #a79cbe !important; }
+    [data-preview-theme="dark"] body, [data-preview-theme="dark"] .em-bg { background: #2b2142 !important; color: #f3edf7 !important; }
+    [data-preview-theme="dark"] .em-card { background: #1c1724 !important; border-color: #493e57 !important; }
+    [data-preview-theme="dark"] .em-header { background: #2b2142 !important; border-bottom: 1px solid #493e57 !important; }
+    [data-preview-theme="dark"] .em-eyebrow { color: #c9b4fa !important; }
+    [data-preview-theme="dark"] .em-heading, [data-preview-theme="dark"] .em-ink { color: #f3edf7 !important; }
+    [data-preview-theme="dark"] .em-muted { color: #cfc6df !important; }
+    [data-preview-theme="dark"] .em-subtle { color: #a79cbe !important; }
+    [data-preview-theme="dark"] .em-callout { background: #261e36 !important; border-color: #493e57 !important; border-left-color: #c9b4fa !important; }
+    [data-preview-theme="dark"] .em-accent, [data-preview-theme="dark"] .em-link { color: #c9b4fa !important; }
+    [data-preview-theme="dark"] .em-btn-bg { background: #c9b4fa !important; }
+    [data-preview-theme="dark"] .em-btn-link { color: #1c1724 !important; }
+    [data-preview-theme="dark"] .em-btn-outline { border-color: #c9b4fa !important; }
+    [data-preview-theme="dark"] .em-btn-outline-link { color: #c9b4fa !important; }
+    [data-preview-theme="dark"] .em-divider { border-top-color: #362c47 !important; }
+    [data-preview-theme="dark"] .em-footer { background: #16111e !important; border-top-color: #362c47 !important; color: #a79cbe !important; }
+    [data-preview-theme="light"] body, [data-preview-theme="light"] .em-bg { background: #f4f1fa !important; color: #1c1530 !important; }
+    [data-preview-theme="light"] .em-card { background: #ffffff !important; border-color: #e5ddf7 !important; }
+    [data-preview-theme="light"] .em-header { background: #6450a5 !important; border-bottom: 0 !important; }
+    [data-preview-theme="light"] .em-eyebrow { color: #ddd2ff !important; }
+    [data-preview-theme="light"] .em-heading { color: #ffffff !important; }
+    [data-preview-theme="light"] .em-ink { color: #1c1530 !important; }
+    [data-preview-theme="light"] .em-muted { color: #554c6e !important; }
+    [data-preview-theme="light"] .em-subtle { color: #6b6480 !important; }
+    [data-preview-theme="light"] .em-callout { background: #f7f3ff !important; border-color: #dfd3fa !important; border-left-color: #5b21b6 !important; }
+    [data-preview-theme="light"] .em-accent, [data-preview-theme="light"] .em-link { color: #5b21b6 !important; }
+    [data-preview-theme="light"] .em-btn-bg { background: #5b21b6 !important; }
+    [data-preview-theme="light"] .em-btn-link { color: #ffffff !important; }
+    [data-preview-theme="light"] .em-btn-outline { border-color: #6450a5 !important; }
+    [data-preview-theme="light"] .em-btn-outline-link { color: #5b21b6 !important; }
+    [data-preview-theme="light"] .em-divider { border-top-color: #eee8fa !important; }
+    [data-preview-theme="light"] .em-footer { background: #faf8ff !important; border-top-color: #eee8fa !important; color: #6b6480 !important; }`;
+
 function emailShell({ preheader, eyebrow, heading, bodyHtml, footerHtml }) {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
   <title>${escapeHtml(heading)}</title>
+  <style>${DARK_EMAIL_CSS}
+  </style>
 </head>
-<body style="margin:0;padding:0;background:#f4f1fa;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1530;-webkit-text-size-adjust:100%;">
+<body class="em-bg" style="margin:0;padding:0;background:#f4f1fa;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1530;-webkit-text-size-adjust:100%;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(preheader || "")}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1fa;padding:24px 12px;">
+  <table role="presentation" class="em-bg" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1fa;padding:24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e5ddf7;">
+        <table role="presentation" class="em-card" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e5ddf7;">
           <tr>
-            <td style="background:#6450a5;padding:26px 28px;color:#ffffff;">
-              <div style="font-size:12px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:#ddd2ff;">${escapeHtml(eyebrow)}</div>
-              <h1 style="margin:8px 0 0;font-size:26px;font-weight:800;line-height:1.15;color:#ffffff;letter-spacing:-0.02em;">${escapeHtml(heading)}</h1>
+            <td class="em-header" style="background:#6450a5;padding:26px 28px;color:#ffffff;">
+              <div class="em-eyebrow" style="font-size:12px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:#ddd2ff;">${escapeHtml(eyebrow)}</div>
+              <h1 class="em-heading" style="margin:8px 0 0;font-size:26px;font-weight:800;line-height:1.15;color:#ffffff;letter-spacing:-0.02em;">${escapeHtml(heading)}</h1>
             </td>
           </tr>
           <tr>
@@ -52,7 +119,7 @@ function emailShell({ preheader, eyebrow, heading, bodyHtml, footerHtml }) {
             </td>
           </tr>
           <tr>
-            <td style="padding:18px 28px 24px;background:#faf8ff;border-top:1px solid #eee8fa;font-size:12px;line-height:1.6;color:#6b6480;">
+            <td class="em-footer" style="padding:18px 28px 24px;background:#faf8ff;border-top:1px solid #eee8fa;font-size:12px;line-height:1.6;color:#6b6480;">
               ${footerHtml}
             </td>
           </tr>
@@ -67,25 +134,25 @@ function emailShell({ preheader, eyebrow, heading, bodyHtml, footerHtml }) {
 function renderConfirmEmail({ origin, confirmUrl, unsubscribeUrl }) {
   const subject = "Confirm your weekly digest from Someone Should Fix This";
   const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:16px;line-height:1.55;color:#1c1530;">
+    <p class="em-ink" style="margin:0 0 14px;font-size:16px;line-height:1.55;color:#1c1530;">
       One quick click to confirm you'd like the <strong>5 hottest business problems</strong> delivered every Monday morning.
     </p>
-    <p style="margin:0 0 24px;font-size:14px;line-height:1.55;color:#554c6e;">
+    <p class="em-muted" style="margin:0 0 24px;font-size:14px;line-height:1.55;color:#554c6e;">
       We only send what you asked for, and you can unsubscribe in one click at any time.
     </p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
       <tr>
-        <td style="border-radius:999px;background:#5b21b6;">
-          <a href="${escapeHtml(confirmUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Confirm subscription &rarr;</a>
+        <td class="em-btn-bg" style="border-radius:999px;background:#5b21b6;">
+          <a class="em-btn-link" href="${escapeHtml(confirmUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Confirm subscription &rarr;</a>
         </td>
       </tr>
     </table>
-    <p style="margin:0;font-size:13px;line-height:1.5;color:#6b6480;">
+    <p class="em-subtle" style="margin:0;font-size:13px;line-height:1.5;color:#6b6480;">
       Didn't ask for this? You can safely ignore this email and you won't be subscribed.
     </p>`;
   const footerHtml = `
-    Sent by <a href="${escapeHtml(origin)}" style="color:#5b21b6;text-decoration:none;font-weight:600;">Someone Should Fix This</a>.<br>
-    ${unsubscribeUrl ? `<a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Manage email preferences</a>` : ""}`;
+    Sent by <a class="em-link" href="${escapeHtml(origin)}" style="color:#5b21b6;text-decoration:none;font-weight:600;">Someone Should Fix This</a>.<br>
+    ${unsubscribeUrl ? `<a class="em-link" href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Manage email preferences</a>` : ""}`;
   const html = emailShell({
     preheader: "Confirm your subscription to get the 5 hottest problems every Monday.",
     eyebrow: "Someone Should Fix This",
@@ -115,18 +182,18 @@ function renderWeeklyDigestEmail({ origin, weekLabel, campaignKey, featured, top
   const featuredMeta = featuredItem ? reactionSummary(featuredItem.counts) : "";
 
   const featuredHtml = featuredItem ? `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;background:#f7f3ff;border:1px solid #dfd3fa;border-left:4px solid #5b21b6;border-radius:14px;">
+    <table role="presentation" class="em-callout" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;background:#f7f3ff;border:1px solid #dfd3fa;border-left:4px solid #5b21b6;border-radius:14px;">
       <tr>
         <td style="padding:20px 22px;">
-          <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#5b21b6;">Problem of the Week</div>
-          <p style="margin:10px 0 12px;font-size:20px;font-weight:700;line-height:1.35;color:#1c1530;">
+          <div class="em-accent" style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#5b21b6;">Problem of the Week</div>
+          <p class="em-ink" style="margin:10px 0 12px;font-size:20px;font-weight:700;line-height:1.35;color:#1c1530;">
             ${escapeHtml(featuredItem.problem.text)}
           </p>
-          ${featuredMeta ? `<p style="margin:0 0 16px;font-size:13px;color:#554c6e;">${escapeHtml(featuredMeta)}</p>` : ""}
+          ${featuredMeta ? `<p class="em-muted" style="margin:0 0 16px;font-size:13px;color:#554c6e;">${escapeHtml(featuredMeta)}</p>` : ""}
           <table role="presentation" cellpadding="0" cellspacing="0">
             <tr>
-              <td style="border-radius:999px;background:#5b21b6;">
-                <a href="${escapeHtml(featuredLink)}" style="display:inline-block;padding:11px 20px;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">Open this problem &rarr;</a>
+              <td class="em-btn-bg" style="border-radius:999px;background:#5b21b6;">
+                <a class="em-btn-link" href="${escapeHtml(featuredLink)}" style="display:inline-block;padding:11px 20px;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">Open this problem &rarr;</a>
               </td>
             </tr>
           </table>
@@ -139,13 +206,13 @@ function renderWeeklyDigestEmail({ origin, weekLabel, campaignKey, featured, top
     const meta = reactionSummary(item.counts);
     return `
       <tr>
-        <td style="padding:14px 0;${idx > 0 ? "border-top:1px solid #eee8fa;" : ""}">
+        <td${idx > 0 ? ' class="em-divider"' : ""} style="padding:14px 0;${idx > 0 ? "border-top:1px solid #eee8fa;" : ""}">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
             <tr>
-              <td width="32" valign="top" style="font-size:15px;font-weight:800;color:#6450a5;padding-top:2px;">${idx + 1}.</td>
+              <td class="em-accent" width="32" valign="top" style="font-size:15px;font-weight:800;color:#6450a5;padding-top:2px;">${idx + 1}.</td>
               <td valign="top">
-                <a href="${escapeHtml(link)}" style="font-size:15px;font-weight:600;line-height:1.45;color:#1c1530;text-decoration:none;display:block;">${escapeHtml(item.problem.text)}</a>
-                ${meta ? `<div style="margin-top:4px;font-size:12px;color:#6b6480;">${escapeHtml(meta)}</div>` : ""}
+                <a class="em-ink" href="${escapeHtml(link)}" style="font-size:15px;font-weight:600;line-height:1.45;color:#1c1530;text-decoration:none;display:block;">${escapeHtml(item.problem.text)}</a>
+                ${meta ? `<div class="em-subtle" style="margin-top:4px;font-size:12px;color:#6b6480;">${escapeHtml(meta)}</div>` : ""}
               </td>
             </tr>
           </table>
@@ -155,25 +222,25 @@ function renderWeeklyDigestEmail({ origin, weekLabel, campaignKey, featured, top
 
   const exploreLink = withUtm(`${safeOrigin}/#top-problems`, "weekly", campaignKey);
   const bodyHtml = `
-    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#554c6e;">
+    <p class="em-muted" style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#554c6e;">
       Here are the real-world business problems people connected with most over the past 7 days. See one you could fix?
     </p>
     ${featuredHtml}
-    <div style="font-size:12px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#6b6480;margin:0 0 6px;">Top 5 this week</div>
+    <div class="em-subtle" style="font-size:12px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#6b6480;margin:0 0 6px;">Top 5 this week</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
       ${listHtml}
     </table>
     <table role="presentation" cellpadding="0" cellspacing="0">
       <tr>
-        <td style="border-radius:999px;border:1.5px solid #6450a5;">
-          <a href="${escapeHtml(exploreLink)}" style="display:inline-block;padding:11px 22px;color:#5b21b6;font-size:14px;font-weight:700;text-decoration:none;">Browse the full shuffle &rarr;</a>
+        <td class="em-btn-outline" style="border-radius:999px;border:1.5px solid #6450a5;">
+          <a class="em-btn-outline-link" href="${escapeHtml(exploreLink)}" style="display:inline-block;padding:11px 22px;color:#5b21b6;font-size:14px;font-weight:700;text-decoration:none;">Browse the full shuffle &rarr;</a>
         </td>
       </tr>
     </table>`;
 
   const footerHtml = `
     You're receiving this because you opted in to the weekly digest on Someone Should Fix This.<br>
-    <a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
+    <a class="em-link" href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
 
   const html = emailShell({
     preheader: featuredItem ? featuredItem.problem.text : "This week's 5 hottest business problems.",
@@ -210,29 +277,29 @@ function renderStreakReminderEmail({ origin, streak, campaignKey, unsubscribeUrl
   const ctaUrl = withUtm(`${safeOrigin}/`, "streak", campaignKey);
 
   const bodyHtml = `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:#f7f3ff;border:1px solid #dfd3fa;border-radius:14px;">
+    <table role="presentation" class="em-callout" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:#f7f3ff;border:1px solid #dfd3fa;border-radius:14px;">
       <tr>
         <td style="padding:20px 22px;">
-          <p style="margin:0;font-size:19px;font-weight:700;line-height:1.35;color:#1c1530;">
+          <p class="em-ink" style="margin:0;font-size:19px;font-weight:700;line-height:1.35;color:#1c1530;">
             ${escapeHtml(subject)}
           </p>
         </td>
       </tr>
     </table>
-    <p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#554c6e;">
+    <p class="em-muted" style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#554c6e;">
       It only takes one swipe to keep your run going. Jump in, see what people are spotting today, and keep your streak alive.
     </p>
     <table role="presentation" cellpadding="0" cellspacing="0">
       <tr>
-        <td style="border-radius:999px;background:#5b21b6;">
-          <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Spot a problem &rarr;</a>
+        <td class="em-btn-bg" style="border-radius:999px;background:#5b21b6;">
+          <a class="em-btn-link" href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Spot a problem &rarr;</a>
         </td>
       </tr>
     </table>`;
 
   const footerHtml = `
     You're receiving this because you enabled streak reminders on Someone Should Fix This.<br>
-    <a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
+    <a class="em-link" href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
 
   const html = emailShell({
     preheader: `One quick swipe before midnight keeps your ${count}-day streak going.`,
@@ -263,11 +330,11 @@ function brandedPage({ title, bodyHtml }) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
   <title>${escapeHtml(title)} · Someone Should Fix This</title>
   <link rel="stylesheet" href="/legal.css">
-  <script nonce="${nonce}">try { if (localStorage.getItem("ssft:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}</script>
+  <script nonce="${nonce}">try { var t = localStorage.getItem("ssft:theme"); if (t === "dark" || (!t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.dataset.theme = "dark"; } catch {}</script>
   <script src="/theme.js" defer></script>
   <style nonce="${nonce}">
     .card { width: min(30rem, calc(100% - 32px)); margin: clamp(16px, 10vh, 96px) auto; padding: clamp(20px, 6vw, 32px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 20px; background: #fff; }
