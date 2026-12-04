@@ -1026,6 +1026,8 @@ function createProblemDeck(problems, random = Math.random) {
       if (nameToken) {
         setEmailStep(null, nameToken);
         showPanel();
+      } else if (new URL(returnTo, window.location.href).href === window.location.href) {
+        window.location.reload();
       } else {
         window.location.assign(returnTo);
       }

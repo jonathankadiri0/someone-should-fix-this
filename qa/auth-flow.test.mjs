@@ -14,6 +14,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     const [problem] = JSON.parse(assets.get('seed-problems.json'));
     let providers = { google: true, github: false, email: false };
     let user = null;
+    let savedName = null;
     const emailRequests = [];
     const codeRequests = [];
     const challenge = 'A'.repeat(43);
@@ -32,10 +33,15 @@ test('the shared sign-in panel only shows enabled providers and email returns to
         codeRequests.push(verification);
         if (verification.nameToken === nameToken) {
           if (!verification.name.trim()) return route.fulfill({ status: 400, json: { error: 'invalid_name' } });
-          user = { id: 'reader', provider: 'email', name: verification.name, profileComplete: false };
+          savedName = verification.name;
+          user = { id: 'reader', provider: 'email', name: savedName, profileComplete: false };
           return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
         }
         if (verification.code !== '012345') return route.fulfill({ status: 400, json: { error: 'invalid_email_code' } });
+        if (savedName && emailRequests.at(-1).email === 'reader@example.test') {
+          user = { id: 'reader', provider: 'email', name: savedName, profileComplete: false };
+          return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
+        }
         return route.fulfill({ json: { nameToken } });
       }
       if (path === '/api/problems') {
@@ -126,6 +132,17 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await page.locator('#next-button').click();
     await page.locator('.tab-bar a[href="#you"]').click();
     assert.equal(await page.locator('#you-total').textContent(), '5');
+    const youUrl = page.url();
+    assert.equal(new URL(youUrl).hash, '#you');
+    await page.locator('#you-account').click();
+    await page.getByLabel('Email address').fill('reader@example.test');
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await page.getByLabel('6-digit code').fill('012345');
+    await page.getByRole('button', { name: 'Verify code', exact: true }).click();
+    assert.equal(new URL(emailRequests.at(-1).return, youUrl).href, youUrl);
+    await page.locator('#you-account').filter({ hasText: /^Sign out$/ }).waitFor({ timeout: 5000 });
+    assert.equal(page.url(), youUrl);
+    assert.equal(await page.locator('#submission-dialog').isVisible(), false);
   } finally {
     await browser.close();
   }
