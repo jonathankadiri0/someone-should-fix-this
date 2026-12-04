@@ -227,9 +227,12 @@ async function handleSubscribers(req, res) {
         return fail(res, 409, "email_in_use");
       }
       const emailHash = crypto.createHash("sha256").update(targetEmail).digest("hex");
-      const ipOk = await store.underLimit(`email:sub:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS);
-      const addrOk = await store.underLimit(`email:sub:addr:${emailHash}`, 5, RATE_WINDOW_SECONDS);
-      if (!ipOk || !addrOk) return fail(res, 429, "rate_limited");
+      if (!(await store.underLimit(`email:sub:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS))) {
+        return fail(res, 429, "rate_limited");
+      }
+      if (!(await store.underLimit(`email:acct:addr:${emailHash}`, 5, RATE_WINDOW_SECONDS))) {
+        return fail(res, 429, "rate_limited");
+      }
       const confirmToken = emailStore.makeToken();
       const confirmExpiresAt = new Date(Date.now() + CONFIRM_TTL_MS).toISOString();
       const pending = await emailStore.upsertSubscriber({
@@ -305,9 +308,12 @@ async function handleSubscribers(req, res) {
   const timezone = emailStore.validTimezone(body.timezone) ? body.timezone : null;
 
   const emailHash = crypto.createHash("sha256").update(email).digest("hex");
-  const ipOk = await store.underLimit(`email:sub:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS);
-  const addrOk = await store.underLimit(`email:sub:addr:${emailHash}`, 5, RATE_WINDOW_SECONDS);
-  if (!ipOk || !addrOk) return fail(res, 429, "rate_limited");
+  if (!(await store.underLimit(`email:sub:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS))) {
+    return fail(res, 429, "rate_limited");
+  }
+  if (!(await store.underLimit(`email:sub:addr:${emailHash}`, 5, RATE_WINDOW_SECONDS))) {
+    return fail(res, 429, "rate_limited");
+  }
 
   const existing = await emailStore.getSubscriberByEmail(email);
   if (existing?.confirmed && existing?.subscribedWeekly) {
