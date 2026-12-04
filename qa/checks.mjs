@@ -143,10 +143,10 @@ export function makeChecks(config, scorePage) {
 
   async function move(ui, action, from, expected) {
     await action();
-    const signup = ui.page.locator('#problem-card.is-signup');
-    if (await signup.isVisible()) {
+    const interstitial = ui.page.locator('#problem-card.is-signup, #problem-card.is-newsletter');
+    if (await interstitial.isVisible()) {
       await ui.next.click();
-      assert(!await signup.isVisible(), 'Another one did not dismiss the optional sign-up card');
+      assert(!await interstitial.isVisible(), 'Another one did not dismiss the optional card');
     }
     return until(async () => {
       const actual = await displayed(ui.problem);
