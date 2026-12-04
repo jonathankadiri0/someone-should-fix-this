@@ -60,6 +60,16 @@ async function upsertUser({ provider, subject, name, givenName }) {
     await data.upsertUser(id, { provider, name, givenName });
     return id;
   }
+  if (provider === "email" && name) {
+    await redis("EVAL", `
+      if redis.call("HSETNX", KEYS[1], "provider", "email") == 1 then
+        redis.call("HSET", KEYS[1], "createdAt", ARGV[2])
+      end
+      local name = redis.call("HGET", KEYS[1], "providerName")
+      if not name or name == "" then redis.call("HSET", KEYS[1], "providerName", ARGV[1]) end
+    `, 1, `user:${id}`, name, new Date().toISOString());
+    return id;
+  }
   const created = await redis("HSETNX", `user:${id}`, "provider", provider);
   if (created === 1) {
     await redis("HSET", `user:${id}`, "providerName", name || "", "createdAt", new Date().toISOString());
@@ -68,6 +78,12 @@ async function upsertUser({ provider, subject, name, givenName }) {
     await redis("HSET", `user:${id}`, "providerGivenName", givenName || "");
   }
   return id;
+}
+
+async function emailSignInName(subject) {
+  const id = `${PROVIDER_PREFIX.get("email")}_${subject}`;
+  const record = await (data.enabled ? data.readUser(id) : readRedisUser(id));
+  return record?.providerName?.trim() || readProfile(record?.profile).name;
 }
 
 async function currentUser(req) {
@@ -183,6 +199,6 @@ async function savePreference(id, key, value) {
 }
 
 module.exports = {
-  readCookie, addCookie, startSession, endSession, upsertUser, currentUser,
+  readCookie, addCookie, startSession, endSession, upsertUser, currentUser, emailSignInName,
   parseProfile, missingFields, saveProfile, publicUser, spotterIdentity, savePreference
 };

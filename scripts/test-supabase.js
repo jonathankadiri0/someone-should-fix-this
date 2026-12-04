@@ -122,6 +122,19 @@ test("Supabase preserves imported identities, moderation, rankings and reaction 
     assert.deepEqual(profile.industries, ["Retail 🧾", "\uFFFDLogistics"]);
     await auth.upsertUser({ provider: "google", subject: "storage-test", name: "New provider name", givenName: "Ada" });
     assert.equal((await auth.currentUser(req)).name, "Ada");
+    const emailUser = (subject, name) => auth.upsertUser({ provider: "email", subject, name });
+    const firstEmail = await emailUser("new-email", "New Reader");
+    const legacyEmail = await emailUser("legacy-email");
+    assert.equal(await auth.emailSignInName("legacy-email"), null);
+    await emailUser("legacy-email", "Legacy Reader");
+    await emailUser("legacy-email", "Ignored Replacement");
+    const nullEmail = await emailUser("null-email");
+    await data.result(data.table("users").update({ provider_name: null }).eq("id", nullEmail));
+    await emailUser("null-email", "Null Reader");
+    const emailRow = (id) => data.result(data.table("users").select("provider_name,provider_first_name").eq("id", id).single());
+    for (const [id, name] of [[firstEmail, "New Reader"], [legacyEmail, "Legacy Reader"], [nullEmail, "Null Reader"]]) {
+      assert.deepEqual(await emailRow(id), { provider_name: name, provider_first_name: null });
+    }
     await auth.savePreference(user, "anonymousSpotter", true);
     assert.deepEqual(await auth.spotterIdentity(user), { anonymous: true });
     assert.equal((await reactions.record(card, "like", browser)).counted, false);

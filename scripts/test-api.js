@@ -413,6 +413,14 @@ async function main() {
     };
     const key = (challenge) => `auth:email:code:${sha256(challenge)}`;
     const complete = (challenge, code, headers) => call("POST", "/api/auth/email/callback", { challenge, code }, headers);
+    const saveName = (nameToken, name, headers) => call("POST", "/api/auth/email/callback", { nameToken, name }, headers);
+    const checkNameStep = (response) => {
+      assert.equal(response.status, 200);
+      assert.equal(response.setCookie, undefined);
+      assert.deepEqual(Object.keys(response.body), ["nameToken"]);
+      assert.match(response.body.nameToken, /^[A-Za-z0-9_-]{43}$/);
+      return response.body.nameToken;
+    };
     const checkInvalid = (response) => {
       assert.equal(response.status, 400);
       assert.deepEqual(response.body, { error: "invalid_email_code" });
@@ -437,15 +445,26 @@ async function main() {
     checkInvalid(await complete(challenge, wrong(code)));
     assert.ok(await store.redis("TTL", key(challenge)) <= ttl);
     const redemptions = await Promise.all([complete(challenge, code), complete(challenge, code)]);
-    const [success] = redemptions.filter(({ setCookie }) => Boolean(setCookie));
-    assert.equal(redemptions.filter(({ setCookie }) => Boolean(setCookie)).length, 1);
+    assert.equal(redemptions.filter(({ status }) => status === 200).length, 1);
+    checkInvalid(redemptions.find(({ status }) => status !== 200));
+    const nameToken = checkNameStep(redemptions.find(({ status }) => status === 200));
+    assert.equal(await store.redis("EXISTS", key(challenge)), 0);
+    assert.equal(await store.redis("EXISTS", `user:${emailId}`), 0);
+    assert.equal((await call("GET", "/api/auth/me")).body.user, null);
+    assert.deepEqual((await saveName(nameToken, " ")).body, { error: "invalid_name" });
+    assert.equal((await saveName(nameToken, "Ada Example", { origin: "https://unrelated.test" })).status, 403);
+    const nameCompletions = await Promise.all([saveName(nameToken, " Ada   Example "), saveName(nameToken, " Ada   Example ")]);
+    const [success] = nameCompletions.filter(({ setCookie }) => Boolean(setCookie));
+    assert.equal(nameCompletions.filter(({ setCookie }) => Boolean(setCookie)).length, 1);
     assert.deepEqual([success.status, success.body], [200, { returnTo }]);
+    assert.deepEqual(nameCompletions.find(({ setCookie }) => !setCookie).body, { error: "email_name_expired" });
     assert.match(success.setCookie, /HttpOnly; Secure; SameSite=Lax/);
     assert.equal(await store.redis("GET", `session:${success.setCookie.split(";")[0].split("=")[1]}`), emailId);
-    checkInvalid(redemptions.find(({ setCookie }) => !setCookie));
-    assert.equal(await store.redis("EXISTS", key(challenge)), 0);
-    assert.equal((await call("GET", "/api/auth/me")).body.user.provider, "email");
-    assert.equal(await store.redis("HGET", `user:${emailId}`, "providerName"), "");
+    const emailUser = (await call("GET", "/api/auth/me")).body.user;
+    assert.equal(emailUser.provider, "email");
+    assert.equal(emailUser.name, "Ada Example");
+    assert.equal(emailUser.canShowFirstName, false);
+    assert.equal(await store.redis("HGET", `user:${emailId}`, "providerName"), "Ada Example");
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
     const expiring = checkRequest(await request(emailAddress));
@@ -476,17 +495,27 @@ async function main() {
     }
     assert.equal(sentEmail.length, 25, "the 21st request from one IP is throttled even with a new address");
     assert.deepEqual((await call("GET", "/api/auth/me")).body.user, beforeSwitch);
-    assert.equal((await complete(bulk[0], receivedCode(sentEmail[5]))).status, 200);
+    const legacyId = `e_${sha256(sentEmail[5].to[0])}`;
+    await store.redis("HSET", `user:${legacyId}`, "provider", "email", "providerName", "");
+    const legacyNameToken = checkNameStep(await complete(bulk[0], receivedCode(sentEmail[5])));
+    assert.equal((await saveName(legacyNameToken, "Legacy Reader")).status, 200);
+    assert.equal(await store.redis("HGET", `user:${legacyId}`, "providerName"), "Legacy Reader");
     assert.notEqual((await call("GET", "/api/auth/me")).body.user.id, beforeSwitch.id);
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
     const previewHost = "ssft-preview.vercel.app";
     const productionHost = "www.someoneshouldfix.com";
     const previewHeaders = { origin: `https://${previewHost}`, "x-forwarded-host": previewHost, "x-forwarded-proto": "https" };
-    const previewChallenge = checkRequest(await request(`${user}@example.net`, returnTo, `host-${user}`, previewHeaders));
+    const previewAddress = `${user}@example.net`;
+    const previewId = `e_${sha256(previewAddress)}`;
+    await store.redis("HSET", `user:${previewId}`, "provider", "email", "providerName", "",
+      "profile", JSON.stringify({ name: "Profile Reader", country: "IE" }));
+    const previewChallenge = checkRequest(await request(previewAddress, returnTo, `host-${user}`, previewHeaders));
     const previewCode = receivedCode(sentEmail.at(-1));
     checkInvalid(await complete(previewChallenge, previewCode));
     assert.deepEqual((await complete(previewChallenge, previewCode, previewHeaders)).body, { returnTo });
+    assert.deepEqual(await store.redis("HMGET", `user:${previewId}`, "providerName", "profile"),
+      ["Profile Reader", JSON.stringify({ name: "Profile Reader", country: "IE" })]);
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
     for (const host of [previewHost, productionHost]) {
       const start = await call("GET", "/api/auth/github", undefined, {

@@ -17,6 +17,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     const emailRequests = [];
     const codeRequests = [];
     const challenge = 'A'.repeat(43);
+    const nameToken = 'B'.repeat(43);
     await context.route('https://ssft.test/**', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -29,9 +30,13 @@ test('the shared sign-in panel only shows enabled providers and email returns to
       if (path === '/api/auth/email/callback') {
         const verification = request.postDataJSON();
         codeRequests.push(verification);
+        if (verification.nameToken === nameToken) {
+          if (!verification.name.trim()) return route.fulfill({ status: 400, json: { error: 'invalid_name' } });
+          user = { id: 'reader', provider: 'email', name: verification.name, profileComplete: false };
+          return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
+        }
         if (verification.code !== '012345') return route.fulfill({ status: 400, json: { error: 'invalid_email_code' } });
-        user = { id: 'reader', provider: 'email', profileComplete: true };
-        return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
+        return route.fulfill({ json: { nameToken } });
       }
       if (path === '/api/problems') {
         return route.fulfill({ json: url.searchParams.has('id') ? { problem } : { problems: [problem] } });
@@ -84,17 +89,26 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     assert.equal(returnTo.hash, new URL(page.url()).hash);
 
     await page.getByLabel('6-digit code').fill('111111');
-    await page.getByRole('button', { name: 'Verify code and sign in' }).click();
+    await page.getByRole('button', { name: 'Verify code', exact: true }).click();
     await page.getByText('That code didn’t work.', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Back to email' }).click();
     assert.equal(await page.getByLabel('Email address').inputValue(), 'reader@example.test');
     await page.getByRole('button', { name: 'Email me a code' }).click();
     await page.getByLabel('6-digit code').fill('012345');
-    await page.getByRole('button', { name: 'Verify code and sign in' }).click();
+    await page.getByRole('button', { name: 'Verify code', exact: true }).click();
+    await page.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    const name = page.locator('#email-name');
+    assert.equal(await name.evaluate((input) => input === document.activeElement), true);
+    await name.fill('   ');
+    await page.getByRole('button', { name: 'Save name and sign in' }).click();
+    await page.getByText('Enter a name up to 100 characters.').waitFor();
+    await name.fill('Ada Example');
+    await page.getByRole('button', { name: 'Save name and sign in' }).click();
     await page.locator('#comments-form').waitFor();
     assert.equal(await page.locator('#problem').textContent(), problem.text);
     assert.equal(await page.locator('#comments-sign-in').isVisible(), false);
-    assert.deepEqual(codeRequests, [{ challenge, code: '111111' }, { challenge, code: '012345' }]);
+    assert.deepEqual(codeRequests, [{ challenge, code: '111111' }, { challenge, code: '012345' },
+      { nameToken, name: '   ' }, { nameToken, name: 'Ada Example' }]);
 
     user = null;
     await page.reload();

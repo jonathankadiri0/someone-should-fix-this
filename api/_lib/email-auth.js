@@ -25,6 +25,10 @@ function challengeKey(challenge) {
   return `auth:email:code:${sha256(challenge)}`;
 }
 
+function nameKey(req, token) {
+  return `auth:email:name:${sha256(`${req.headers.origin}:${token}`)}`;
+}
+
 function codeHash(req, challenge, code) {
   return crypto.createHmac("sha256", process.env.RESEND_API_KEY)
     .update(`ssft:email-code:${req.headers.origin}:${challenge}:${code}`).digest("hex");
@@ -100,6 +104,7 @@ async function verifyCode(req, res) {
   if (!allowMethods(req, res, ["POST"]) || !checkMutation(req, res)) return;
   const body = await readJsonOrFail(req, res);
   if (!body) return;
+  if (Object.hasOwn(body, "nameToken")) return finishWithName(req, res, body);
   const { challenge, code } = body;
   const invalid = () => fail(res, 400, "invalid_email_code");
   if (typeof challenge !== "string" || !CHALLENGE_PATTERN.test(challenge) ||
@@ -126,7 +131,27 @@ async function verifyCode(req, res) {
   `, 1, challengeKey(challenge), codeHash(req, challenge, code), MAX_ATTEMPTS);
   if (!stored) return invalid();
   const { subject, returnTo } = JSON.parse(stored);
-  const userId = await auth.upsertUser({ provider: "email", subject });
+  const name = await auth.emailSignInName(subject);
+  if (name) return startEmailSession(res, { subject, returnTo }, name);
+
+  const nameToken = crypto.randomBytes(32).toString("base64url");
+  await store.redis("SET", nameKey(req, nameToken), JSON.stringify({ subject, returnTo }), "EX", CODE_MINUTES * 60);
+  send(res, 200, { nameToken });
+}
+
+async function finishWithName(req, res, { nameToken, name }) {
+  if (typeof nameToken !== "string" || !CHALLENGE_PATTERN.test(nameToken)) {
+    return fail(res, 400, "email_name_expired");
+  }
+  const profile = auth.parseProfile({ name });
+  if (!profile?.name) return fail(res, 400, "invalid_name");
+  const stored = await store.redis("GETDEL", nameKey(req, nameToken));
+  if (!stored) return fail(res, 400, "email_name_expired");
+  await startEmailSession(res, JSON.parse(stored), profile.name);
+}
+
+async function startEmailSession(res, { subject, returnTo }, name) {
+  const userId = await auth.upsertUser({ provider: "email", subject, name });
   await auth.startSession(res, userId);
   send(res, 200, { returnTo: await signupCard.completed(safeReturn(returnTo), "email") });
 }

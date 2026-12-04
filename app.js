@@ -152,8 +152,9 @@ function createProblemDeck(problems, random = Math.random) {
   const signInOptions = byId("sign-in-options");
   const emailCodeForm = byId("email-code-form");
   const emailCodeInput = byId("email-code");
-  const emailCodeSubmit = byId("email-code-submit");
   const emailCodeBack = byId("email-code-back");
+  const emailNameForm = byId("email-name-form");
+  const emailNameInput = byId("email-name");
   const signupCard = byId("signup-card");
   const signupTitle = byId("signup-card-title");
   const signupStatus = byId("signup-card-status");
@@ -168,6 +169,7 @@ function createProblemDeck(problems, random = Math.random) {
   let signInProblem = null;
   let emailRequestVersion = 0;
   let emailChallenge = null;
+  let emailNameToken = null;
   const profilePanel = byId("profile-panel");
   const profileForm = byId("profile-form");
   const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
@@ -766,12 +768,13 @@ function createProblemDeck(problems, random = Math.random) {
     signOutButton.hidden = !user;
     youAccount.textContent = user ? "Sign out" : "Sign in";
     youAccount.hidden = !user && googleSignIn.hidden && githubSignIn.hidden && emailSignIn.hidden;
-    byId("dialog-title").textContent = emailChallenge && !user ? "Check your inbox"
+    byId("dialog-title").textContent = emailNameToken && !user ? "What should we call you?"
+      : emailChallenge && !user ? "Check your inbox"
       : user ? (profileNeeded ? "A bit about you" : "Add a problem")
       : adding ? "Add a problem" : "Sign in";
     byId("account-eyebrow").textContent = adding || user ? "Share a problem" : "Your account";
-    byId("account-description").textContent = emailChallenge && !user
-      ? `Enter the code we sent to ${signInEmail.value}.` : adding
+    byId("account-description").textContent = emailNameToken && !user ? "Email verified. Add a name to finish signing in."
+      : emailChallenge && !user ? `Enter the code we sent to ${signInEmail.value}.` : adding
       ? "Sign in to add a problem. Your card is anonymous unless you choose to show your first name."
       : dialogContext === "comments" ? "Sign in to join the conversation." : "Choose how you’d like to sign in.";
     if (dialog.open) loadProfile();
@@ -781,7 +784,8 @@ function createProblemDeck(problems, random = Math.random) {
   function focusPanel() {
     if (!dialog.open) return;
     if (!user) {
-      const first = [emailCodeInput, googleSignIn, githubSignIn, emailSignInSubmit].find((control) => !(control.closest("[hidden]")));
+      const first = [emailNameInput, emailCodeInput, googleSignIn, githubSignIn, emailSignInSubmit]
+        .find((control) => !(control.closest("[hidden]")));
       (first || byId("dialog-cancel")).focus();
     }
     else if (needsProfile()) profileFields.name.focus();
@@ -873,7 +877,7 @@ function createProblemDeck(problems, random = Math.random) {
     touchStart = null;
     ++emailRequestVersion;
     emailSignIn.reset();
-    setEmailChallenge(null);
+    setEmailStep(null);
     emailSignInSubmit.disabled = false;
     emailSignIn.removeAttribute("aria-busy");
     const trigger = dialogContext === "comments" ? byId("comments-sign-in")
@@ -928,15 +932,23 @@ function createProblemDeck(problems, random = Math.random) {
     });
   }
 
-  function setEmailChallenge(challenge) {
+  function setEmailStep(challenge, nameToken = null) {
     emailChallenge = challenge;
+    emailNameToken = nameToken;
     emailCodeForm.hidden = !challenge;
-    signInOptions.hidden = Boolean(challenge);
-    emailCodeForm.reset();
-    emailCodeForm.removeAttribute("aria-busy");
-    emailCodeSubmit.disabled = false;
-    emailCodeBack.disabled = false;
+    emailNameForm.hidden = !nameToken;
+    signInOptions.hidden = Boolean(challenge || nameToken);
+    for (const form of [emailCodeForm, emailNameForm]) {
+      form.reset();
+      setEmailStepBusy(form, false);
+    }
     accountMessage.textContent = "";
+  }
+
+  function setEmailStepBusy(form, busy) {
+    if (busy) form.setAttribute("aria-busy", "true");
+    else form.removeAttribute("aria-busy");
+    for (const button of form.querySelectorAll("button")) button.disabled = busy;
   }
 
   function requestEmailCode(email, returnTo) {
@@ -962,7 +974,7 @@ function createProblemDeck(problems, random = Math.random) {
       if (signupMilestone !== milestone || dialog.open) return;
       cardEmail.reset();
       signInEmail.value = email;
-      setEmailChallenge(challenge);
+      setEmailStep(challenge);
       openSignInPanel("signup-card");
     } catch (error) {
       if (signupMilestone === milestone) signupStatus.textContent = emailRequestError(error);
@@ -982,7 +994,7 @@ function createProblemDeck(problems, random = Math.random) {
       const { challenge } = await requestEmailCode(email, signInReturnPath());
       if (version !== emailRequestVersion) return;
       signInEmail.value = email;
-      setEmailChallenge(challenge);
+      setEmailStep(challenge);
       showPanel();
     } catch (error) {
       if (version !== emailRequestVersion) return;
@@ -996,39 +1008,55 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   emailCodeBack.addEventListener("click", () => {
-    setEmailChallenge(null);
+    setEmailStep(null);
     showPanel();
     signInEmail.focus();
   });
 
-  emailCodeForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!emailChallenge || emailCodeSubmit.disabled) return;
+  async function submitEmailStep(form, input, body) {
+    if (form.hidden || form.hasAttribute("aria-busy")) return;
     const version = ++emailRequestVersion;
-    emailCodeSubmit.disabled = true;
-    emailCodeBack.disabled = true;
-    emailCodeForm.setAttribute("aria-busy", "true");
+    setEmailStepBusy(form, true);
     accountMessage.textContent = "";
     try {
-      const { returnTo } = await apiRequest("/api/auth/email/callback", {
-        method: "POST", body: JSON.stringify({ challenge: emailChallenge, code: emailCodeInput.value })
+      const { returnTo, nameToken } = await apiRequest("/api/auth/email/callback", {
+        method: "POST", body: JSON.stringify(body)
       });
-      if (version === emailRequestVersion) window.location.assign(returnTo);
+      if (version !== emailRequestVersion) return;
+      if (nameToken) {
+        setEmailStep(null, nameToken);
+        showPanel();
+      } else {
+        window.location.assign(returnTo);
+      }
     } catch (error) {
       if (version !== emailRequestVersion) return;
-      accountMessage.textContent = error.code === "invalid_email_code"
+      if (error.code === "email_name_expired") {
+        setEmailStep(null);
+        showPanel();
+        accountMessage.textContent = "That sign-in session expired. Request a new code.";
+        signInEmail.focus();
+        return;
+      }
+      accountMessage.textContent = error.code === "invalid_name" ? "Enter a name up to 100 characters."
+        : error.code === "invalid_email_code"
         ? "That code didn’t work. Check the digits or go back for a new code."
         : error.code === "too_many_attempts" ? "Too many attempts. Try again in a few minutes."
-          : "Couldn’t verify your code. Try again.";
-      emailCodeInput.focus();
-      emailCodeInput.select();
+          : form === emailNameForm ? "Couldn’t save your name. Try again." : "Couldn’t verify your code. Try again.";
+      input.focus();
+      input.select();
     } finally {
-      if (version === emailRequestVersion) {
-        emailCodeSubmit.disabled = false;
-        emailCodeBack.disabled = false;
-        emailCodeForm.removeAttribute("aria-busy");
-      }
+      if (version === emailRequestVersion) setEmailStepBusy(form, false);
     }
+  }
+
+  emailCodeForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitEmailStep(emailCodeForm, emailCodeInput, { challenge: emailChallenge, code: emailCodeInput.value });
+  });
+  emailNameForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitEmailStep(emailNameForm, emailNameInput, { nameToken: emailNameToken, name: emailNameInput.value });
   });
 
   function signInToComment(problem) {
