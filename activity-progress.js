@@ -40,8 +40,8 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
   const promptsKey = "ssft:signup-card";
   const validVote = /^[a-f0-9]{16}:(haveThisToo|like|repost)$/;
   const endpoint = "/api/activity?mode=progress";
-  const load = (key) => {
-    try { return JSON.parse(storage.getItem(key)); } catch { return null; }
+  const load = (key, unavailable = null) => {
+    try { return JSON.parse(storage.getItem(key) ?? null); } catch { return unavailable; }
   };
   const save = (key, value) => {
     try { storage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
@@ -50,12 +50,16 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
     try { storage.removeItem(key); } catch { /* An acknowledged snapshot can safely be replayed. */ }
   };
   const fresh = () => ({ id: makeId(), revision: 0, total: 0, days: {}, reactions: [] });
+  const storageUnavailable = Symbol();
   function loadProgress(key) {
-    const value = load(key);
+    const value = load(key, storageUnavailable);
+    if (value === storageUnavailable) return value;
     return typeof value?.id === "string" && Number.isSafeInteger(value.revision) && Number.isSafeInteger(value.total)
       && value.days && typeof value.days === "object" && Array.isArray(value.reactions) ? value : null;
   }
-  let anonymous = loadProgress(progressKey) || fresh();
+  const initial = loadProgress(progressKey);
+  let anonymousOnDisk = Boolean(initial && initial !== storageUnavailable);
+  let anonymous = anonymousOnDisk ? initial : fresh();
   let legacy = null;
   let legacyKey;
   const readPrompts = () => {
@@ -97,7 +101,13 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
 
   function refreshAnonymous() {
     const latest = loadProgress(progressKey);
-    if (latest && !latest.owner && (anonymous.id !== latest.id || anonymous.revision < latest.revision)) anonymous = latest;
+    if (latest === null && anonymousOnDisk) {
+      anonymous = fresh();
+      anonymousOnDisk = false;
+    } else if (latest && latest !== storageUnavailable && !latest.owner) {
+      if (anonymous.id !== latest.id || anonymous.revision < latest.revision) anonymous = latest;
+      anonymousOnDisk = true;
+    }
     const latestPrompts = readPrompts();
     if (latestPrompts && latestPrompts.total >= prompts.total && latestPrompts.shown >= prompts.shown
       && (!prompts.dismissed || latestPrompts.dismissed || latestPrompts.shown > prompts.shown)) prompts = latestPrompts;
@@ -148,10 +158,12 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       if (anonymous.revision && (!anonymous.owner || anonymous.owner === expected)) {
         const snapshot = { ...anonymous, owner: expected };
         if (queue(expected, snapshot)) {
-          remove(progressKey);
+          const stored = loadProgress(progressKey);
+          if (stored?.id === snapshot.id && stored.revision <= snapshot.revision) remove(progressKey);
           for (const key of legacyKeys) remove(key);
         }
         anonymous = fresh();
+        anonymousOnDisk = false;
       }
       for (const snapshot of pendingFor(expected).values()) {
         data = await write(snapshot, expected);
@@ -164,7 +176,8 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
           pending.delete(snapshot.id);
           savePending(expected, pending);
         }
-        if (loadProgress(progressKey)?.id === snapshot.id) {
+        const stored = loadProgress(progressKey);
+        if (stored?.id === snapshot.id && stored.revision <= snapshot.revision) {
           remove(progressKey);
           for (const key of legacyKeys) remove(key);
         }
@@ -184,7 +197,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       clearTimeout(timer);
       timer = setTimeout(sync, 300);
     } else {
-      save(progressKey, anonymous);
+      if (save(progressKey, anonymous)) anonymousOnDisk = true;
       report();
     }
   }
@@ -203,6 +216,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
     },
     setOwner(id) {
       if (id === owner) return;
+      if (!owner) refreshAnonymous();
       ++version;
       owner = id;
       signed = id ? fresh() : null;

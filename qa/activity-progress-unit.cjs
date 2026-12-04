@@ -149,3 +149,22 @@ test("failed account progress saves survive reload and sign-out without leaking 
   assert.deepEqual(updated, { streak: 1, best: 1, seenToday: 1, seenTotal: 1, reactions: [vote] });
   assert.equal(entries.has("ssft:pending-progress:reader"), false);
 });
+
+test("an open tab does not restore anonymous progress merged by another tab", async () => {
+  const entries = new Map();
+  const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries), removeItem: entries.delete.bind(entries) };
+  const first = harness(storage);
+  first.progress.swipe();
+  const vote = "abcdef0123456789:like";
+  first.progress.react(vote);
+  const previousId = JSON.parse(entries.get("ssft:anonymous-progress")).id;
+  const second = harness(storage);
+  second.progress.setOwner("reader");
+  await second.progress.refresh();
+  assert.equal(second.summary.seenTotal, 1);
+  assert.equal(entries.has("ssft:anonymous-progress"), false);
+  first.progress.swipe();
+  assert.equal(first.summary.seenTotal, 1);
+  assert.equal(first.progress.hasReaction(vote), false);
+  assert.notEqual(JSON.parse(entries.get("ssft:anonymous-progress")).id, previousId);
+});
