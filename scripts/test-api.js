@@ -730,6 +730,10 @@ async function main() {
   assert.deepEqual((await progress(qaUser.id, snapshot)).body, result);
   assert.deepEqual((await progress(qaUser.id, snapshot)).body, result, "replayed merge is idempotent");
   assert.deepEqual((await call("GET", `${progressPath}&localDay=${localDay}`)).body, result);
+  const legacy = { id: "c0ffee00-0000-4000-8000-000000000020", revision: 1, total: 0,
+    days: {}, reactions: [], legacy: { last: localDay, otherLast: localDay - 1, importedOn: localDay, streak: 3, best: 3 } };
+  assert.equal((await progress(qaUser.id, { ...legacy, legacy: { ...legacy.legacy, otherLast: localDay - 2 } })).status, 400);
+  assert.deepEqual((await progress(qaUser.id, legacy)).body, { ...result, streak: 4, best: 4 });
   delete process.env.VERCEL_ENV;
   delete process.env.TEST_SIGNIN_SECRET;
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);

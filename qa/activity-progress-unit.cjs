@@ -116,20 +116,42 @@ test("an existing browser streak continues with local swipes and transfers witho
   assert.equal(updated.best, 0);
 });
 
-test("a UTC browser streak survives the next local morning east of UTC", async (t) => {
+test("a UTC browser streak tolerates the date boundary east and west of UTC", async (t) => {
   const before = process.env.TZ;
-  process.env.TZ = "Asia/Tokyo";
   t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
-  const lastVisit = new Date("2026-12-02T22:00:00Z");
-  const nextVisit = new Date("2026-12-03T22:00:00Z");
-  let updated;
-  const progress = createActivityProgress({ makeId: () => "local", now: () => localDay(nextVisit),
-    onChange: (summary) => { updated = summary; },
-    request: async () => ({ legacy: { last: Math.floor(lastVisit / 86400000), streak: 3, best: 3 } }) });
-  await progress.importBrowserActivity("browser");
-  assert.equal(updated.streak, 3);
-  progress.swipe();
-  assert.equal(updated.streak, 4);
+  for (const [tz, lastVisit, nextVisit, expected] of [
+    ["Asia/Tokyo", "2026-12-02T10:00:00Z", "2026-12-03T03:00:00Z", 4],
+    ["Asia/Tokyo", "2026-12-02T22:00:00Z", "2026-12-03T22:00:00Z", 4],
+    ["Asia/Tokyo", "2026-12-02T10:00:00Z", "2026-12-02T12:00:00Z", 3],
+    ["Asia/Tokyo", "2026-12-02T10:00:00Z", "2026-12-05T03:00:00Z", 1],
+    ["America/Los_Angeles", "2026-12-03T03:00:00Z", "2026-12-03T18:00:00Z", 4],
+    ["America/Los_Angeles", "2026-12-03T03:00:00Z", "2026-12-03T05:00:00Z", 3],
+    ["America/Los_Angeles", "2026-12-03T03:00:00Z", "2026-12-05T18:00:00Z", 1]
+  ]) {
+    process.env.TZ = tz;
+    const entries = new Map();
+    const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries) };
+    let today = localDay(new Date(nextVisit));
+    let updated, reads = 0;
+    const create = () => createActivityProgress({ storage, makeId: () => "local", now: () => today,
+      onChange: (summary) => { updated = summary; },
+      request: async () => {
+        reads++;
+        return { legacy: { last: Math.floor(Date.parse(lastVisit) / 86400000), streak: 3, best: 3 } };
+      } });
+    const progress = create();
+    await progress.importBrowserActivity("browser");
+    progress.swipe();
+    assert.equal(updated.streak, expected, `${tz}, ${lastVisit} → ${nextVisit}`);
+    progress.swipe();
+    assert.equal(updated.streak, expected, "another swipe on the same day does not extend the streak");
+    today++;
+    const reloaded = create();
+    await reloaded.importBrowserActivity("browser");
+    reloaded.swipe();
+    assert.equal(updated.streak, expected + 1, "reloading preserves the first swipe date used for the merge");
+    assert.equal(reads, 1);
+  }
 });
 
 test("failed account progress saves survive reload and sign-out without leaking to other accounts", async () => {

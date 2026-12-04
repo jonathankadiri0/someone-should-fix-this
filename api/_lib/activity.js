@@ -79,7 +79,10 @@ function validSnapshot(snapshot, today) {
       || !/^[a-f0-9]{16}:(haveThisToo|like|repost)$/.test(vote))) return false;
   if (legacy !== undefined && (!Number.isSafeInteger(legacy?.last) || legacy.last < 0 || legacy.last > today + 1
     || !Number.isSafeInteger(legacy.streak) || legacy.streak < 1 || legacy.streak > legacy.last + 1
-    || !Number.isSafeInteger(legacy.best) || legacy.best < legacy.streak || legacy.best > legacy.last + 1)) return false;
+    || !Number.isSafeInteger(legacy.best) || legacy.best < legacy.streak || legacy.best > legacy.last + 1
+    || ((legacy.otherLast !== undefined || legacy.importedOn !== undefined)
+      && (!Number.isSafeInteger(legacy.otherLast) || Math.abs(legacy.otherLast - legacy.last) > 1
+        || !Number.isSafeInteger(legacy.importedOn) || legacy.importedOn < 0 || legacy.importedOn > today + 1)))) return false;
   const dates = Object.entries(days);
   return dates.every(([date, count]) => /^\d{5}$/.test(date) && Number(date) <= today + 1
     && Number.isSafeInteger(count) && count > 0)

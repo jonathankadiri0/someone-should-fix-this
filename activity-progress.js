@@ -7,6 +7,7 @@ function localDay(now = new Date()) {
 function summarizeProgress(sources, today) {
   const days = new Map();
   const ranges = [];
+  const history = [];
   const reactions = new Set();
   let seenTotal = 0, best = 0;
   for (const source of sources) {
@@ -16,13 +17,19 @@ function summarizeProgress(sources, today) {
       days.set(date, (days.get(date) || 0) + count);
     }
     for (const reaction of source.reactions) reactions.add(reaction);
-    if (source.legacy) {
-      const { last, streak, best: previousBest } = source.legacy;
-      best = Math.max(best, previousBest);
-      if (streak) ranges.push([last - streak + 1, last]);
-    }
+    if (source.legacy) history.push(source.legacy);
   }
-  for (const day of days.keys()) ranges.push([day, day]);
+  const swipeDays = [...days.keys()].sort((a, b) => a - b);
+  for (const { last, otherLast = last, importedOn, streak, best: previousBest } of history) {
+    best = Math.max(best, previousBest);
+    const earliest = Math.min(last, otherLast);
+    const latest = Math.max(last, otherLast);
+    const firstSwipe = swipeDays.find((day) => day >= importedOn && day <= today);
+    // Use an adjacent interpretation if possible; otherwise overlapping days count once.
+    const end = Math.max(earliest, Math.min(latest, firstSwipe === undefined ? today : firstSwipe - 1));
+    if (streak) ranges.push([end - streak + 1, end]);
+  }
+  for (const day of swipeDays) ranges.push([day, day]);
   let streak = 0, start, end = -Infinity;
   for (const [first, last] of ranges.sort((a, b) => a[0] - b[0])) {
     if (first > today) break;
@@ -100,6 +107,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
   }
 
   function refreshAnonymous() {
+    if (legacy && load(legacyKey) === true) legacy = null;
     const latest = loadProgress(progressKey);
     if (latest === null && anonymousOnDisk) {
       anonymous = fresh();
@@ -146,6 +154,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
 
   async function sync() {
     clearTimeout(timer);
+    if (legacy && load(legacyKey) === true) legacy = null;
     if (!owner) {
       refreshAnonymous();
       return report();
@@ -167,7 +176,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       }
       for (const snapshot of pendingFor(expected).values()) {
         data = await write(snapshot, expected);
-        if (legacyKey && snapshot.legacy) {
+        if (snapshot.legacy && legacyKey === `ssft:legacy-activity:${snapshot.id}`) {
           if (legacy?.id === snapshot.id) legacy = null;
           save(legacyKey, true);
         }
@@ -206,13 +215,26 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
     refresh: sync,
     async importBrowserActivity(browserId) {
       legacyKey = `ssft:legacy-activity:${browserId}`;
-      if (load(legacyKey)) return;
+      const stored = load(legacyKey);
+      if (stored === true) return;
+      if (stored?.legacy) {
+        legacy = stored;
+        return sync();
+      }
       try {
         const data = await request(`/api/activity?browserId=${encodeURIComponent(browserId)}&legacy=1`, {}, 5000);
-        if (!data?.legacy || !data.legacy.best || load(legacyKey)) return;
-        // Redis kept the UTC day, not a timestamp. Use its latest possible local day.
-        const last = Math.min(now(), localDay(new Date((data.legacy.last + 1) * 86400000 - 1)));
-        legacy = { id: browserId, revision: 1, total: 0, days: {}, reactions: [], legacy: { ...data.legacy, last } };
+        const cached = load(legacyKey);
+        if (cached === true) return;
+        if (cached?.legacy) legacy = cached;
+        else {
+          if (!data?.legacy?.best) return;
+          const { last } = data.legacy;
+          const first = localDay(new Date(last * 86400000));
+          const otherLast = first !== last ? first : localDay(new Date((last + 1) * 86400000 - 1));
+          legacy = { id: browserId, revision: 1, total: 0, days: {}, reactions: [],
+            legacy: { ...data.legacy, otherLast, importedOn: now() } };
+          save(legacyKey, legacy);
+        }
         await sync();
       } catch { /* The existing browser streak is optional when unavailable. */ }
     },
