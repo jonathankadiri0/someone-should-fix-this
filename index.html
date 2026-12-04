@@ -101,9 +101,21 @@
                       <label class="sr-only" for="card-email-input">Email for the sign-in link</label>
                       <input id="card-email-input" type="email" autocomplete="email" placeholder="Email address" maxlength="254" required>
                       <button class="provider-button" type="submit">Email me a link</button>
+                      <label class="email-optin-label"><input type="checkbox" id="card-weekly-optin"> Send me the weekly problems</label>
                     </form>
                   </div>
                   <p class="signup-card-status" id="signup-card-status" role="status"></p>
+                </section>
+                <section class="signup-card-content newsletter-card-content" id="newsletter-card" aria-labelledby="newsletter-card-title" hidden>
+                  <span class="card-label">Weekly digest</span>
+                  <h2 id="newsletter-card-title" tabindex="-1">Get the 5 hottest problems every week</h2>
+                  <p>One Monday email with the top problems spotted. Confirm by email, unsubscribe in one click.</p>
+                  <form class="signup-card-email" id="newsletter-card-form">
+                    <label class="sr-only" for="newsletter-card-email">Email address for weekly digest</label>
+                    <input id="newsletter-card-email" type="email" autocomplete="email" placeholder="Email address" maxlength="254" required>
+                    <button class="provider-button" id="newsletter-card-submit" type="submit">Subscribe</button>
+                  </form>
+                  <p class="signup-card-status" id="newsletter-card-status" role="status"></p>
                 </section>
               </div>
             </div>
@@ -194,6 +206,23 @@
             <div><dt>Spotted today</dt><dd id="you-today">—</dd></div>
             <div><dt>Total spotted</dt><dd id="you-total">—</dd></div>
           </dl>
+          <section class="you-email-card" id="you-email-prefs" aria-labelledby="you-email-heading" hidden>
+            <h2 id="you-email-heading">Email preferences</h2>
+            <label class="you-toggle-row">
+              <input type="checkbox" id="you-weekly-toggle">
+              <span><strong>Send me the weekly problems</strong><small>Top 5 problems every Monday morning.</small></span>
+            </label>
+            <label class="you-toggle-row">
+              <input type="checkbox" id="you-streak-toggle">
+              <span><strong>Streak reminders</strong><small>One evening nudge at 19:00 if your 3+ day streak is at risk.</small></span>
+            </label>
+            <form class="you-email-form" id="you-email-form" hidden>
+              <label class="sr-only" for="you-email-input">Email address for digests and reminders</label>
+              <input id="you-email-input" type="email" autocomplete="email" placeholder="Email address" maxlength="254" required>
+              <button class="secondary-button" id="you-email-save" type="submit">Save email</button>
+            </form>
+            <p class="you-email-status" id="you-email-status" role="status"></p>
+          </section>
           <div class="you-actions">
             <button class="next-button" id="you-add" type="button">Add a problem</button>
             <button class="secondary-button" id="you-theme" type="button">Switch to dark mode</button>
@@ -226,6 +255,7 @@
           <form id="email-sign-in" hidden>
             <label for="sign-in-email">Email address</label>
             <input id="sign-in-email" type="email" autocomplete="email" maxlength="254" required>
+            <label class="email-optin-label"><input type="checkbox" id="dialog-weekly-optin"> Send me the weekly problems</label>
             <button class="provider-button" id="email-sign-in-submit" type="submit">Email me a link</button>
           </form>
         </div>

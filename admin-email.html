@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#6450a5">
+    <title>Weekly Email Admin · Someone Should Fix This</title>
+    <style>
+      @font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: swap; src: url("/assets/fonts/bricolage-grotesque-latin.woff2") format("woff2"); }
+      @font-face { font-family: "DM Sans"; font-weight: 400 700; font-display: swap; src: url("/assets/fonts/dm-sans-latin.woff2") format("woff2"); }
+      :root { --stage: #6450a5; --ink: #fff; --muted: rgba(255,255,255,.82); --chip: rgba(255,255,255,.16);
+              --hi: #ddd2ff; --card: #fff; --card-ink: #1c1530; --card-muted: #6b6480; --border: #e5ddf7; --accent: #5b21b6; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: var(--stage); color: var(--ink); }
+      body { font-family: "DM Sans", system-ui, sans-serif; padding: 20px 18px 48px; max-width: 900px; margin: 0 auto; }
+      .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+      .brand { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 14px; line-height: 1.05; text-transform: uppercase; }
+      .brand span { color: var(--hi); }
+      .nav-link { color: #fff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 8px 14px; border-radius: 999px; background: var(--chip); }
+      h1 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: clamp(28px, 6vw, 40px); line-height: 1; margin: 0 0 18px; }
+      h1 em { font-style: normal; color: var(--hi); }
+      .card { background: var(--card); color: var(--card-ink); border-radius: 18px; padding: 18px 20px; margin-bottom: 16px; }
+      .card h2 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 12px; }
+      .meta { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+      .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #f3ecff; color: #3c1878; font-size: 13px; font-weight: 700; }
+      label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--card-muted); }
+      select, input[type="email"] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 15px; color: var(--card-ink); background: #fff; }
+      .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-bottom: 12px; }
+      .btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+      .btn.secondary { background: #f3ecff; color: #3c1878; }
+      .btn.danger { background: #1c1530; color: #fff; }
+      .btn:disabled { opacity: .5; cursor: not-allowed; }
+      .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .status { margin-top: 10px; font-size: 14px; font-weight: 600; color: #3c1878; min-height: 1.2em; }
+      .preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+      .preview-wrap { display: flex; justify-content: center; background: #ece6f8; border-radius: 14px; padding: 14px; }
+      iframe { width: 100%; max-width: 640px; height: 680px; border: 0; border-radius: 12px; background: #f4f1fa; transition: max-width .2s; }
+      iframe.mobile { max-width: 390px; }
+      .subject-line { font-size: 14px; color: var(--card-muted); margin: 0 0 10px; }
+      .subject-line strong { color: var(--card-ink); }
+      @media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <div class="brand">Someone should<br><span>fix this.</span></div>
+      <a class="nav-link" id="back-stats" href="/stats">&larr; Back to Stats</a>
+    </div>
+    <h1>Problem of the <em>Week</em> admin.</h1>
+
+    <section class="card">
+      <h2>Digest controls</h2>
+      <div class="meta">
+        <span class="pill" id="week-pill">Week: –</span>
+        <span class="pill" id="subs-pill">Confirmed weekly subscribers: –</span>
+        <span class="pill" id="last-sent-pill">Not sent yet this week</span>
+      </div>
+      <div class="row">
+        <div>
+          <label for="featured-select">Featured "Problem of the Week"</label>
+          <select id="featured-select"></select>
+        </div>
+        <button class="btn secondary" id="save-featured" type="button">Save featured</button>
+      </div>
+      <div class="row">
+        <div>
+          <label for="test-email">Send test email to</label>
+          <input id="test-email" type="email" placeholder="you@example.com" maxlength="254">
+        </div>
+        <button class="btn secondary" id="send-test" type="button">Send test to me</button>
+      </div>
+      <div class="actions">
+        <button class="btn danger" id="send-live" type="button">Send now to all subscribers</button>
+      </div>
+      <div class="status" id="status" role="status"></div>
+    </section>
+
+    <section class="card">
+      <div class="preview-bar">
+        <h2 style="margin:0;">Email preview</h2>
+        <div class="actions">
+          <button class="btn secondary" id="view-desktop" type="button">Desktop</button>
+          <button class="btn secondary" id="view-mobile" type="button">Mobile (390px)</button>
+        </div>
+      </div>
+      <p class="subject-line">Subject: <strong id="subject-text">–</strong></p>
+      <div class="preview-wrap">
+        <iframe id="preview-frame" title="Weekly digest email preview" sandbox="allow-same-origin"></iframe>
+      </div>
+    </section>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const key = new URLSearchParams(location.search).get("key") || "";
+      $("back-stats").href = "/stats?key=" + encodeURIComponent(key);
+      try { $("test-email").value = localStorage.getItem("ssft:admin-test-email") || ""; } catch {}
+      let currentData = null;
+
+      async function loadPreview(featuredId) {
+        $("status").textContent = "Loading preview…";
+        const qs = new URLSearchParams({ key });
+        if (featuredId) qs.set("featured", featuredId);
+        const res = await fetch("/api/email/weekly/preview?" + qs.toString(), { cache: "no-store" });
+        const body = await res.json();
+        if (!res.ok) {
+          $("status").textContent = body.error === "bad_key" ? "Wrong key in the link" : (body.error || "Error loading preview");
+          return;
+        }
+        currentData = body;
+        $("week-pill").textContent = "Week of " + body.weekLabel;
+        $("subs-pill").textContent = "Confirmed weekly subscribers: " + (body.confirmedWeeklyCount ?? 0).toLocaleString();
+        $("last-sent-pill").textContent = body.lastSentAt
+          ? "Sent " + new Date(body.lastSentAt).toLocaleString() + " (" + body.lastSentCount + ")"
+          : "Not sent yet this week";
+        $("subject-text").textContent = body.subject || "";
+        $("preview-frame").srcdoc = body.html || "";
+
+        const select = $("featured-select");
+        if (!featuredId) {
+          select.replaceChildren();
+          for (const item of body.candidates || []) {
+            const opt = document.createElement("option");
+            opt.value = item.id;
+            opt.textContent = item.text.length > 90 ? item.text.slice(0, 90) + "…" : item.text;
+            if (body.featured?.problem?.id === item.id) opt.selected = true;
+            select.append(opt);
+          }
+        }
+        $("status").textContent = "";
+      }
+
+      $("featured-select").addEventListener("change", () => loadPreview($("featured-select").value));
+      $("view-desktop").addEventListener("click", () => $("preview-frame").classList.remove("mobile"));
+      $("view-mobile").addEventListener("click", () => $("preview-frame").classList.add("mobile"));
+
+      $("save-featured").addEventListener("click", async () => {
+        $("status").textContent = "Saving featured problem…";
+        const res = await fetch("/api/email/weekly/send?key=" + encodeURIComponent(key), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode: "save", featuredProblemId: $("featured-select").value })
+        });
+        const body = await res.json();
+        $("status").textContent = res.ok ? "Featured problem saved for Monday's digest." : (body.error || "Failed to save");
+      });
+
+      $("send-test").addEventListener("click", async () => {
+        const email = $("test-email").value.trim();
+        if (!email) { $("status").textContent = "Enter your email address first."; return; }
+        try { localStorage.setItem("ssft:admin-test-email", email); } catch {}
+        $("send-test").disabled = true;
+        $("status").textContent = "Sending test email…";
+        try {
+          const res = await fetch("/api/email/weekly/send?key=" + encodeURIComponent(key), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ mode: "test", testEmail: email, featuredProblemId: $("featured-select").value })
+          });
+          const body = await res.json();
+          $("status").textContent = res.ok ? "Test email sent to " + email : (body.error || "Send failed");
+        } finally { $("send-test").disabled = false; }
+      });
+
+      $("send-live").addEventListener("click", async () => {
+        const count = currentData?.confirmedWeeklyCount ?? 0;
+        if (!confirm("Send the weekly digest now to " + count + " confirmed subscriber(s)?")) return;
+        $("send-live").disabled = true;
+        $("status").textContent = "Sending weekly digest…";
+        try {
+          const res = await fetch("/api/email/weekly/send?key=" + encodeURIComponent(key), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ mode: "live", featuredProblemId: $("featured-select").value })
+          });
+          const body = await res.json();
+          $("status").textContent = res.ok
+            ? "Sent to " + body.sent + " subscriber(s)" + (body.failed ? " (" + body.failed + " failed)" : "") + "."
+            : (body.error || "Send failed");
+          if (res.ok) loadPreview($("featured-select").value);
+        } finally { $("send-live").disabled = false; }
+      });
+
+      loadPreview();
+    </script>
+  </body>
+</html>

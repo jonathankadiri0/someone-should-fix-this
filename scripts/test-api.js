@@ -1258,6 +1258,125 @@ async function main() {
     delete process.env.SUBMISSION_CHECK_DAILY_CAP;
   }
   console.log("Global submission-check cap passed (shared accounts, UTC reset, opt-in override).");
+
+  // --- Email retention system checks ---
+  process.env.RESEND_API_KEY = "resend-test";
+  process.env.STATS_KEY = "stats-secret-test";
+  process.env.CRON_SECRET = "cron-secret-test";
+  sentEmail.length = 0;
+
+  // 1. Visitor double opt-in flow
+  const subBad = await call("POST", "/api/subscribers", { email: "not-an-email" });
+  assert.equal(subBad.status, 400);
+  const subVisitor = await call("POST", "/api/subscribers", { email: "visitor@example.com", timezone: "Europe/Dublin" });
+  assert.equal(subVisitor.status, 202);
+  assert.equal(sentEmail.length, 1);
+  assert.deepEqual(sentEmail[0].to, ["visitor@example.com"]);
+  assert.match(sentEmail[0].html, /\/api\/email\/confirm\?token=([A-Za-z0-9_-]+)/);
+  const confirmToken = sentEmail[0].html.match(/\/api\/email\/confirm\?token=([A-Za-z0-9_-]+)/)[1];
+  const confirmResp = await fetch(`${base}/api/email/confirm?token=${confirmToken}`);
+  assert.equal(confirmResp.status, 200);
+  const confirmHtml = await confirmResp.text();
+  assert.match(confirmHtml, /You're subscribed!/);
+
+  // 2. Signed-in user timezone sync + weekly & streak preferences
+  const meEmailBefore = await call("GET", "/api/subscribers");
+  assert.equal(meEmailBefore.status, 200);
+  assert.equal(meEmailBefore.body.subscribedWeekly, false);
+  assert.equal(meEmailBefore.body.subscribedStreak, false);
+  const tzSync = await call("PATCH", "/api/subscribers", { timezone: "Europe/Dublin" });
+  assert.equal(tzSync.status, 200);
+  const needEmail = await call("PATCH", "/api/subscribers", { subscribedWeekly: true });
+  assert.equal(needEmail.status, 400);
+  const savePrefs = await call("PATCH", "/api/subscribers", {
+    email: "member@example.com", subscribedWeekly: true, subscribedStreak: true, timezone: "Europe/Dublin"
+  });
+  assert.equal(savePrefs.status, 200);
+  assert.equal(savePrefs.body.subscribedWeekly, true);
+  assert.equal(savePrefs.body.subscribedStreak, true);
+
+  // 3. Admin weekly preview & test send
+  const previewBad = await fetch(`${base}/api/email/weekly/preview?key=wrong`);
+  assert.equal(previewBad.status, 401);
+  const previewOk = await fetch(`${base}/api/email/weekly/preview?key=stats-secret-test`);
+  assert.equal(previewOk.status, 200);
+  const previewBody = await previewOk.json();
+  assert.equal(previewBody.confirmedWeeklyCount, 2);
+  assert.match(previewBody.html, /Problem of the Week/);
+  const sendTest = await call("POST", "/api/email/weekly/send?key=stats-secret-test", {
+    mode: "test", testEmail: "owner@example.com"
+  });
+  assert.equal(sendTest.status, 200);
+  assert.equal(sentEmail.length, 2);
+  assert.match(sentEmail[1].subject, /^\[Test\] /);
+
+  // 4. Weekly cron (auth + idempotency)
+  const cronNoAuth = await fetch(`${base}/api/cron/weekly`);
+  assert.equal(cronNoAuth.status, 401);
+  const cronWeekly = await fetch(`${base}/api/cron/weekly`, { headers: { authorization: "Bearer cron-secret-test" } });
+  assert.equal(cronWeekly.status, 200);
+  const cronWeeklyBody = await cronWeekly.json();
+  assert.equal(cronWeeklyBody.skipped, false);
+  assert.equal(cronWeeklyBody.sent, 2);
+  const cronWeeklyAgain = await fetch(`${base}/api/cron/weekly`, { headers: { authorization: "Bearer cron-secret-test" } });
+  assert.equal((await cronWeeklyAgain.json()).skipped, true);
+
+  // 5. Streak reminder cron (3+ day streak at 19:00 local time, not swiped today)
+  const meNow = (await call("GET", "/api/auth/me")).body.user;
+  const targetNow = "2026-12-04T19:15:00Z"; // 19:15 Europe/Dublin
+  const targetDay = Math.floor(Date.UTC(2026, 11, 4) / 86400000);
+  await store.redis("HSET", `engagement:account-activity:g_${googleSub}`, randomUUID(), JSON.stringify({
+    revision: 1, total: 3, days: { [targetDay - 3]: 1, [targetDay - 2]: 1, [targetDay - 1]: 1 }, reactions: []
+  }));
+  const streakSent = await fetch(`${base}/api/cron/streak?now=${encodeURIComponent(targetNow)}`, {
+    headers: { authorization: "Bearer cron-secret-test" }
+  });
+  assert.equal(streakSent.status, 200);
+  const streakBody = await streakSent.json();
+  assert.equal(streakBody.sent, 1);
+  assert.match(sentEmail[sentEmail.length - 1].subject, /Your 🔥 3-day streak ends at midnight/);
+  // Second call on same day must skip
+  const streakRepeat = await fetch(`${base}/api/cron/streak?now=${encodeURIComponent(targetNow)}`, {
+    headers: { authorization: "Bearer cron-secret-test" }
+  });
+  assert.equal((await streakRepeat.json()).sent, 0);
+
+  // 6. One-click unsubscribe + granular preference toggle
+  const unsubMatch = sentEmail[sentEmail.length - 1].html.match(/\/api\/email\/unsubscribe\?token=([A-Za-z0-9_-]+)/);
+  assert.ok(unsubMatch);
+  const unsubToken = unsubMatch[1];
+  const unsubGet = await fetch(`${base}/api/email/unsubscribe?token=${unsubToken}`);
+  assert.equal(unsubGet.status, 200);
+  assert.match(await unsubGet.text(), /Email preferences/);
+  const unsubOneClick = await fetch(`${base}/api/email/unsubscribe?token=${unsubToken}&type=streak`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "List-Unsubscribe=One-Click"
+  });
+  assert.equal(unsubOneClick.status, 200);
+  const afterUnsub = await call("GET", "/api/subscribers");
+  assert.equal(afterUnsub.body.subscribedStreak, false);
+  assert.equal(afterUnsub.body.subscribedWeekly, true);
+
+  // 7. Resend webhook + UTM visit tracking reflected on /api/stats
+  const webhookResp = await fetch(`${base}/api/webhooks/resend`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "email.opened", data: { email_id: "resend-test-id" } })
+  });
+  assert.equal(webhookResp.status, 200);
+  const visitResp = await call("POST", "/api/email/visit", { medium: "weekly", campaign: "weekly-2026-12-07" });
+  assert.equal(visitResp.status, 204);
+  const statsResp = await fetch(`${base}/api/stats?key=stats-secret-test`);
+  assert.equal(statsResp.status, 200);
+  const statsBody = await statsResp.json();
+  assert.equal(statsBody.email.subscribers.total, 2);
+  assert.ok(statsBody.email.emailsSent.total >= 3);
+  assert.equal(statsBody.email.opened, 1);
+  assert.equal(statsBody.email.returnVisits, 1);
+  assert.ok(meNow);
+  console.log("Email retention system checks passed (double opt-in, prefs, weekly digest, streak cron, unsubscribe, webhooks, stats).");
+
   console.log("All API checks passed.");
   server.close();
 }

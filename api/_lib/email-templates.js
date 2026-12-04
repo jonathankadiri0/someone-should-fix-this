@@ -1,0 +1,357 @@
+"use strict";
+
+const crypto = require("node:crypto");
+
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ESCAPES[char]);
+}
+
+function withUtm(url, medium, campaign) {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}utm_source=email&utm_medium=${encodeURIComponent(medium)}&utm_campaign=${encodeURIComponent(campaign)}`;
+}
+
+function reactionSummary(counts) {
+  if (!counts) return "";
+  const parts = [];
+  if (counts.haveThisToo) parts.push(`${counts.haveThisToo} same here`);
+  if (counts.like) parts.push(`${counts.like} would pay`);
+  if (counts.repost) parts.push(`${counts.repost} shared`);
+  return parts.join(" · ");
+}
+
+function emailShell({ preheader, eyebrow, heading, bodyHtml, footerHtml }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>${escapeHtml(heading)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f1fa;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1530;-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(preheader || "")}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1fa;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e5ddf7;">
+          <tr>
+            <td style="background:#6450a5;padding:26px 28px;color:#ffffff;">
+              <div style="font-size:12px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:#ddd2ff;">${escapeHtml(eyebrow)}</div>
+              <h1 style="margin:8px 0 0;font-size:26px;font-weight:800;line-height:1.15;color:#ffffff;letter-spacing:-0.02em;">${escapeHtml(heading)}</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              ${bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px 24px;background:#faf8ff;border-top:1px solid #eee8fa;font-size:12px;line-height:1.6;color:#6b6480;">
+              ${footerHtml}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+function renderConfirmEmail({ origin, confirmUrl, unsubscribeUrl }) {
+  const subject = "Confirm your weekly digest from Someone Should Fix This";
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:16px;line-height:1.55;color:#1c1530;">
+      One quick click to confirm you'd like the <strong>5 hottest business problems</strong> delivered every Monday morning.
+    </p>
+    <p style="margin:0 0 24px;font-size:14px;line-height:1.55;color:#554c6e;">
+      We only send what you asked for, and you can unsubscribe in one click at any time.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+      <tr>
+        <td style="border-radius:999px;background:#5b21b6;">
+          <a href="${escapeHtml(confirmUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Confirm subscription &rarr;</a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#6b6480;">
+      Didn't ask for this? You can safely ignore this email and you won't be subscribed.
+    </p>`;
+  const footerHtml = `
+    Sent by <a href="${escapeHtml(origin)}" style="color:#5b21b6;text-decoration:none;font-weight:600;">Someone Should Fix This</a>.<br>
+    ${unsubscribeUrl ? `<a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Manage email preferences</a>` : ""}`;
+  const html = emailShell({
+    preheader: "Confirm your subscription to get the 5 hottest problems every Monday.",
+    eyebrow: "Someone Should Fix This",
+    heading: "Confirm your weekly digest",
+    bodyHtml,
+    footerHtml
+  });
+  const text = [
+    "Confirm your weekly digest from Someone Should Fix This",
+    "",
+    "One quick click to confirm you'd like the 5 hottest business problems delivered every Monday morning:",
+    confirmUrl,
+    "",
+    "Didn't ask for this? Ignore this email and you won't be subscribed."
+  ].join("\n");
+  return { subject, html, text };
+}
+
+function renderWeeklyDigestEmail({ origin, weekLabel, campaignKey, featured, topProblems, unsubscribeUrl }) {
+  const safeOrigin = String(origin || "https://www.someoneshouldfix.com").replace(/\/$/, "");
+  const featuredItem = featured || topProblems[0] || null;
+  const subject = featuredItem
+    ? `Problem of the Week: ${featuredItem.problem.text.slice(0, 72)}${featuredItem.problem.text.length > 72 ? "…" : ""}`
+    : "This week's 5 hottest problems · Someone Should Fix This";
+
+  const featuredLink = featuredItem ? withUtm(`${safeOrigin}/p/${featuredItem.problem.id}`, "weekly", campaignKey) : withUtm(`${safeOrigin}/`, "weekly", campaignKey);
+  const featuredMeta = featuredItem ? reactionSummary(featuredItem.counts) : "";
+
+  const featuredHtml = featuredItem ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;background:#f7f3ff;border:1px solid #dfd3fa;border-left:4px solid #5b21b6;border-radius:14px;">
+      <tr>
+        <td style="padding:20px 22px;">
+          <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#5b21b6;">Problem of the Week</div>
+          <p style="margin:10px 0 12px;font-size:20px;font-weight:700;line-height:1.35;color:#1c1530;">
+            ${escapeHtml(featuredItem.problem.text)}
+          </p>
+          ${featuredMeta ? `<p style="margin:0 0 16px;font-size:13px;color:#554c6e;">${escapeHtml(featuredMeta)}</p>` : ""}
+          <table role="presentation" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="border-radius:999px;background:#5b21b6;">
+                <a href="${escapeHtml(featuredLink)}" style="display:inline-block;padding:11px 20px;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">Open this problem &rarr;</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>` : "";
+
+  const listHtml = topProblems.map((item, idx) => {
+    const link = withUtm(`${safeOrigin}/p/${item.problem.id}`, "weekly", campaignKey);
+    const meta = reactionSummary(item.counts);
+    return `
+      <tr>
+        <td style="padding:14px 0;${idx > 0 ? "border-top:1px solid #eee8fa;" : ""}">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td width="32" valign="top" style="font-size:15px;font-weight:800;color:#6450a5;padding-top:2px;">${idx + 1}.</td>
+              <td valign="top">
+                <a href="${escapeHtml(link)}" style="font-size:15px;font-weight:600;line-height:1.45;color:#1c1530;text-decoration:none;display:block;">${escapeHtml(item.problem.text)}</a>
+                ${meta ? `<div style="margin-top:4px;font-size:12px;color:#6b6480;">${escapeHtml(meta)}</div>` : ""}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>`;
+  }).join("");
+
+  const exploreLink = withUtm(`${safeOrigin}/#top-problems`, "weekly", campaignKey);
+  const bodyHtml = `
+    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#554c6e;">
+      Here are the real-world business problems people connected with most over the past 7 days. See one you could fix?
+    </p>
+    ${featuredHtml}
+    <div style="font-size:12px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#6b6480;margin:0 0 6px;">Top 5 this week</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+      ${listHtml}
+    </table>
+    <table role="presentation" cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="border-radius:999px;border:1.5px solid #6450a5;">
+          <a href="${escapeHtml(exploreLink)}" style="display:inline-block;padding:11px 22px;color:#5b21b6;font-size:14px;font-weight:700;text-decoration:none;">Browse the full shuffle &rarr;</a>
+        </td>
+      </tr>
+    </table>`;
+
+  const footerHtml = `
+    You're receiving this because you opted in to the weekly digest on Someone Should Fix This.<br>
+    <a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
+
+  const html = emailShell({
+    preheader: featuredItem ? featuredItem.problem.text : "This week's 5 hottest business problems.",
+    eyebrow: `Weekly Digest${weekLabel ? ` · ${weekLabel}` : ""}`,
+    heading: "The 5 hottest problems this week",
+    bodyHtml,
+    footerHtml
+  });
+
+  const textLines = [
+    `Someone Should Fix This — Weekly Digest${weekLabel ? ` (${weekLabel})` : ""}`,
+    "",
+    ...(featuredItem ? [
+      "PROBLEM OF THE WEEK",
+      featuredItem.problem.text,
+      featuredLink,
+      ""
+    ] : []),
+    "TOP 5 THIS WEEK",
+    ...topProblems.map((item, idx) => `${idx + 1}. ${item.problem.text}\n   ${withUtm(`${safeOrigin}/p/${item.problem.id}`, "weekly", campaignKey)}`),
+    "",
+    `Browse more: ${exploreLink}`,
+    "",
+    `Manage preferences or unsubscribe: ${unsubscribeUrl}`
+  ];
+
+  return { subject, html, text: textLines.join("\n") };
+}
+
+function renderStreakReminderEmail({ origin, streak, campaignKey, unsubscribeUrl }) {
+  const safeOrigin = String(origin || "https://www.someoneshouldfix.com").replace(/\/$/, "");
+  const count = Math.max(1, Number(streak) || 3);
+  const subject = `Your 🔥 ${count}-day streak ends at midnight – spot one problem to keep it.`;
+  const ctaUrl = withUtm(`${safeOrigin}/`, "streak", campaignKey);
+
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:#f7f3ff;border:1px solid #dfd3fa;border-radius:14px;">
+      <tr>
+        <td style="padding:20px 22px;">
+          <p style="margin:0;font-size:19px;font-weight:700;line-height:1.35;color:#1c1530;">
+            ${escapeHtml(subject)}
+          </p>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#554c6e;">
+      It only takes one swipe to keep your run going. Jump in, see what people are spotting today, and keep your streak alive.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="border-radius:999px;background:#5b21b6;">
+          <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Spot a problem &rarr;</a>
+        </td>
+      </tr>
+    </table>`;
+
+  const footerHtml = `
+    You're receiving this because you enabled streak reminders on Someone Should Fix This.<br>
+    <a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
+
+  const html = emailShell({
+    preheader: `One quick swipe before midnight keeps your ${count}-day streak going.`,
+    eyebrow: "Someone Should Fix This",
+    heading: "Keep your streak alive 🔥",
+    bodyHtml,
+    footerHtml
+  });
+
+  const text = [
+    subject,
+    "",
+    "It only takes one swipe to keep your run going.",
+    "",
+    `Spot a problem: ${ctaUrl}`,
+    "",
+    `Manage preferences or unsubscribe: ${unsubscribeUrl}`
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+function brandedPage({ title, bodyHtml }) {
+  const nonce = crypto.randomBytes(16).toString("base64");
+  const csp = `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#6450a5" data-dark="#2b2142">
+  <title>${escapeHtml(title)} · Someone Should Fix This</title>
+  <link rel="stylesheet" href="/legal.css">
+  <script nonce="${nonce}">try { if (localStorage.getItem("ssft:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}</script>
+  <script src="/theme.js" defer></script>
+  <style nonce="${nonce}">
+    .card { width: min(30rem, calc(100% - 32px)); margin: clamp(16px, 10vh, 96px) auto; padding: clamp(20px, 6vw, 32px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 20px; background: #fff; }
+    [data-theme="dark"] .card { background: #281f34; }
+    .card h1 { margin: 22px 0 10px; font-size: clamp(22px, 5vw, 28px); }
+    .pref-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); }
+    .pref-row input[type="checkbox"] { width: 20px; height: 20px; margin-top: 2px; accent-color: #5b21b6; flex-shrink: 0; }
+    .pref-row label { display: block; font-weight: 700; cursor: pointer; }
+    .pref-row small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; }
+    .actions { display: grid; gap: 10px; margin-top: 18px; }
+    .btn { width: 100%; min-height: 46px; padding: 12px 20px; border: 0; border-radius: 999px; background: #5b21b6; color: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    .btn.secondary { background: transparent; color: var(--ink); border: 1px solid var(--border); }
+    [data-theme="dark"] .btn { background: #c9b4fa; color: #201237; }
+    [data-theme="dark"] .btn.secondary { background: transparent; color: var(--ink); }
+    .status { padding: 10px 14px; border-radius: 10px; background: #f3ecff; color: #3c1878; font-size: 14px; font-weight: 600; margin: 12px 0; }
+    [data-theme="dark"] .status { background: rgba(201,180,250,.15); color: #ddd2ff; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header class="legal-header">
+      <a class="wordmark" href="/">Someone Should Fix This</a>
+      <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden></button>
+    </header>
+    ${bodyHtml}
+  </main>
+</body>
+</html>`;
+  return { html, csp };
+}
+
+function renderConfirmPage({ ok, alreadyConfirmed, unsubscribeUrl }) {
+  const bodyHtml = ok ? `
+    <h1>${alreadyConfirmed ? "You're already subscribed" : "You're subscribed!"}</h1>
+    <p>Every Monday morning we'll send you the 5 hottest real-world business problems spotted on Someone Should Fix This.</p>
+    <div class="actions">
+      <a class="btn" href="/">Back to the shuffle</a>
+      ${unsubscribeUrl ? `<a class="btn secondary" href="${escapeHtml(unsubscribeUrl)}">Manage email preferences</a>` : ""}
+    </div>` : `
+    <h1>Link expired or invalid</h1>
+    <p>This confirmation link has expired or has already been used. You can subscribe again anytime on the site.</p>
+    <div class="actions"><a class="btn" href="/">Back to Someone Should Fix This</a></div>`;
+  return brandedPage({ title: "Email confirmation", bodyHtml });
+}
+
+function renderUnsubscribePage({ subscriber, token, saved, unsubscribedAll, error }) {
+  if (!subscriber) {
+    return brandedPage({
+      title: "Email preferences",
+      bodyHtml: `
+        <h1>Invalid unsubscribe link</h1>
+        <p>${escapeHtml(error || "We couldn't find an email subscription for this link.")}</p>
+        <div class="actions"><a class="btn" href="/">Back to Someone Should Fix This</a></div>`
+    });
+  }
+  const notice = unsubscribedAll
+    ? `<div class="status">You've been unsubscribed from all emails.</div>`
+    : saved
+      ? `<div class="status">Your email preferences have been saved.</div>`
+      : "";
+  const bodyHtml = `
+    <h1>Email preferences</h1>
+    <p>Choose which emails you want to receive at <strong>${escapeHtml(subscriber.email)}</strong>. No sign-in needed.</p>
+    ${notice}
+    <form method="post" action="/api/email/unsubscribe?token=${encodeURIComponent(token)}">
+      <div class="pref-row">
+        <input id="pref-weekly" type="checkbox" name="weekly" value="1"${subscriber.subscribedWeekly ? " checked" : ""}>
+        <label for="pref-weekly">Problem of the Week<small>Top 5 problems every Monday morning.</small></label>
+      </div>
+      <div class="pref-row">
+        <input id="pref-streak" type="checkbox" name="streak" value="1"${subscriber.subscribedStreak ? " checked" : ""}>
+        <label for="pref-streak">Streak reminders<small>One evening nudge at 19:00 if your 3+ day streak is at risk.</small></label>
+      </div>
+      <div class="actions">
+        <button class="btn" type="submit" name="action" value="save">Save preferences</button>
+        <button class="btn secondary" type="submit" name="action" value="unsubscribe_all">Unsubscribe from all</button>
+      </div>
+    </form>`;
+  return brandedPage({ title: "Email preferences", bodyHtml });
+}
+
+module.exports = {
+  escapeHtml,
+  withUtm,
+  renderConfirmEmail,
+  renderWeeklyDigestEmail,
+  renderStreakReminderEmail,
+  renderConfirmPage,
+  renderUnsubscribePage
+};
