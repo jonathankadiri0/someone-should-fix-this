@@ -1,6 +1,37 @@
 # Someone Should Fix This
 
-A static site for finding real-world problems worth solving.
+**Find a real problem worth solving.** → [someoneshouldfix.com](https://someoneshouldfix.com)
+
+Most new products are built solution-first: things nobody asked for.
+Someone Should Fix This flips that. It's a phone-first, endless feed of real,
+everyday problems. Swipe through them, react with "Same here" or "I'd pay for a
+fix", submit problems you've spotted, and pick one to build.
+
+- **Discover**: swipe an endless deck of problems
+- **Top**: see which problems people would actually pay to have fixed
+- **Spotters**: a leaderboard of people who submit problems the community backs
+- **Share**: every problem has its own link and social preview card
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-purple.svg)](CONTRIBUTING.md)
+
+## Contributing
+
+It's a project about fixing things, so it should be fixable by anyone. Check out
+issues labelled [`good first issue`](https://github.com/jonathankadiri0/someone-should-fix-this/labels/good%20first%20issue)
+and read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. You don't need to
+write code to help: you can also send in a problem on the site or add one to
+`content/problems.txt`.
+
+## Tech stack
+
+Plain HTML, CSS and JavaScript (no framework, no build step) on Vercel, with
+Node serverless functions in `/api`, Supabase (Postgres) for storage,
+Google/GitHub/email sign-in, and Claude for checking submitted problems.
+
+---
+
+# Developer reference
 
 ## Run locally
 
