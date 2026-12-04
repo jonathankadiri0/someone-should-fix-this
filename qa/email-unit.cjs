@@ -86,6 +86,14 @@ test("confirm email template includes double opt-in link and plain text", () => 
   assert.match(rendered.text, /\/api\/email\/confirm\?token=confirm123/);
 });
 
+test("currentWeekKey maps Sunday advance picks to Monday's digest key", () => {
+  // Sunday 2026-12-06 and Monday 2026-12-07 both resolve to 2026-12-07
+  assert.equal(emailService.currentWeekKey(new Date("2026-12-06T20:00:00Z")), "2026-12-07");
+  assert.equal(emailService.currentWeekKey(new Date("2026-12-07T09:00:00Z")), "2026-12-07");
+  // Tuesday 2026-12-08 targets next Monday 2026-12-14
+  assert.equal(emailService.currentWeekKey(new Date("2026-12-08T09:00:00Z")), "2026-12-14");
+});
+
 test("localTimeParts resolves local hour and localDay accurately across timezones", () => {
   // 2026-12-04 19:15 UTC = 19:15 in Europe/Dublin (GMT), 14:15 in America/New_York (EST)
   const now = new Date("2026-12-04T19:15:00Z");

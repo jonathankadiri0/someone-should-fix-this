@@ -64,17 +64,17 @@ function currentWeekKey(now = new Date()) {
     timeZone: "Europe/Dublin",
     year: "numeric",
     month: "2-digit",
-    day: "2-digit",
-    weekday: "short"
+    day: "2-digit"
   }).formatToParts(now);
   const get = (type) => parts.find((p) => p.type === type)?.value;
   const year = Number(get("year"));
   const month = Number(get("month"));
   const dayNum = Number(get("day"));
   const date = new Date(Date.UTC(year, month - 1, dayNum));
-  const dow = date.getUTCDay(); // 0=Sun, 1=Mon
-  const diffToMonday = dow === 0 ? -6 : 1 - dow;
-  date.setUTCDate(date.getUTCDate() + diffToMonday);
+  const dow = date.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  // On Monday, target today's digest; on Tue–Sun, target the upcoming Monday so advance admin picks carry into Monday's send.
+  const daysUntilMonday = dow === 1 ? 0 : (8 - dow) % 7;
+  date.setUTCDate(date.getUTCDate() + daysUntilMonday);
   return date.toISOString().slice(0, 10);
 }
 
