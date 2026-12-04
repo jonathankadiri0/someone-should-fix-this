@@ -318,7 +318,7 @@ async function handleSubscribers(req, res) {
     confirmed: existing?.confirmed ?? false,
     confirmToken,
     confirmExpiresAt,
-    timezone
+    timezone: existing?.confirmed ? existing.timezone : timezone
   });
 
   if (resend.configured()) {
