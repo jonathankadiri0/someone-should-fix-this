@@ -256,9 +256,21 @@ async function listAllRedisSubscribers() {
   }).filter(Boolean);
 }
 
+async function paginateSupabase(buildQuery) {
+  const pageSize = 1000;
+  const all = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = await data.result(buildQuery().order("id", { ascending: true }).range(offset, offset + pageSize - 1));
+    if (!rows || rows.length === 0) break;
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return all;
+}
+
 async function listConfirmedWeeklySubscribers() {
   if (data.enabled) {
-    const rows = await data.result(data.table("subscribers").select()
+    const rows = await paginateSupabase(() => data.table("subscribers").select()
       .eq("confirmed", true).eq("subscribed_weekly", true));
     return rows.map(fromRow);
   }
@@ -267,7 +279,7 @@ async function listConfirmedWeeklySubscribers() {
 
 async function listConfirmedStreakSubscribers() {
   if (data.enabled) {
-    const rows = await data.result(data.table("subscribers").select()
+    const rows = await paginateSupabase(() => data.table("subscribers").select()
       .eq("confirmed", true).eq("subscribed_streak", true).not("user_id", "is", null));
     return rows.map(fromRow);
   }

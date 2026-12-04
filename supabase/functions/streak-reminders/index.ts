@@ -151,15 +151,23 @@ Deno.serve(async (req) => {
   const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const now = new Date();
 
-  const { data: subscribers, error } = await supabase
-    .from("subscribers")
-    .select("id,email,user_id,unsubscribe_token,timezone,last_streak_email_date")
-    .eq("confirmed", true)
-    .eq("subscribed_streak", true)
-    .not("user_id", "is", null);
-
-  if (error) {
-    return new Response(JSON.stringify({ error: "db_error" }), { status: 500, headers: { "content-type": "application/json" } });
+  const pageSize = 1000;
+  const subscribers = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data: page, error } = await supabase
+      .from("subscribers")
+      .select("id,email,user_id,unsubscribe_token,timezone,last_streak_email_date")
+      .eq("confirmed", true)
+      .eq("subscribed_streak", true)
+      .not("user_id", "is", null)
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      return new Response(JSON.stringify({ error: "db_error" }), { status: 500, headers: { "content-type": "application/json" } });
+    }
+    if (!page || page.length === 0) break;
+    subscribers.push(...page);
+    if (page.length < pageSize) break;
   }
 
   let checked = 0;
