@@ -72,11 +72,14 @@ function activity([streak, best, seenToday, seenTotal]) {
 
 function validSnapshot(snapshot, today) {
   if (typeof snapshot?.id !== "string" || !BROWSER_ID.test(snapshot.id)) return false;
-  const { revision, total, days, reactions } = snapshot;
+  const { revision, total, days, reactions, legacy } = snapshot;
   if (!Number.isInteger(revision) || revision < 1 || revision > 2147483647
     || !Number.isSafeInteger(total) || total < 0 || !days || typeof days !== "object" || Array.isArray(days)
     || !Array.isArray(reactions) || reactions.some((vote) => typeof vote !== "string"
       || !/^[a-f0-9]{16}:(haveThisToo|like|repost)$/.test(vote))) return false;
+  if (legacy !== undefined && (!Number.isSafeInteger(legacy?.last) || legacy.last < 0 || legacy.last > today + 1
+    || !Number.isSafeInteger(legacy.streak) || legacy.streak < 1 || legacy.streak > legacy.last + 1
+    || !Number.isSafeInteger(legacy.best) || legacy.best < legacy.streak || legacy.best > legacy.last + 1)) return false;
   const dates = Object.entries(days);
   return dates.every(([date, count]) => /^\d{5}$/.test(date) && Number(date) <= today + 1
     && Number.isSafeInteger(count) && count > 0)
@@ -96,9 +99,9 @@ async function accountProgress(req, res, body, query) {
     if (!(await store.underLimit(`account-activity:${user.id}`, PER_WINDOW, WINDOW_SECONDS))) {
       return fail(res, 429, "rate_limited");
     }
-    const { revision, total, days, reactions } = snapshot;
+    const { revision, total, days, reactions, legacy } = snapshot;
     const id = snapshot.id.toLowerCase();
-    const contribution = { revision, total, days, reactions };
+    const contribution = { revision, total, days, reactions, legacy };
     if (data.enabled) {
       await data.rpc("save_account_activity", { owner_id: user.id, contribution_id: id,
         contribution_revision: revision, contribution });
@@ -160,8 +163,12 @@ async function handle(req, res) {
       store.redis("SCARD", daily),
       store.redis("SCARD", total)
     ]);
-    return send(res, 200, activity([last !== null && Number(last) >= today - 1 ? Number(streak) : 0,
-      Number(best || 0), seenToday, seenTotal]));
+    const summary = activity([last !== null && Number(last) >= today - 1 ? Number(streak) : 0,
+      Number(best || 0), seenToday, seenTotal]);
+    if (query.get("legacy") === "1" && last !== null) {
+      summary.legacy = { last: Number(last), streak: Number(streak), best: Number(best) };
+    }
+    return send(res, 200, summary);
   }
   const { problemId, problemIds, visitOnly } = body;
   if (problemId !== undefined && (typeof problemId !== "string" || !ID_PATTERN.test(problemId))) {

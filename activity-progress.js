@@ -6,8 +6,9 @@ function localDay(now = new Date()) {
 
 function summarizeProgress(sources, today) {
   const days = new Map();
+  const ranges = [];
   const reactions = new Set();
-  let seenTotal = 0;
+  let seenTotal = 0, best = 0;
   for (const source of sources) {
     seenTotal += source.total;
     for (const [day, count] of Object.entries(source.days)) {
@@ -15,15 +16,21 @@ function summarizeProgress(sources, today) {
       days.set(date, (days.get(date) || 0) + count);
     }
     for (const reaction of source.reactions) reactions.add(reaction);
-  }
-  let streak = 0, best = 0, run = 0, last = -Infinity;
-  for (const day of [...days.keys()].sort((a, b) => a - b)) {
-    run = day === last + 1 ? run + 1 : 1;
-    if (day <= today) {
-      best = Math.max(best, run);
-      if (day >= today - 1) streak = run;
+    if (source.legacy) {
+      const { last, streak, best: previousBest } = source.legacy;
+      best = Math.max(best, previousBest);
+      if (streak) ranges.push([last - streak + 1, last]);
     }
-    last = day;
+  }
+  for (const day of days.keys()) ranges.push([day, day]);
+  let streak = 0, start, end = -Infinity;
+  for (const [first, last] of ranges.sort((a, b) => a[0] - b[0])) {
+    if (first > today) break;
+    if (first > end + 1) start = first;
+    end = Math.max(end, Math.min(last, today));
+    const run = end - start + 1;
+    best = Math.max(best, run);
+    if (end >= today - 1) streak = run;
   }
   return { streak, best, seenToday: days.get(today) || 0, seenTotal, reactions: [...reactions] };
 }
@@ -49,6 +56,8 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       && value.days && typeof value.days === "object" && Array.isArray(value.reactions) ? value : null;
   }
   let anonymous = loadProgress(progressKey) || fresh();
+  let legacy = null;
+  let legacyKey;
   const readPrompts = () => {
     const value = load(promptsKey);
     return Number.isSafeInteger(value?.total) && [0, 5, 25].includes(value.shown) ? value : null;
@@ -83,7 +92,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
   } catch { /* Legacy reactions are optional. */ }
 
   function report() {
-    onChange(owner ? account : summarizeProgress([anonymous], now()));
+    onChange(owner ? account : summarizeProgress(legacy ? [anonymous, legacy] : [anonymous], now()));
   }
 
   function refreshAnonymous() {
@@ -112,6 +121,10 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       const key = `ssft:pending-progress:${expected}`;
       const stored = load(key);
       const pending = retries.get(expected) || (Array.isArray(stored) ? stored : []);
+      if (legacy) {
+        if (!pending.some((entry) => entry.id === legacy.id)) pending.push(legacy);
+        retries.set(expected, pending);
+      }
       if (anonymous.revision && (!anonymous.owner || anonymous.owner === expected)) {
         const snapshot = { ...anonymous, owner: expected };
         if (!pending.some((entry) => entry.id === snapshot.id)) pending.push(snapshot);
@@ -124,6 +137,10 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       }
       for (const snapshot of [...pending]) {
         data = await write(snapshot, expected);
+        if (legacyKey && snapshot.legacy) {
+          if (legacy?.id === snapshot.id) legacy = null;
+          save(legacyKey, true);
+        }
         const index = pending.indexOf(snapshot);
         if (index !== -1) pending.splice(index, 1);
         if (pending.length) save(key, pending);
@@ -155,6 +172,16 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
 
   return {
     refresh: sync,
+    async importBrowserActivity(browserId) {
+      legacyKey = `ssft:legacy-activity:${browserId}`;
+      if (load(legacyKey)) return;
+      try {
+        const data = await request(`/api/activity?browserId=${encodeURIComponent(browserId)}&legacy=1`, {}, 5000);
+        if (!data?.legacy || !data.legacy.best || load(legacyKey)) return;
+        legacy = { id: browserId, revision: 1, total: 0, days: {}, reactions: [], legacy: data.legacy };
+        await sync();
+      } catch { /* The existing browser streak is optional when unavailable. */ }
+    },
     setOwner(id) {
       if (id === owner) return;
       ++version;

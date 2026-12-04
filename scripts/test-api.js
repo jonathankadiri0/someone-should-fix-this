@@ -1054,6 +1054,8 @@ async function main() {
     assert.deepEqual((await activity("POST", view)).body, seen(2, 2, 1, 2));
     Date.now = () => now + 3 * DAY_MS;
     assert.deepEqual((await activity("GET")).body, seen(0, 2, 0, 2));
+    assert.deepEqual((await call("GET", `/api/activity?browserId=${browserId}&legacy=1`)).body.legacy,
+      { last: Math.floor(now / DAY_MS) + 1, streak: 2, best: 2 });
     assert.deepEqual((await activity("POST", view)).body, seen(1, 2, 1, 2));
     const bucket = Math.floor(Date.now() / 1000 / 600);
     await store.redis("SET", `rl:activity:192.0.2.4:${bucket}`, 180, "EX", 600);

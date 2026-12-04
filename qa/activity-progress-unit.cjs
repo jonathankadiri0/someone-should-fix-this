@@ -85,3 +85,32 @@ test("merging dates stitches adjacent days but does not add overlapping streaks"
   assert.deepEqual(summarizeProgress([first, second], 20791),
     { streak: 3, best: 3, seenToday: 1, seenTotal: 6, reactions: ["a", "b"] });
 });
+
+test("an existing browser streak continues with local swipes and transfers without counting legacy views", async () => {
+  const entries = new Map();
+  const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries), removeItem: entries.delete.bind(entries) };
+  const snapshots = new Map();
+  const day = 20791;
+  let updated, ids = 0;
+  const progress = createActivityProgress({ storage, makeId: () => String(++ids), now: () => day,
+    onChange: (summary) => { updated = summary; },
+    request: async (url, options) => {
+      if (url.includes("legacy=1")) return { legacy: { last: day - 1, streak: 3, best: 7 }, seenTotal: 42 };
+      if (options.body) {
+        const { snapshot } = JSON.parse(options.body);
+        snapshots.set(snapshot.id, snapshot);
+      }
+      return summarizeProgress(snapshots.values(), day);
+    } });
+  await progress.importBrowserActivity("browser");
+  assert.equal(updated.streak, 3);
+  assert.equal(updated.best, 7);
+  progress.swipe();
+  assert.deepEqual(updated, { streak: 4, best: 7, seenToday: 1, seenTotal: 1, reactions: [] });
+  progress.setOwner("user");
+  await progress.refresh();
+  assert.deepEqual(updated, { streak: 4, best: 7, seenToday: 1, seenTotal: 1, reactions: [] });
+  progress.setOwner(null);
+  await progress.importBrowserActivity("browser");
+  assert.equal(updated.best, 0);
+});

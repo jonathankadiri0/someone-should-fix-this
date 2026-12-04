@@ -312,6 +312,7 @@ function createProblemDeck(problems, random = Math.random) {
   discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem,
     onSubmit: openDialog, onDiscover() { reserveCardSpace(); }, progress });
   progress.refresh();
+  progress.importBrowserActivity(engagement.browserId);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") progress.flush();
     else progress.refresh();
