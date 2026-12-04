@@ -649,10 +649,11 @@ async function handleWebhookResend(req, res) {
     return fail(res, 400, "invalid_body");
   }
 
-  if (process.env.RESEND_WEBHOOK_SECRET) {
-    if (!verifySvixSignature(raw, req.headers, process.env.RESEND_WEBHOOK_SECRET)) {
-      return fail(res, 401, "invalid_signature");
-    }
+  if (!process.env.RESEND_WEBHOOK_SECRET) {
+    return fail(res, 503, "webhook_not_configured");
+  }
+  if (!verifySvixSignature(raw, req.headers, process.env.RESEND_WEBHOOK_SECRET)) {
+    return fail(res, 401, "invalid_signature");
   }
 
   let payload;

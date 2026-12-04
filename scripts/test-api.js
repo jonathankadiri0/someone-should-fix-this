@@ -1368,10 +1368,28 @@ async function main() {
   assert.equal(afterUnsub.body.subscribedWeekly, true);
 
   // 7. Resend webhook + UTM visit tracking reflected on /api/stats
-  const webhookResp = await fetch(`${base}/api/webhooks/resend`, {
+  const webhookBody = JSON.stringify({ type: "email.opened", data: { email_id: "resend-test-id" } });
+  const webhookNoSecret = await fetch(`${base}/api/webhooks/resend`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type: "email.opened", data: { email_id: "resend-test-id" } })
+    body: webhookBody
+  });
+  assert.equal(webhookNoSecret.status, 503);
+  const rawWhSecret = Buffer.from("test-resend-webhook-secret-key").toString("base64");
+  process.env.RESEND_WEBHOOK_SECRET = `whsec_${rawWhSecret}`;
+  const svixId = "msg_test_1";
+  const svixTs = String(Math.floor(Date.now() / 1000));
+  const svixSig = require("node:crypto").createHmac("sha256", Buffer.from(rawWhSecret, "base64"))
+    .update(`${svixId}.${svixTs}.${webhookBody}`).digest("base64");
+  const webhookResp = await fetch(`${base}/api/webhooks/resend`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "svix-id": svixId,
+      "svix-timestamp": svixTs,
+      "svix-signature": `v1,${svixSig}`
+    },
+    body: webhookBody
   });
   assert.equal(webhookResp.status, 200);
   const visitResp = await call("POST", "/api/email/visit", { medium: "weekly", campaign: "weekly-2026-12-07" });
