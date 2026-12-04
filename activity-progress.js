@@ -210,7 +210,9 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       try {
         const data = await request(`/api/activity?browserId=${encodeURIComponent(browserId)}&legacy=1`, {}, 5000);
         if (!data?.legacy || !data.legacy.best || load(legacyKey)) return;
-        legacy = { id: browserId, revision: 1, total: 0, days: {}, reactions: [], legacy: data.legacy };
+        // Redis kept the UTC day, not a timestamp. Use its latest possible local day.
+        const last = Math.min(now(), localDay(new Date((data.legacy.last + 1) * 86400000 - 1)));
+        legacy = { id: browserId, revision: 1, total: 0, days: {}, reactions: [], legacy: { ...data.legacy, last } };
         await sync();
       } catch { /* The existing browser streak is optional when unavailable. */ }
     },

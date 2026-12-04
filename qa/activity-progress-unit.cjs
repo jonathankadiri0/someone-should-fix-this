@@ -90,12 +90,13 @@ test("an existing browser streak continues with local swipes and transfers witho
   const entries = new Map();
   const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries), removeItem: entries.delete.bind(entries) };
   const snapshots = new Map();
-  const day = 20791;
+  const last = 20790;
+  const day = localDay(new Date((last + 1) * 86400000 - 1)) + 1;
   let updated, ids = 0;
   const progress = createActivityProgress({ storage, makeId: () => String(++ids), now: () => day,
     onChange: (summary) => { updated = summary; },
     request: async (url, options) => {
-      if (url.includes("legacy=1")) return { legacy: { last: day - 1, streak: 3, best: 7 }, seenTotal: 42 };
+      if (url.includes("legacy=1")) return { legacy: { last, streak: 3, best: 7 }, seenTotal: 42 };
       if (options.body) {
         const { snapshot } = JSON.parse(options.body);
         snapshots.set(snapshot.id, snapshot);
@@ -113,6 +114,22 @@ test("an existing browser streak continues with local swipes and transfers witho
   progress.setOwner(null);
   await progress.importBrowserActivity("browser");
   assert.equal(updated.best, 0);
+});
+
+test("a UTC browser streak survives the next local morning east of UTC", async (t) => {
+  const before = process.env.TZ;
+  process.env.TZ = "Asia/Tokyo";
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
+  const lastVisit = new Date("2026-12-02T22:00:00Z");
+  const nextVisit = new Date("2026-12-03T22:00:00Z");
+  let updated;
+  const progress = createActivityProgress({ makeId: () => "local", now: () => localDay(nextVisit),
+    onChange: (summary) => { updated = summary; },
+    request: async () => ({ legacy: { last: Math.floor(lastVisit / 86400000), streak: 3, best: 3 } }) });
+  await progress.importBrowserActivity("browser");
+  assert.equal(updated.streak, 3);
+  progress.swipe();
+  assert.equal(updated.streak, 4);
 });
 
 test("failed account progress saves survive reload and sign-out without leaking to other accounts", async () => {
