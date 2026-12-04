@@ -458,9 +458,15 @@ async function dispatchWeeklyDigest(req, { featuredProblemId = null, force = fal
     return { skipped: true, reason: "already_sent", weekKey: payload.weekKey, sentCount: payload.config.sentCount };
   }
   const subscribers = await emailStore.listConfirmedWeeklySubscribers();
+  const alreadySentIds = await emailStore.listSentSubscriberIdsForCampaign(payload.campaignKey);
   let sent = 0;
+  let skippedExisting = 0;
   let failed = 0;
   for (const sub of subscribers) {
+    if (alreadySentIds.has(sub.id)) {
+      skippedExisting++;
+      continue;
+    }
     const unsubscribeUrl = `${payload.origin}/api/email/unsubscribe?token=${encodeURIComponent(sub.unsubscribeToken)}&type=weekly`;
     const rendered = templates.renderWeeklyDigestEmail({
       origin: payload.origin,
@@ -494,12 +500,13 @@ async function dispatchWeeklyDigest(req, { featuredProblemId = null, force = fal
       failed++;
     }
   }
+  const totalDelivered = skippedExisting + sent;
   await emailStore.saveWeeklyConfig(payload.weekKey, {
     featuredProblemId: payload.featured?.problem?.id || null,
-    sentAt: new Date().toISOString(),
-    sentCount: sent
+    sentAt: failed === 0 ? new Date().toISOString() : null,
+    sentCount: totalDelivered
   });
-  return { skipped: false, weekKey: payload.weekKey, sent, failed, totalSubscribers: subscribers.length };
+  return { skipped: false, weekKey: payload.weekKey, sent, skippedExisting, failed, totalSubscribers: subscribers.length };
 }
 
 async function handleWeeklySend(req, res) {

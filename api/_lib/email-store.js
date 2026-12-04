@@ -366,7 +366,22 @@ async function recordEmailEvent({ resendId = null, emailType = "weekly", subscri
   await store.redis("HINCRBY", REDIS_STATS, eventType, 1);
   if (eventType === "sent") {
     await store.redis("HINCRBY", REDIS_STATS, `sent:${emailType}`, 1);
+    if (campaignKey && subscriberId) {
+      await store.redis("SADD", `email:sent:${campaignKey}`, subscriberId);
+      await store.redis("EXPIRE", `email:sent:${campaignKey}`, 30 * 86400);
+    }
   }
+}
+
+async function listSentSubscriberIdsForCampaign(campaignKey) {
+  if (!campaignKey) return new Set();
+  if (data.enabled) {
+    const rows = await paginateSupabase(() => data.table("email_events").select("subscriber_id")
+      .eq("campaign_key", campaignKey).eq("event_type", "sent").not("subscriber_id", "is", null));
+    return new Set(rows.map((r) => r.subscriber_id));
+  }
+  const members = await store.redis("SMEMBERS", `email:sent:${campaignKey}`);
+  return new Set(Array.isArray(members) ? members : []);
 }
 
 async function getEmailStats() {
@@ -454,5 +469,6 @@ module.exports = {
   getWeeklyConfig,
   saveWeeklyConfig,
   recordEmailEvent,
+  listSentSubscriberIdsForCampaign,
   getEmailStats
 };
