@@ -33,6 +33,13 @@ test("normalizeEmail and validTimezone validate cleanly", () => {
   assert.equal(emailStore.validTimezone("Not/A_Zone"), false);
 });
 
+test("withUtm places query params before URL hash fragments", () => {
+  assert.equal(
+    templates.withUtm("https://www.someoneshouldfix.com/#top-problems", "weekly", "weekly-2026-12-07"),
+    "https://www.someoneshouldfix.com/?utm_source=email&utm_medium=weekly&utm_campaign=weekly-2026-12-07#top-problems"
+  );
+});
+
 test("weekly digest template includes Problem of the Week, top 5 links with UTM, plain text, and unsubscribe", () => {
   const topProblems = [1, 2, 3, 4, 5].map((n) => ({
     problem: { id: `000000000000000${n}`, text: `Problem statement #${n} <escaped>` },

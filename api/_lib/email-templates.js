@@ -9,8 +9,11 @@ function escapeHtml(value) {
 }
 
 function withUtm(url, medium, campaign) {
-  const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}utm_source=email&utm_medium=${encodeURIComponent(medium)}&utm_campaign=${encodeURIComponent(campaign)}`;
+  const hashIndex = url.indexOf("#");
+  const base = hashIndex === -1 ? url : url.slice(0, hashIndex);
+  const hash = hashIndex === -1 ? "" : url.slice(hashIndex);
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}utm_source=email&utm_medium=${encodeURIComponent(medium)}&utm_campaign=${encodeURIComponent(campaign)}${hash}`;
 }
 
 function reactionSummary(counts) {
