@@ -283,7 +283,8 @@ async function markStreakEmailSent(subscriber, dateStr) {
     }).eq("id", subscriber.id));
     return;
   }
-  await saveRedisSubscriber({ ...subscriber, lastStreakEmailDate: dateStr, updatedAt: now });
+  const latest = (await readRedisSubscriberById(subscriber.id)) || subscriber;
+  await saveRedisSubscriber({ ...latest, lastStreakEmailDate: dateStr, updatedAt: now });
 }
 
 async function getWeeklyConfig(weekKey) {
