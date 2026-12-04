@@ -80,6 +80,18 @@ body { background: var(--stage); color: var(--stage-ink); transition: background
 .problem-stack::after { left: 28px; right: 28px; bottom: -18px; z-index: -2; border-radius: 24px; background: var(--peek-2); }
 .problem-card { border-color: var(--card-border); border-radius: 28px; }
 .problem-stack .problem-card { box-shadow: 0 18px 40px rgba(20, 8, 50, .25); }
+.problem-card { min-height: max(320px, var(--card-min-height), calc(var(--problem-height, 0px) + var(--card-padding) * 2 + var(--card-extra-height, 84px))); }
+.problem-card.is-signup > :not(.signup-card-content), .problem-area:has(.is-signup:not(.leaving-card)) .engagement-actions { visibility: hidden; }
+.signup-card-content { position: absolute; inset: 0; padding: 18px var(--card-padding); display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.signup-card-content .card-label { align-self: flex-start; }
+.signup-card-content h2 { margin: 0; font: 750 clamp(23px, 5.8vw, 32px)/1.06 "Bricolage Grotesque", sans-serif; letter-spacing: -.03em; }
+.signup-card-content p { margin: 0; font-size: 14px; }
+.signup-card-options { display: grid; gap: 8px; }
+.signup-card-content .provider-button { min-height: 40px; padding: 0 8px; }
+.signup-card-email { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.signup-card-email input { min-width: 0; padding: 0 8px; border: 1px solid var(--back-border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+.signup-card-email .provider-button { width: auto; }
+.signup-card-content .signup-card-status { min-height: 1em; font-size: 12px; }
 .problem-statement { font-weight: 700; }
 
 /* Reactions: one hero button, two round ones */
@@ -146,7 +158,7 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   .site-header { min-height: 68px; padding: 10px 0; }
   .add-button { padding: 0 14px; }
   /* Fill the space between the header and the buttons, so everything fits above the tab bar. */
-  .problem-card { --card-min-height: clamp(250px, calc(100svh - 350px - env(safe-area-inset-bottom)), 470px); gap: 16px; border-radius: 26px; }
+  .problem-card { --card-min-height: clamp(250px, calc(100svh - 350px - env(safe-area-inset-bottom)), 470px); --card-extra-height: 54px; gap: 16px; border-radius: 26px; }
   .problem-statement { font-size: clamp(25px, 7.4vw, 31px); line-height: 1.12; letter-spacing: -.8px; }
   .engagement-actions { margin-top: 22px; }
   .navigation { margin-top: 14px; }
@@ -160,7 +172,7 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
 }
 @media (max-width: 540px) and (max-height: 620px) {
   .site-header { min-height: 58px; padding: 6px 0; }
-  .problem-card { --card-min-height: 190px; --card-padding: 20px; gap: 10px; padding-top: 16px; padding-bottom: 18px; }
+  .problem-card { --card-min-height: 190px; --card-padding: 20px; --card-extra-height: 44px; gap: 10px; padding-top: 16px; padding-bottom: 18px; }
   .problem-statement { font-size: 22px; letter-spacing: -.5px; }
   .engagement-actions { margin-top: 16px; }
   .reaction-button, .share-button { min-height: 50px; }

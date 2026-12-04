@@ -4,6 +4,10 @@ const { send, fail, allowMethods, checkMutation, readJsonOrFail, clientIp } = re
 const store = require("./store");
 const { ID_PATTERN, findByIds } = require("./problems");
 const { day, BROWSER_ID } = require("./engagement");
+const auth = require("./auth");
+const data = require("./supabase-data");
+const signupCard = require("./signup-card");
+const { summarizeProgress } = require("../../activity-progress");
 
 const WINDOW_SECONDS = 600;
 const PER_WINDOW = 180;
@@ -61,13 +65,84 @@ function activity([streak, best, seenToday, seenTotal]) {
   return { streak, best, seenToday, seenTotal };
 }
 
+function validSnapshot(snapshot, today) {
+  if (typeof snapshot?.id !== "string" || !BROWSER_ID.test(snapshot.id)) return false;
+  const { revision, total, days, reactions } = snapshot;
+  if (!Number.isInteger(revision) || revision < 1 || revision > 2147483647
+    || !Number.isSafeInteger(total) || total < 0 || !days || typeof days !== "object" || Array.isArray(days)
+    || !Array.isArray(reactions) || reactions.some((vote) => typeof vote !== "string"
+      || !/^[a-f0-9]{16}:(haveThisToo|like|repost)$/.test(vote))) return false;
+  const dates = Object.entries(days);
+  return dates.every(([date, count]) => /^\d{5}$/.test(date) && Number(date) <= today + 1
+    && Number.isSafeInteger(count) && count > 0)
+    && dates.reduce((sum, [, count]) => sum + count, 0) === total;
+}
+
+async function accountProgress(req, res, body, query) {
+  const user = await auth.currentUser(req);
+  if (!user) return fail(res, 401, "sign_in_required");
+  const today = Number(body ? body.localDay : query.get("localDay"));
+  if (!Number.isInteger(today) || Math.abs(today - day()) > 1) return fail(res, 400, "invalid_local_day");
+  const key = `engagement:account-activity:${user.id}`;
+  if (body) {
+    const { snapshot, owner } = body;
+    if (owner !== auth.publicUser(user).id) return fail(res, 403, "wrong_account");
+    if (!validSnapshot(snapshot, today)) return fail(res, 400, "invalid_progress");
+    if (!(await store.underLimit(`account-activity:${user.id}`, PER_WINDOW, WINDOW_SECONDS))) {
+      return fail(res, 429, "rate_limited");
+    }
+    const { revision, total, days, reactions } = snapshot;
+    const id = snapshot.id.toLowerCase();
+    const contribution = { revision, total, days, reactions };
+    if (data.enabled) {
+      await data.rpc("save_account_activity", { owner_id: user.id, contribution_id: id,
+        contribution_revision: revision, contribution });
+    } else {
+      await store.redis("EVAL", `
+        local current = redis.call("HGET", KEYS[1], ARGV[1])
+        if not current or cjson.decode(current).revision < tonumber(ARGV[2]) then
+          redis.call("HSET", KEYS[1], ARGV[1], ARGV[3])
+        end
+      `, 1, key, id, revision, JSON.stringify(contribution));
+    }
+  }
+  let sources;
+  if (data.enabled) {
+    sources = [];
+    for (let offset = 0; ; offset += 1000) {
+      const rows = await data.result(data.table("account_activity").select("snapshot")
+        .eq("user_id", user.id).order("source_id").range(offset, offset + 999));
+      sources.push(...rows.map((row) => row.snapshot));
+      if (rows.length < 1000) break;
+    }
+  } else {
+    sources = (await store.redis("HVALS", key) || []).map((value) => JSON.parse(value));
+  }
+  send(res, 200, summarizeProgress(sources, today));
+}
+
 async function handle(req, res) {
   if (!allowMethods(req, res, ["GET", "POST"])) return;
   const post = req.method === "POST";
   if (post && !checkMutation(req, res)) return;
   const body = post ? await readJsonOrFail(req, res) : null;
   if (post && !body) return;
-  const browserId = post ? body.browserId : new URL(req.url, "http://x").searchParams.get("browserId");
+  const query = new URL(req.url, "http://x").searchParams;
+  const mode = query.get("mode");
+  if (mode === "progress" || mode === "signup-card") {
+    if (!store.configured()) return fail(res, 503, "storage_unavailable");
+    if (mode === "progress") return accountProgress(req, res, body, query);
+    if (!allowMethods(req, res, ["POST"])) return;
+    if (!signupCard.validPrompt(body.prompt) || !signupCard.EVENTS.slice(0, 2).includes(body.event)) {
+      return fail(res, 400, "invalid_event");
+    }
+    if (!(await store.underLimit(`signup-card:${clientIp(req)}`, PER_WINDOW, WINDOW_SECONDS))) {
+      return fail(res, 429, "rate_limited");
+    }
+    await signupCard.log(body.prompt, body.event);
+    return send(res, 204);
+  }
+  const browserId = post ? body.browserId : query.get("browserId");
   if (typeof browserId !== "string" || !BROWSER_ID.test(browserId)) return fail(res, 400, "invalid_browser_id");
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
   const today = day();

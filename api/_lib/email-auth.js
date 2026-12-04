@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const store = require("./store");
 const auth = require("./auth");
+const signupCard = require("./signup-card");
 const { allowMethods, checkMutation, clientIp, fail, readJsonOrFail, send } = require("./http");
 const { origin, safeReturn, withAuthError, redirect } = require("./oauth");
 
@@ -157,7 +158,7 @@ async function finish(req, res, query) {
   const { subject, returnTo } = JSON.parse(stored);
   const userId = await auth.upsertUser({ provider: "email", subject });
   await auth.startSession(res, userId);
-  redirect(res, safeReturn(returnTo));
+  redirect(res, await signupCard.completed(safeReturn(returnTo), "email"));
 }
 
 module.exports = { configured, requestLink, finish };

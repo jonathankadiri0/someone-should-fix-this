@@ -1,0 +1,87 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { createActivityProgress, localDay, summarizeProgress } = require("../activity-progress");
+
+function harness(storage) {
+  let today = 20791;
+  let summary;
+  let ids = 0;
+  const request = async (url, options) => {
+    assert.match(url, /^\/api\/activity\?mode=progress/);
+    if (options.body) {
+      const { snapshot, localDay } = JSON.parse(options.body);
+      return summarizeProgress([snapshot], localDay);
+    }
+    return summarizeProgress([], today);
+  };
+  const progress = createActivityProgress({ storage, request, makeId: () => String(++ids),
+    onChange: (data) => { summary = data; }, now: () => today });
+  return { progress, get summary() { return summary; }, advance(days) { today += days; } };
+}
+
+test("one swipe per local day maintains the streak, including when storage throws", async () => {
+  const memory = harness(new Proxy({}, { get() { throw Error("Storage blocked"); } }));
+  assert.equal(localDay(new Date(2026, 2, 9, 0, 1)) - localDay(new Date(2026, 2, 8, 23, 59)), 1);
+  memory.progress.swipe();
+  memory.progress.swipe();
+  assert.equal(memory.summary.streak, 1);
+  memory.advance(1);
+  memory.progress.swipe();
+  assert.equal(memory.summary.streak, 2);
+  assert.equal(memory.summary.seenTotal, 3);
+  memory.advance(2);
+  await memory.progress.refresh();
+  assert.equal(memory.summary.streak, 0);
+  assert.equal(memory.summary.best, 2);
+});
+
+test("successful merge transfers reactions and clears anonymous progress without resetting the cap", async () => {
+  const entries = new Map();
+  const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries), removeItem: entries.delete.bind(entries) };
+  const fixture = harness(storage);
+  for (let i = 0; i < 5; i++) fixture.progress.swipe();
+  fixture.progress.shown(5);
+  fixture.progress.dismiss();
+  const vote = "abcdef0123456789:like";
+  fixture.progress.react(vote);
+  fixture.progress.setOwner("user");
+  assert.equal(fixture.progress.availablePrompt(), 0);
+  await fixture.progress.refresh();
+  assert.equal(fixture.summary.seenTotal, 5);
+  assert.equal(fixture.progress.hasReaction(vote), true);
+  assert.equal(entries.has("ssft:anonymous-progress"), false);
+  assert.equal(entries.has("ssft:pending-progress:user"), false);
+  fixture.progress.setOwner(null);
+  assert.equal(fixture.progress.hasReaction(vote), false);
+  assert.equal(fixture.progress.availablePrompt(), 0);
+});
+
+test("offers only at 5 and 25 swipes, persisting dismissal across visits", () => {
+  const entries = new Map();
+  const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries) };
+  let { progress } = harness(storage);
+  for (let i = 0; i < 4; i++) progress.swipe();
+  assert.equal(progress.availablePrompt(), 0);
+  progress.swipe();
+  assert.equal(progress.availablePrompt(), 5);
+  progress.shown(5);
+  progress.dismiss();
+  ({ progress } = harness(storage));
+  for (let i = 0; i < 19; i++) progress.swipe();
+  assert.equal(progress.availablePrompt(), 0);
+  progress.swipe();
+  assert.equal(progress.availablePrompt(), 25);
+  progress.shown(25);
+  progress.dismiss();
+  for (let i = 0; i < 30; i++) progress.swipe();
+  assert.equal(progress.availablePrompt(), 0);
+});
+
+test("merging dates stitches adjacent days but does not add overlapping streaks", () => {
+  const first = { total: 4, days: { 20789: 1, 20790: 3 }, reactions: ["a"] };
+  const second = { total: 2, days: { 20790: 1, 20791: 1 }, reactions: ["a", "b"] };
+  assert.deepEqual(summarizeProgress([first, second], 20791),
+    { streak: 3, best: 3, seenToday: 1, seenTotal: 6, reactions: ["a", "b"] });
+});

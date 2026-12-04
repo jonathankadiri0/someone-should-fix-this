@@ -8,7 +8,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
   try {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
     const page = await context.newPage();
-    const assets = new Map(await Promise.all(['index.html', 'app.js', 'app-shell.js', 'engagement.js',
+    const assets = new Map(await Promise.all(['index.html', 'app.js', 'app-shell.js', 'activity-progress.js', 'engagement.js',
       'discovery.js', 'comments.js', 'theme.js', 'style.css', 'app.css', 'seed-problems.json']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
     const [problem] = JSON.parse(assets.get('seed-problems.json'));

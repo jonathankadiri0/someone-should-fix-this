@@ -8,7 +8,7 @@ test('required profile cannot be skipped or saved without a name; gender is opti
   try {
     const page = await browser.newPage();
     const saves = [];
-    const assets = new Map(await Promise.all(['index.html', 'app.js', 'engagement.js', 'discovery.js', 'comments.js', 'theme.js', 'style.css']
+    const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'engagement.js', 'discovery.js', 'comments.js', 'theme.js', 'style.css']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
     await page.route('https://ssft.test/**', async (route) => {
       const request = route.request();

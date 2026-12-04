@@ -152,6 +152,8 @@ async function main() {
             serviceWorkers: 'block',
           });
           page = await context.newPage();
+          await page.route(/\/api\/activity(?:\?|$)/, (route) => route.request().method() === 'POST'
+            ? route.fulfill({ status: 204 }) : route.continue());
           await page.route(config.apiMatch, async (route) => {
             await route.fulfill({ json: apiFixture });
             replayed++;

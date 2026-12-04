@@ -2,7 +2,7 @@
 
 // Ranking views and streaks are optional enhancements: a failed request must
 // never block the in-memory shuffle or replace real figures with sample data.
-function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover }) {
+function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover, progress }) {
   const byId = (id) => document.getElementById(id);
   const views = ["discover", "top-problems", "top-spotters", "you"];
   const number = (value) => Math.max(0, Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
@@ -26,10 +26,16 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
   }
 
   function renderActivity(data) {
-    if (!Number.isFinite(data?.streak)) return;
+    if (!data) {
+      byId("streak-text").textContent = "—";
+      byId("streak-badge").title = "";
+      for (const id of ["you-streak", "you-best", "you-today", "you-total"]) byId(id).textContent = "—";
+      return;
+    }
+    if (!Number.isFinite(data.streak)) return;
     byId("streak-badge").hidden = false;
     byId("streak-text").textContent = `${number(data.streak)}-day streak`;
-    byId("streak-badge").title = `Your browser’s streak · ${number(data.seenToday)} distinct problem${data.seenToday === 1 ? "" : "s"} today · Best ${number(data.best)} day${data.best === 1 ? "" : "s"}`;
+    byId("streak-badge").title = `${number(data.seenToday)} problem${data.seenToday === 1 ? "" : "s"} spotted today · Best ${number(data.best)} day${data.best === 1 ? "" : "s"}`;
     const stats = { "you-streak": data.streak, "you-best": data.best, "you-today": data.seenToday, "you-total": data.seenTotal };
     for (const [id, value] of Object.entries(stats)) if (byId(id) && Number.isFinite(value)) byId(id).textContent = number(value);
   }
@@ -56,7 +62,7 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     }
     const version = ++activityVersion;
     return request("/api/activity", { method: "POST", body }, 5000)
-      .then((data) => { if (version === activityVersion) renderActivity(data); return data; })
+      .then((data) => { if (!progress && version === activityVersion) renderActivity(data); return data; })
       .catch(() => { for (const item of batch) activitySent.delete(item.key); pending = batch.concat(pending); return null; });
   }
 
@@ -194,7 +200,8 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
     else if (view === "top-spotters") loadSpotters();
     else if (view === "you") {
       if (pending.length) flushActivity();
-      else {
+      if (progress) progress.refresh();
+      else if (!pending.length) {
         const version = activityVersion;
         request(`/api/activity?browserId=${encodeURIComponent(browserId)}`, {}, 5000)
           .then((data) => { if (version === activityVersion) renderActivity(data); }).catch(() => {});
@@ -219,15 +226,18 @@ function createDiscovery({ request, browserId, onSelect, onSubmit, onDiscover })
   byId("spotter-submit").addEventListener("click", onSubmit);
   window.addEventListener("hashchange", () => switchView());
   switchView(false);
-  const initialActivityVersion = activityVersion;
-  request(`/api/activity?browserId=${encodeURIComponent(browserId)}`, {}, 5000)
-    .then((data) => { if (activityVersion === initialActivityVersion) renderActivity(data); }).catch(() => {});
+  if (!progress) {
+    const initialActivityVersion = activityVersion;
+    request(`/api/activity?browserId=${encodeURIComponent(browserId)}`, {}, 5000)
+      .then((data) => { if (activityVersion === initialActivityVersion) renderActivity(data); }).catch(() => {});
+  }
   refreshHot();
 
   return {
     get activeView() { return view; },
     openProblem: selectProblem,
     flushActivity,
+    renderActivity,
     show(state) {
       current = state.item;
       byId("hot-badge").hidden = !current || !hotIds.has(current.id);

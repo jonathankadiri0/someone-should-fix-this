@@ -720,9 +720,20 @@ async function main() {
   assert.match(qaUser.id, /^[0-9a-f]{16}$/);
   assert.notEqual(qaUser.id, me.id);
   assert.equal(qaUser.profileComplete, false);
+  const localDay = day();
+  const progressPath = "/api/activity?mode=progress";
+  const progress = (owner, snapshot) => call("POST", progressPath, { owner, snapshot, localDay });
+  const snapshot = { id: "c0ffee00-0000-4000-8000-000000000019", revision: 3, total: 2,
+    days: { [localDay - 1]: 1, [localDay]: 1 }, reactions: [`${publishedSeedIds[0]}:like`] };
+  assert.equal((await progress("another-account", snapshot)).status, 403);
+  const result = { streak: 2, best: 2, seenToday: 1, seenTotal: 2, reactions: snapshot.reactions };
+  assert.deepEqual((await progress(qaUser.id, snapshot)).body, result);
+  assert.deepEqual((await progress(qaUser.id, snapshot)).body, result, "replayed merge is idempotent");
+  assert.deepEqual((await call("GET", `${progressPath}&localDay=${localDay}`)).body, result);
   delete process.env.VERCEL_ENV;
   delete process.env.TEST_SIGNIN_SECRET;
   assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+  assert.equal((await call("GET", `${progressPath}&localDay=${localDay}`)).status, 401);
   r = await (await googleSignIn("/")).finish();
 
   const unique = `train stations in ${user} rarely say which carriage will be least crowded `;
@@ -1055,6 +1066,23 @@ async function main() {
     const stats = async () => (await call("GET", "/api/stats?key=stats-secret")).body;
     const before = await stats();
     assert.equal((await call("GET", "/api/stats?key=wrong")).status, 401);
+    const prompt = "c0ffee00-0000-4000-8000-0000000000f5.5";
+    const event = (type) => call("POST", "/api/activity?mode=signup-card", { prompt, event: type });
+    assert.equal((await event("signup_card_shown")).status, 204);
+    assert.equal((await event("signup_card_shown")).status, 204);
+    assert.equal((await event("signup_card_dismissed")).status, 204);
+    assert.equal((await event("signup_from_card")).status, 400, "only auth can log a conversion");
+    const fromCard = `/?signup_card=${prompt}`;
+    await (await googleSignIn(fromCard)).finish({ error: "access_denied" });
+    assert.equal((await stats()).signupCard.today.signup_from_card, before.signupCard.today.signup_from_card);
+    assert.equal((await (await googleSignIn(fromCard)).finish()).location, "/");
+    const funnel = (await stats()).signupCard;
+    for (const window of ["today", "week"]) {
+      assert.equal(funnel[window].signup_card_shown - before.signupCard[window].signup_card_shown, 1);
+      assert.equal(funnel[window].signup_card_dismissed - before.signupCard[window].signup_card_dismissed, 1);
+      assert.equal(funnel[window]["signup_from_card:google"] - before.signupCard[window]["signup_from_card:google"], 1);
+      assert.equal(funnel[window].conversion, funnel[window].signup_from_card / funnel[window].signup_card_shown);
+    }
     const visitor = (id, headers) => call("POST", "/api/activity", { browserId: id, problemId: seed.id }, headers);
     const ie = "c0ffee00-0000-4000-8000-0000000000a1";
     const gb = "c0ffee00-0000-4000-8000-0000000000a2";

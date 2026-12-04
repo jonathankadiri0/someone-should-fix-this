@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { send, fail, allowMethods } = require("./http");
 const store = require("./store");
 const data = require("./supabase-data");
+const signupCard = require("./signup-card");
 const { STATS_BROWSERS, STATS_ACTIVE, STATS_LIVE, STATS_COUNTRIES, STATS_COUNTRIES_DAY, LIVE_MS } = require("./activity");
 const { day } = require("./engagement");
 
@@ -73,6 +74,6 @@ module.exports = async (req, res) => {
   const key = new URL(req.url, "http://x").searchParams.get("key");
   if (!keyMatches(key)) return fail(res, 401, "bad_key");
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
-  const [users, visitors, now] = await Promise.all([countUsers(), countVisitors(), liveAndCountries()]);
-  send(res, 200, { signedUp: users, ...visitors, ...now });
+  const [users, visitors, now, signup] = await Promise.all([countUsers(), countVisitors(), liveAndCountries(), signupCard.totals()]);
+  send(res, 200, { signedUp: users, ...visitors, ...now, signupCard: signup });
 };

@@ -12,13 +12,15 @@ function createBrowserId(random = globalThis.crypto) {
 
 // Storage is best-effort: browsing and the server's duplicate protection still
 // work when a browser blocks localStorage. No account or personal data needed.
-function createReactionClient(request, storage, makeId) {
+function createReactionClient(request, storage, makeId, activity) {
   let browserId;
   let votes = new Set();
   try {
     browserId = storage.getItem("ssft:browser-id");
-    const saved = JSON.parse(storage.getItem("ssft:reactions") || "[]");
-    if (Array.isArray(saved)) votes = new Set(saved.filter((value) => typeof value === "string"));
+    if (!activity) {
+      const saved = JSON.parse(storage.getItem("ssft:reactions") || "[]");
+      if (Array.isArray(saved)) votes = new Set(saved.filter((value) => typeof value === "string"));
+    }
   } catch { /* Private browsing or invalid saved state. */ }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(browserId || "")) {
     browserId = makeId();
@@ -30,6 +32,7 @@ function createReactionClient(request, storage, makeId) {
   const key = (id, reaction) => `${id}:${reaction}`;
   function voted(id, reaction) {
     const voteKey = key(id, reaction);
+    if (activity) return activity.hasReaction(voteKey);
     try {
       if (storage.getItem(`ssft:reaction:${voteKey}`) === "1") votes.add(voteKey);
       // Keep likes saved by the original "I'd pay" control selected after upgrade.
@@ -82,10 +85,13 @@ function createReactionClient(request, storage, makeId) {
         }, 8000);
         if (typeof data?.counted !== "boolean" || !data.counts) throw new Error("Invalid reaction response");
         saveCounts(id, { ...data.counts, score: data.score ?? data.counts.score });
-        votes.add(voteKey); // counted:false means this browser already voted.
+        if (activity) activity.react(voteKey);
+        else votes.add(voteKey); // counted:false means this browser already voted.
         revisions.set(id, (revisions.get(id) || 0) + 1);
         // Independent keys avoid two tabs overwriting one another's markers.
-        try { storage.setItem(`ssft:reaction:${voteKey}`, "1"); } catch { /* Keep in memory. */ }
+        if (!activity) {
+          try { storage.setItem(`ssft:reaction:${voteKey}`, "1"); } catch { /* Keep in memory. */ }
+        }
         return data;
       } finally {
         pending.delete(voteKey);
@@ -94,11 +100,11 @@ function createReactionClient(request, storage, makeId) {
   };
 }
 
-function createEngagement({ request, showProblem, onPreload }) {
+function createEngagement({ request, showProblem, onPreload, activity }) {
   const byId = (id) => document.getElementById(id);
   let storage;
   try { storage = window.localStorage; } catch { storage = { getItem() {}, setItem() {} }; }
-  const client = createReactionClient(request, storage, createBrowserId);
+  const client = createReactionClient(request, storage, createBrowserId, activity);
   const reactions = { haveThisToo: byId("have-this-too"), like: byId("would-pay") };
   const countNodes = { haveThisToo: byId("have-this-too-count"), like: byId("would-pay-count") };
   const message = byId("engagement-message");
@@ -316,6 +322,7 @@ function createEngagement({ request, showProblem, onPreload }) {
   });
   return {
     browserId: client.browserId,
+    refresh: render,
     preload,
     pause() {
       current = null;
