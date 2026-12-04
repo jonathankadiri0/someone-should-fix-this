@@ -82,14 +82,14 @@ function createProblemDeck(problems, random = Math.random) {
   function refill() {
     bag = shuffle(catalog.map((_, index) => index));
     const last = bag.length - 1;
-    if (bag.length > 1 && bag[last] === history[position]) {
+    if (bag.length > 1 && bag[last] === history[position]?.index) {
       const other = Math.floor(random() * last);
       [bag[last], bag[other]] = [bag[other], bag[last]];
     }
   }
 
   function current() {
-    const item = catalog[history[position]];
+    const item = catalog[history[position]?.index];
     return { item, problem: item?.text, number: position + 1, canGoBack: position > 0 };
   }
 
@@ -99,13 +99,19 @@ function createProblemDeck(problems, random = Math.random) {
     get remaining() { return bag.length; },
     get hasForward() { return position < history.length - 1; },
     get texts() { return catalog.map((item) => item.text); },
+    spot() {
+      const entry = history[position];
+      if (!entry || entry.spotted) return false;
+      entry.spotted = true;
+      return true;
+    },
     next() {
       if (position === history.length - 1) {
         if (!bag.length) refill();
         if (!bag.length) return null;
         const index = bag.pop();
         dealt.add(index);
-        history.push(index);
+        history.push({ index, spotted: false });
       }
       position += 1;
       return current();
@@ -117,10 +123,10 @@ function createProblemDeck(problems, random = Math.random) {
     show(problem) {
       const index = indexOf(problem);
       if (index < 0) return null;
-      if (history[position] === index) return current();
+      if (history[position]?.index === index) return current();
       dealt.add(index);
       bag = bag.filter((entry) => entry !== index);
-      if (history[position + 1] !== index) history.splice(position + 1, 0, index);
+      if (history[position + 1]?.index !== index) history.splice(position + 1, 0, { index, spotted: false });
       position += 1;
       return current();
     }
@@ -531,7 +537,7 @@ function createProblemDeck(problems, random = Math.random) {
         animateCard(1);
         closeSignup();
       }
-    } else if (!deck.hasForward) {
+    } else if (!deck.hasForward && deck.spot()) {
       progress.swipe();
       if (showSignup(1)) return;
     }

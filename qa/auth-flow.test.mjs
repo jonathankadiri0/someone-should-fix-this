@@ -79,6 +79,17 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await newTab.locator('#comments-form').waitFor();
     assert.equal(await newTab.locator('#problem').textContent(), problem.text);
     assert.equal(await newTab.locator('#comments-sign-in').isVisible(), false);
+
+    user = null;
+    await page.reload();
+    await page.getByText(problem.text, { exact: true }).waitFor();
+    for (let i = 0; i < 5; i++) await page.locator('#next-button').click();
+    await page.locator('#signup-card').waitFor();
+    await page.locator('#back-button').click();
+    await page.locator('#signup-card').waitFor({ state: 'hidden' });
+    await page.locator('#next-button').click();
+    await page.locator('.tab-bar a[href="#you"]').click();
+    assert.equal(await page.locator('#you-total').textContent(), '5');
   } finally {
     await browser.close();
   }
