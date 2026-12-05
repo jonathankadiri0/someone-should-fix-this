@@ -78,14 +78,16 @@ async function requestCode(req, res) {
   if (!body) return;
   const email = normalizeEmail(body.email);
   if (!email) return fail(res, 400, "invalid_email");
+  if (!(await store.underLimit(`auth:email:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS))) {
+    return fail(res, 429, "rate_limited");
+  }
   const weeklyOptIn = body.weeklyOptIn === true;
   const timezone = emailStore.validTimezone(body.timezone) ? body.timezone : null;
 
   const challenge = crypto.randomBytes(32).toString("base64url");
   const subject = sha256(email);
   const origin = req.headers.origin;
-  if (await store.underLimit(`auth:email:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS) &&
-      await store.underLimit(`auth:email:address:${subject}`, 5, RATE_WINDOW_SECONDS)) {
+  if (await store.underLimit(`auth:email:address:${subject}`, 5, RATE_WINDOW_SECONDS)) {
     const { replaces } = body;
     let previousKey;
     let previousHash;

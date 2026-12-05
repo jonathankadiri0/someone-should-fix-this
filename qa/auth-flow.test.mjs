@@ -19,6 +19,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     const codeRequests = [];
     const wrongGuesses = new Map();
     let expiredChallenge;
+    let limitEmailRequests = false;
     const challengeFor = (requestNumber) => String(requestNumber).padStart(43, 'A');
     const nameToken = 'B'.repeat(43);
     await context.route('https://ssft.test/**', async (route) => {
@@ -27,6 +28,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
       const path = url.pathname;
       if (path === '/api/auth/me') return route.fulfill({ json: { user, providers, comments: true } });
       if (path === '/api/auth/email') {
+        if (limitEmailRequests) return route.fulfill({ status: 429, json: { error: 'rate_limited' } });
         emailRequests.push(request.postDataJSON());
         return route.fulfill({ status: 202, json: { challenge: challengeFor(emailRequests.length) } });
       }
@@ -245,6 +247,12 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await requestCode.click();
     await codeInput.waitFor();
     assert.equal(emailRequests.at(-1).replaces, expiredChallenge);
+
+    limitEmailRequests = true;
+    await dialog.getByRole('button', { name: 'Back to email' }).click();
+    await requestCode.click();
+    await dialog.getByText('Too many code requests. Try again later.', { exact: true }).waitFor();
+    assert.equal(await codeInput.isVisible(), false);
   } finally {
     await browser.close();
   }

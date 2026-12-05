@@ -1040,7 +1040,9 @@ function createProblemDeck(problems, random = Math.random) {
   }
 
   function emailRequestError(error) {
-    return error.code === "invalid_email" ? "Enter a valid email address." : "Couldn’t request a code. Try again.";
+    return error.code === "invalid_email" ? "Enter a valid email address."
+      : error.code === "rate_limited" ? "Too many code requests. Try again later."
+      : "Couldn’t request a code. Try again.";
   }
 
   cardEmail.addEventListener("submit", async (event) => {

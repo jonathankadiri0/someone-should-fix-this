@@ -495,6 +495,9 @@ async function main() {
         `email-${i}-${user}`, {}, i === 3 ? { replaces: requests[2] } : {})));
     }
     assert.equal(sentEmail.length, 5, "the sixth request is throttled even from a different IP");
+    const anotherDecoy = checkRequest(await request(emailAddress.toUpperCase(), "/", `email-3-${user}`));
+    assert.notEqual(anotherDecoy, requests[3]);
+    assert.equal(sentEmail.length, 5);
     const checkThrottled = async (challenge) => {
       const ttl = await store.redis("TTL", key(challenge));
       assert.ok(ttl > 0 && ttl <= 600);
@@ -508,6 +511,7 @@ async function main() {
       checkInvalid(await verify("123456"), "email_code_expired");
     };
     await checkThrottled(requests[3]);
+    await checkThrottled(anotherDecoy);
     const lockedCode = receivedCode(sentEmail[2]);
     const lockedTTL = await store.redis("PTTL", key(requests[0]));
     for (let i = 1; i <= 5; i++) {
@@ -530,11 +534,18 @@ async function main() {
     const beforeSwitch = (await call("GET", "/api/auth/me")).body.user;
     assert.equal(beforeSwitch.name, "Ada Example");
     const bulk = [];
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 20; i++) {
       bulk.push(checkRequest(await request(`${user}-${i}@example.test`, "/", `bulk-${user}`)));
     }
+    const challengeKeys = async () => (await store.redis("KEYS", "auth:email:code:*")).sort();
+    const beforeIpLimit = await challengeKeys();
+    for (const address of [`${user}-20@example.test`, emailAddress]) {
+      const limited = await request(address, "/", `bulk-${user}`);
+      assert.equal(limited.status, 429);
+      assert.deepEqual(limited.body, { error: "rate_limited" });
+    }
+    assert.deepEqual(await challengeKeys(), beforeIpLimit, "over-quota IPs must not create challenges");
     assert.equal(sentEmail.length, 25, "the 21st request from one IP is throttled even with a new address");
-    await checkThrottled(bulk.at(-1));
     assert.deepEqual((await call("GET", "/api/auth/me")).body.user, beforeSwitch);
     const legacyId = `e_${sha256(sentEmail[5].to[0])}`;
     await store.redis("HSET", `user:${legacyId}`, "provider", "email", "providerName", "");
