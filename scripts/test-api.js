@@ -460,7 +460,9 @@ async function main() {
     assert.equal(await store.redis("EXISTS", `user:${emailId}`), 0);
     assert.equal(await emailStore.getSubscriberByEmail(emailAddress), null);
     assert.equal((await call("GET", "/api/auth/me")).body.user, null);
-    assert.deepEqual((await saveName(nameToken, " ")).body, { error: "invalid_name" });
+    for (const invalidName of ["", " ", "x".repeat(101), "Ada\0Example", "Ada\ud800"]) {
+      assert.deepEqual((await saveName(nameToken, invalidName)).body, { error: "invalid_name" });
+    }
     assert.equal((await saveName(nameToken, "Ada Example", { origin: "https://unrelated.test" })).status, 403);
     const nameCompletions = await Promise.all([saveName(nameToken, " Ada   Example "), saveName(nameToken, " Ada   Example ")]);
     const [success] = nameCompletions.filter(({ setCookie }) => Boolean(setCookie));

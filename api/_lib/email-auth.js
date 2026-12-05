@@ -162,7 +162,9 @@ async function finishWithName(req, res, { nameToken, name }) {
     return fail(res, 400, "email_name_expired");
   }
   const profile = auth.parseProfile({ name });
-  if (!profile?.name) return fail(res, 400, "invalid_name");
+  if (!profile?.name || profile.name.includes("\0") || !profile.name.isWellFormed()) {
+    return fail(res, 400, "invalid_name");
+  }
   const stored = await store.redis("GETDEL", nameKey(req, nameToken));
   if (!stored) return fail(res, 400, "email_name_expired");
   await startEmailSession(res, JSON.parse(stored), profile.name);
