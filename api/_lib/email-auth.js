@@ -83,10 +83,10 @@ async function requestCode(req, res) {
 
   const challenge = crypto.randomBytes(32).toString("base64url");
   const subject = sha256(email);
+  const origin = req.headers.origin;
   if (await store.underLimit(`auth:email:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS) &&
       await store.underLimit(`auth:email:address:${subject}`, 5, RATE_WINDOW_SECONDS)) {
     const { replaces } = body;
-    const origin = req.headers.origin;
     let previousKey;
     let previousHash;
     if (typeof replaces === "string" && CHALLENGE_PATTERN.test(replaces)) {
@@ -112,6 +112,8 @@ async function requestCode(req, res) {
       return send(res, 202, { challenge });
     }
     if (previousKey) await store.redis("DEL", previousKey);
+  } else {
+    await store.redis("SET", challengeKey(challenge), JSON.stringify({ origin, attempts: 0 }), "EX", CODE_MINUTES * 60);
   }
   send(res, 202, { challenge });
 }

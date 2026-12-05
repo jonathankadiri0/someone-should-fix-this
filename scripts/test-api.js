@@ -495,6 +495,19 @@ async function main() {
         `email-${i}-${user}`, {}, i === 3 ? { replaces: requests[2] } : {})));
     }
     assert.equal(sentEmail.length, 5, "the sixth request is throttled even from a different IP");
+    const checkThrottled = async (challenge) => {
+      const ttl = await store.redis("TTL", key(challenge));
+      assert.ok(ttl > 0 && ttl <= 600);
+      const verify = (code) => complete(challenge, code, { "x-forwarded-for": `throttled-${challenge}` });
+      for (let left = 4; left > 0; left--) {
+        checkInvalid(await verify("123456"), "invalid_email_code", { attemptsLeft: left });
+      }
+      checkInvalid(await verify("123456"), "email_code_exhausted");
+      checkInvalid(await verify("012345"), "email_code_exhausted");
+      await store.redis("PEXPIREAT", key(challenge), 1);
+      checkInvalid(await verify("123456"), "email_code_expired");
+    };
+    await checkThrottled(requests[3]);
     const lockedCode = receivedCode(sentEmail[2]);
     const lockedTTL = await store.redis("PTTL", key(requests[0]));
     for (let i = 1; i <= 5; i++) {
@@ -521,6 +534,7 @@ async function main() {
       bulk.push(checkRequest(await request(`${user}-${i}@example.test`, "/", `bulk-${user}`)));
     }
     assert.equal(sentEmail.length, 25, "the 21st request from one IP is throttled even with a new address");
+    await checkThrottled(bulk.at(-1));
     assert.deepEqual((await call("GET", "/api/auth/me")).body.user, beforeSwitch);
     const legacyId = `e_${sha256(sentEmail[5].to[0])}`;
     await store.redis("HSET", `user:${legacyId}`, "provider", "email", "providerName", "");
