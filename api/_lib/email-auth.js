@@ -129,25 +129,32 @@ async function verifyCode(req, res) {
     return fail(res, 429, "too_many_attempts");
   }
 
-  const stored = await store.redis("EVAL", `
+  const [result, value] = await store.redis("EVAL", `
     local current = redis.call("GET", KEYS[1])
-    if not current then return nil end
+    if not current then return {"email_code_expired"} end
     local record = cjson.decode(current)
-    if record.origin and record.origin ~= ARGV[3] then return nil end
+    if record.origin and record.origin ~= ARGV[3] then return {"invalid_email_code"} end
+    if record.exhausted then return {"email_code_exhausted"} end
     if record.codeHash == ARGV[1] then
       redis.call("DEL", KEYS[1])
-      return current
+      return {"verified", current}
     end
     record.attempts = record.attempts + 1
-    if record.attempts >= tonumber(ARGV[2]) then
-      redis.call("DEL", KEYS[1])
-    else
-      redis.call("SET", KEYS[1], cjson.encode(record), "KEEPTTL")
+    local attemptsLeft = tonumber(ARGV[2]) - record.attempts
+    if attemptsLeft <= 0 then
+      redis.call("SET", KEYS[1], cjson.encode({exhausted = true, origin = ARGV[3]}), "KEEPTTL")
+      return {"email_code_exhausted"}
     end
-    return nil
+    redis.call("SET", KEYS[1], cjson.encode(record), "KEEPTTL")
+    return {"invalid_email_code", attemptsLeft}
   `, 1, challengeKey(challenge), codeHash(req, challenge, code), MAX_ATTEMPTS, req.headers.origin);
-  if (!stored) return invalid();
-  const { subject, returnTo, email, weeklyOptIn, timezone } = JSON.parse(stored);
+  if (result !== "verified") {
+    if (result === "invalid_email_code" && value !== undefined) {
+      return send(res, 400, { error: result, attemptsLeft: value });
+    }
+    return fail(res, 400, result);
+  }
+  const { subject, returnTo, email, weeklyOptIn, timezone } = JSON.parse(value);
   const signIn = { subject, returnTo, email, weeklyOptIn, timezone };
   const name = await auth.emailSignInName(subject);
   if (name) return startEmailSession(res, signIn, name);

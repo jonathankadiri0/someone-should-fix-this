@@ -1091,12 +1091,14 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  emailCodeBack.addEventListener("click", () => {
+  function backToEmail() {
     emailRetryChallenge = emailChallenge;
     setEmailStep(null);
     showPanel();
     signInEmail.focus();
-  });
+  }
+
+  emailCodeBack.addEventListener("click", backToEmail);
 
   async function submitEmailStep(form, input, body) {
     if (form.hidden || form.hasAttribute("aria-busy")) return;
@@ -1118,6 +1120,14 @@ function createProblemDeck(problems, random = Math.random) {
       }
     } catch (error) {
       if (version !== emailRequestVersion) return;
+      if (error.code === "email_code_exhausted" || error.code === "email_code_expired") {
+        backToEmail();
+        accountMessage.textContent = error.code === "email_code_exhausted"
+          ? "Too many tries. Request a new code."
+          : "That code expired or was already used. Request a new code.";
+        emailSignInSubmit.focus();
+        return;
+      }
       if (error.code === "email_name_expired") {
         setEmailStep(null);
         showPanel();
@@ -1125,9 +1135,12 @@ function createProblemDeck(problems, random = Math.random) {
         signInEmail.focus();
         return;
       }
+      const attemptsLeft = error.data?.attemptsLeft;
       accountMessage.textContent = error.code === "invalid_name" ? "Enter a name up to 100 characters."
         : error.code === "invalid_email_code"
-        ? "That code didn’t work. Check the digits or go back for a new code."
+        ? Number.isInteger(attemptsLeft)
+          ? `That code didn’t work. ${attemptsLeft} ${attemptsLeft === 1 ? "try" : "tries"} left.`
+          : "That code didn’t work. Check the digits or go back for a new code."
         : error.code === "too_many_attempts" ? "Too many attempts. Try again in a few minutes."
           : form === emailNameForm ? "Couldn’t save your name. Try again." : "Couldn’t verify your code. Try again.";
       input.focus();

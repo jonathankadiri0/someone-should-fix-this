@@ -17,6 +17,8 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     let savedName = null;
     const emailRequests = [];
     const codeRequests = [];
+    const wrongGuesses = new Map();
+    let expiredChallenge;
     const challengeFor = (requestNumber) => String(requestNumber).padStart(43, 'A');
     const nameToken = 'B'.repeat(43);
     await context.route('https://ssft.test/**', async (route) => {
@@ -37,7 +39,16 @@ test('the shared sign-in panel only shows enabled providers and email returns to
           user = { id: 'reader', provider: 'email', name: savedName, profileComplete: false };
           return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
         }
-        if (verification.code !== '012345') return route.fulfill({ status: 400, json: { error: 'invalid_email_code' } });
+        if (verification.challenge === expiredChallenge) {
+          return route.fulfill({ status: 400, json: { error: 'email_code_expired' } });
+        }
+        if (verification.code !== '012345') {
+          const attempts = (wrongGuesses.get(verification.challenge) ?? 0) + 1;
+          wrongGuesses.set(verification.challenge, attempts);
+          const json = attempts < 5 ? { error: 'invalid_email_code', attemptsLeft: 5 - attempts }
+            : { error: 'email_code_exhausted' };
+          return route.fulfill({ status: 400, json });
+        }
         if (savedName && emailRequests.at(-1).email === 'reader@example.test') {
           user = { id: 'reader', provider: 'email', name: savedName, profileComplete: false };
           return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
@@ -191,6 +202,49 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await verifyCode.click();
     await page.getByRole('heading', { name: 'A bit about you' }).waitFor();
     assert.equal(await page.locator('#profile-name').inputValue(), readerName);
+
+    user = null;
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto('https://ssft.test/');
+    await page.locator('#add-problem').click();
+    const longEmail = `${'w'.repeat(64)}@example.test`;
+    const dialog = page.locator('#submission-dialog');
+    const emailInput = dialog.getByLabel('Email address', { exact: true });
+    const requestCode = dialog.getByRole('button', { name: 'Email me a code' });
+    await emailInput.fill(longEmail);
+    const weeklyOptIn = dialog.locator('#dialog-weekly-optin');
+    await weeklyOptIn.check();
+    await requestCode.click();
+    await codeInput.waitFor();
+    const description = dialog.locator('#account-description');
+    assert.equal(await description.textContent(), `Enter the code we sent to ${longEmail}.`);
+    assert.ok(await description.evaluate((element) => element.scrollWidth <= element.clientWidth));
+    assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
+
+    const lockedChallenge = challengeFor(emailRequests.length);
+    for (let left = 4; left >= 0; left--) {
+      await codeInput.fill('111111');
+      await verifyCode.click();
+      const message = left === 0 ? 'Too many tries. Request a new code.'
+        : `That code didn’t work. ${left} ${left === 1 ? 'try' : 'tries'} left.`;
+      await dialog.getByText(message, { exact: true }).waitFor();
+    }
+    assert.equal(await codeInput.isVisible(), false);
+    assert.equal(await emailInput.inputValue(), longEmail);
+    assert.equal(await weeklyOptIn.isChecked(), true);
+    assert.equal(await requestCode.evaluate((button) => document.activeElement === button), true);
+    await requestCode.click();
+    await codeInput.waitFor();
+    assert.equal(emailRequests.at(-1).replaces, lockedChallenge);
+
+    expiredChallenge = challengeFor(emailRequests.length);
+    await codeInput.fill('012345');
+    await verifyCode.click();
+    await dialog.getByText('That code expired or was already used. Request a new code.', { exact: true }).waitFor();
+    assert.equal(await codeInput.isVisible(), false);
+    await requestCode.click();
+    await codeInput.waitFor();
+    assert.equal(emailRequests.at(-1).replaces, expiredChallenge);
   } finally {
     await browser.close();
   }

@@ -422,9 +422,9 @@ async function main() {
       assert.match(response.body.nameToken, /^[A-Za-z0-9_-]{43}$/);
       return response.body.nameToken;
     };
-    const checkInvalid = (response) => {
+    const checkInvalid = (response, error = "invalid_email_code", details = {}) => {
       assert.equal(response.status, 400);
-      assert.deepEqual(response.body, { error: "invalid_email_code" });
+      assert.deepEqual(response.body, { error, ...details });
       assert.equal(response.setCookie, undefined);
     };
     assert.equal(await store.redis("EXISTS", `user:${emailId}`), 0);
@@ -449,12 +449,12 @@ async function main() {
       checkInvalid(await complete(challenge, malformed));
     }
     assert.deepEqual(JSON.parse(await store.redis("GET", key(challenge))), record);
-    checkInvalid(await complete("A".repeat(43), code));
-    checkInvalid(await complete(challenge, wrong(code)));
+    checkInvalid(await complete("A".repeat(43), code), "email_code_expired");
+    checkInvalid(await complete(challenge, wrong(code)), "invalid_email_code", { attemptsLeft: 4 });
     assert.ok(await store.redis("TTL", key(challenge)) <= ttl);
     const redemptions = await Promise.all([complete(challenge, code), complete(challenge, code)]);
     assert.equal(redemptions.filter(({ status }) => status === 200).length, 1);
-    checkInvalid(redemptions.find(({ status }) => status !== 200));
+    checkInvalid(redemptions.find(({ status }) => status !== 200), "email_code_expired");
     const nameToken = checkNameStep(redemptions.find(({ status }) => status === 200));
     assert.equal(await store.redis("EXISTS", key(challenge)), 0);
     assert.equal(await store.redis("EXISTS", `user:${emailId}`), 0);
@@ -487,7 +487,7 @@ async function main() {
 
     const expiring = checkRequest(await request(emailAddress));
     await store.redis("PEXPIREAT", key(expiring), 1);
-    checkInvalid(await complete(expiring, receivedCode(sentEmail[1])));
+    checkInvalid(await complete(expiring, receivedCode(sentEmail[1])), "email_code_expired");
     assert.equal((await call("GET", "/api/auth/me")).body.user, null);
     const requests = [];
     for (let i = 0; i < 4; i++) {
@@ -496,13 +496,20 @@ async function main() {
     }
     assert.equal(sentEmail.length, 5, "the sixth request is throttled even from a different IP");
     const lockedCode = receivedCode(sentEmail[2]);
-    for (let i = 0; i < 5; i++) {
-      checkInvalid(await complete(requests[0], wrong(lockedCode), { "x-forwarded-for": `verify-${i}-${user}` }));
+    const lockedTTL = await store.redis("PTTL", key(requests[0]));
+    for (let i = 1; i <= 5; i++) {
+      const guess = await complete(requests[0], wrong(lockedCode), { "x-forwarded-for": `verify-${i}-${user}` });
+      if (i === 5) checkInvalid(guess, "email_code_exhausted");
+      else checkInvalid(guess, "invalid_email_code", { attemptsLeft: 5 - i });
     }
-    assert.equal(await store.redis("EXISTS", key(requests[0])), 0);
-    checkInvalid(await complete(requests[0], lockedCode));
+    assert.deepEqual(JSON.parse(await store.redis("GET", key(requests[0]))), { exhausted: true, origin: base });
+    const tombstoneTTL = await store.redis("PTTL", key(requests[0]));
+    assert.ok(tombstoneTTL > 0 && tombstoneTTL <= lockedTTL);
+    checkInvalid(await complete(requests[0], lockedCode), "email_code_exhausted");
+    await store.redis("PEXPIREAT", key(requests[0]), 1);
+    checkInvalid(await complete(requests[0], lockedCode), "email_code_expired");
     for (let i = 0; i < 30; i++) {
-      checkInvalid(await complete("A".repeat(43), "000000", { "x-forwarded-for": `bulk-verify-${user}` }));
+      checkInvalid(await complete("A".repeat(43), "000000", { "x-forwarded-for": `bulk-verify-${user}` }), "email_code_expired");
     }
     const codeForSwitch = receivedCode(sentEmail[4]);
     assert.equal((await complete(requests[2], codeForSwitch, { "x-forwarded-for": `bulk-verify-${user}` })).status, 429);
@@ -558,8 +565,8 @@ async function main() {
     const replacement = checkRequest(await request(resendAddress, signupReturn, undefined, resendHeaders, { replaces: original }));
     const replacementCode = receivedCode(sentEmail.at(-1));
     assert.notEqual(replacementCode, originalCode);
-    checkInvalid(await complete(original, originalCode));
-    checkInvalid(await complete(replacement, originalCode));
+    checkInvalid(await complete(original, originalCode), "email_code_expired");
+    checkInvalid(await complete(replacement, originalCode), "invalid_email_code", { attemptsLeft: 4 });
     const firstNameToken = checkNameStep(await complete(replacement, replacementCode));
     const secondNameToken = checkNameStep(await complete(separate, separateCode));
     const signedUp = await saveName(firstNameToken, "First Reader");
