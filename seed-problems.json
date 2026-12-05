@@ -203,5 +203,55 @@
     "id": "84a31b93aea23c19",
     "text": "People lose important documents in their email and can't find them when they need them.",
     "source": "seed"
+  },
+  {
+    "id": "8ee3a69b52a21a34",
+    "text": "Families miss hospital follow-ups because appointment changes arrive by text after someone has already left home.",
+    "source": "seed"
+  },
+  {
+    "id": "11b5e2bdb9e5b4fb",
+    "text": "Small charities lose volunteer hours because sign-ups and reminders live in separate spreadsheets and group chats.",
+    "source": "seed"
+  },
+  {
+    "id": "606dc5adc0fa9273",
+    "text": "Wheelchair users cannot check lift outages before travelling because operators publish updates in separate feeds.",
+    "source": "seed"
+  },
+  {
+    "id": "27ea35be973b4d75",
+    "text": "Parents pay for unexpected school trips because consent forms and payment deadlines arrive in different apps.",
+    "source": "seed"
+  },
+  {
+    "id": "949fd5f2d89f03ee",
+    "text": "Tenants cannot compare heating costs before renting because energy certificates hide real household usage.",
+    "source": "seed"
+  },
+  {
+    "id": "05fab18d96292bed",
+    "text": "Freelancers miss tax deductions because receipts and business expenses remain scattered across email and bank statements.",
+    "source": "seed"
+  },
+  {
+    "id": "9927c357d012c393",
+    "text": "Neighbours cannot organise shared repairs because property managers give every household a different contact channel.",
+    "source": "seed"
+  },
+  {
+    "id": "988fc050cffa4a10",
+    "text": "Small event teams lose track of dietary and access requirements because responses arrive across several booking tools.",
+    "source": "seed"
+  },
+  {
+    "id": "40833ce32019c7bb",
+    "text": "Cyclists cannot avoid dangerous roadworks because official cycling maps lag behind temporary closures.",
+    "source": "seed"
+  },
+  {
+    "id": "84a0ee42ab37c67c",
+    "text": "Renters cannot judge a quoted service charge because bills from similar flats remain private.",
+    "source": "seed"
   }
 ]
