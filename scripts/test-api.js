@@ -437,7 +437,7 @@ async function main() {
     const record = JSON.parse(await store.redis("GET", key(challenge)));
     assert.match(record.codeHash, /^[0-9a-f]{64}$/);
     assert.notEqual(record.codeHash, sha256(code));
-    assert.deepEqual(record, { subject, returnTo, codeHash: record.codeHash, attempts: 0, email: emailAddress,
+    assert.deepEqual(record, { subject, origin: base, returnTo, codeHash: record.codeHash, attempts: 0, email: emailAddress,
       weeklyOptIn: true, timezone });
     const ttl = await store.redis("TTL", key(challenge));
     assert.ok(ttl >= 595 && ttl <= 600, `email code TTL: ${ttl}`);
@@ -445,6 +445,10 @@ async function main() {
     assert.equal((await complete(challenge, code, { origin: "https://unrelated.test" })).status, 403);
     assert.deepEqual(JSON.parse(await store.redis("GET", key(challenge))), record);
     assert.equal((await call("GET", "/api/auth/me")).body.user, null);
+    for (const malformed of [123456, "01234a", " 012345", "012345 ", "012 345", "012345\n"]) {
+      checkInvalid(await complete(challenge, malformed));
+    }
+    assert.deepEqual(JSON.parse(await store.redis("GET", key(challenge))), record);
     checkInvalid(await complete("A".repeat(43), code));
     checkInvalid(await complete(challenge, wrong(code)));
     assert.ok(await store.redis("TTL", key(challenge)) <= ttl);
@@ -485,7 +489,8 @@ async function main() {
     assert.equal((await call("GET", "/api/auth/me")).body.user, null);
     const requests = [];
     for (let i = 0; i < 4; i++) {
-      requests.push(checkRequest(await request(emailAddress.toUpperCase(), "/path/..//unrelated.test", `email-${i}-${user}`)));
+      requests.push(checkRequest(await request(emailAddress.toUpperCase(), "/path/..//unrelated.test",
+        `email-${i}-${user}`, {}, i === 3 ? { replaces: requests[2] } : {})));
     }
     assert.equal(sentEmail.length, 5, "the sixth request is throttled even from a different IP");
     const lockedCode = receivedCode(sentEmail[2]);
@@ -501,6 +506,7 @@ async function main() {
     assert.equal((await complete(requests[2], codeForSwitch, { "x-forwarded-for": `bulk-verify-${user}` })).status, 429);
     assert.equal((await complete(requests[2], codeForSwitch)).body.returnTo, "/", "email return stays same-origin");
     const beforeSwitch = (await call("GET", "/api/auth/me")).body.user;
+    assert.equal(beforeSwitch.name, "Ada Example");
     const bulk = [];
     for (let i = 0; i < 21; i++) {
       bulk.push(checkRequest(await request(`${user}-${i}@example.test`, "/", `bulk-${user}`)));
@@ -510,8 +516,9 @@ async function main() {
     const legacyId = `e_${sha256(sentEmail[5].to[0])}`;
     await store.redis("HSET", `user:${legacyId}`, "provider", "email", "providerName", "");
     const legacyNameToken = checkNameStep(await complete(bulk[0], receivedCode(sentEmail[5])));
-    assert.equal((await saveName(legacyNameToken, "Legacy Reader")).status, 200);
-    assert.equal(await store.redis("HGET", `user:${legacyId}`, "providerName"), "Legacy Reader");
+    const legacyName = "Legacy <b>Reader</b> 🌟";
+    assert.equal((await saveName(legacyNameToken, legacyName)).status, 200);
+    assert.equal(await store.redis("HGET", `user:${legacyId}`, "providerName"), legacyName);
     assert.notEqual((await call("GET", "/api/auth/me")).body.user.id, beforeSwitch.id);
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
@@ -531,6 +538,32 @@ async function main() {
       ["Profile Reader", JSON.stringify({ name: "Profile Reader", country: "IE" })]);
     assert.equal(await emailStore.getUserTimezone(previewId), timezone);
     assert.equal(await emailStore.getSubscriberByUserId(previewId), null);
+    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
+
+    const resendAddress = `resend&${user}@example.net`;
+    const resendHeaders = { "x-forwarded-for": `resend-${user}` };
+    const original = checkRequest(await request(resendAddress, returnTo, undefined, resendHeaders));
+    const originalCode = receivedCode(sentEmail.at(-1));
+    assert.deepEqual(sentEmail.at(-1).to, [resendAddress]);
+    assert.equal(sentEmail.at(-1).html.includes(resendAddress), false);
+    assert.equal(sentEmail.at(-1).text.includes(resendAddress), false);
+    const separate = checkRequest(await request(resendAddress, returnTo, undefined, resendHeaders));
+    const separateCode = receivedCode(sentEmail.at(-1));
+    assert.equal(await store.redis("EXISTS", key(original)), 1, "another sign-in must not invalidate the original");
+    checkRequest(await request(resendAddress, returnTo, undefined, previewHeaders, { replaces: original }));
+    assert.equal(await store.redis("EXISTS", key(original)), 1, "another origin cannot replace the original");
+    const signupReturn = "/?signup_card=c0ffee00-0000-4000-8000-0000000000f6.5";
+    const replacement = checkRequest(await request(resendAddress, signupReturn, undefined, resendHeaders, { replaces: original }));
+    const replacementCode = receivedCode(sentEmail.at(-1));
+    assert.notEqual(replacementCode, originalCode);
+    checkInvalid(await complete(original, originalCode));
+    checkInvalid(await complete(replacement, originalCode));
+    const firstNameToken = checkNameStep(await complete(replacement, replacementCode));
+    const secondNameToken = checkNameStep(await complete(separate, separateCode));
+    const signedUp = await saveName(firstNameToken, "First Reader");
+    assert.deepEqual([signedUp.status, signedUp.body], [200, { returnTo: "/" }]);
+    assert.equal((await saveName(secondNameToken, "Different Reader")).status, 200);
+    assert.equal((await call("GET", "/api/auth/me")).body.user.name, "First Reader");
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
     for (const host of [previewHost, productionHost]) {
       const start = await call("GET", "/api/auth/github", undefined, {

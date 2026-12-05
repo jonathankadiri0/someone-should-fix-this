@@ -85,9 +85,23 @@ async function requestCode(req, res) {
   const subject = sha256(email);
   if (await store.underLimit(`auth:email:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS) &&
       await store.underLimit(`auth:email:address:${subject}`, 5, RATE_WINDOW_SECONDS)) {
-    const code = String(crypto.randomInt(1000000)).padStart(6, "0");
+    const { replaces } = body;
+    const origin = req.headers.origin;
+    let previousKey;
+    let previousHash;
+    if (typeof replaces === "string" && CHALLENGE_PATTERN.test(replaces)) {
+      const key = challengeKey(replaces);
+      const previous = JSON.parse(await store.redis("GET", key));
+      if (previous?.subject === subject && previous.origin === origin) {
+        previousKey = key;
+        previousHash = previous.codeHash;
+      }
+    }
+    let code;
+    do { code = String(crypto.randomInt(1000000)).padStart(6, "0"); }
+    while (previousHash && codeHash(req, replaces, code) === previousHash);
     await store.redis("SET", challengeKey(challenge), JSON.stringify({
-      subject, returnTo: safeReturn(body.return), codeHash: codeHash(req, challenge, code), attempts: 0,
+      subject, origin, returnTo: safeReturn(body.return), codeHash: codeHash(req, challenge, code), attempts: 0,
       ...(weeklyOptIn ? { email, weeklyOptIn: true } : {}),
       ...(timezone ? { timezone } : {})
     }), "EX", CODE_MINUTES * 60);
@@ -95,7 +109,9 @@ async function requestCode(req, res) {
       await deliver(email, code);
     } catch {
       console.error("Email sign-in: delivery failed");
+      return send(res, 202, { challenge });
     }
+    if (previousKey) await store.redis("DEL", previousKey);
   }
   send(res, 202, { challenge });
 }
@@ -117,6 +133,7 @@ async function verifyCode(req, res) {
     local current = redis.call("GET", KEYS[1])
     if not current then return nil end
     local record = cjson.decode(current)
+    if record.origin and record.origin ~= ARGV[3] then return nil end
     if record.codeHash == ARGV[1] then
       redis.call("DEL", KEYS[1])
       return current
@@ -128,7 +145,7 @@ async function verifyCode(req, res) {
       redis.call("SET", KEYS[1], cjson.encode(record), "KEEPTTL")
     end
     return nil
-  `, 1, challengeKey(challenge), codeHash(req, challenge, code), MAX_ATTEMPTS);
+  `, 1, challengeKey(challenge), codeHash(req, challenge, code), MAX_ATTEMPTS, req.headers.origin);
   if (!stored) return invalid();
   const { subject, returnTo, email, weeklyOptIn, timezone } = JSON.parse(stored);
   const signIn = { subject, returnTo, email, weeklyOptIn, timezone };

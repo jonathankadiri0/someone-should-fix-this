@@ -17,7 +17,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     let savedName = null;
     const emailRequests = [];
     const codeRequests = [];
-    const challenge = 'A'.repeat(43);
+    const challengeFor = (requestNumber) => String(requestNumber).padStart(43, 'A');
     const nameToken = 'B'.repeat(43);
     await context.route('https://ssft.test/**', async (route) => {
       const request = route.request();
@@ -26,7 +26,7 @@ test('the shared sign-in panel only shows enabled providers and email returns to
       if (path === '/api/auth/me') return route.fulfill({ json: { user, providers, comments: true } });
       if (path === '/api/auth/email') {
         emailRequests.push(request.postDataJSON());
-        return route.fulfill({ status: 202, json: { challenge } });
+        return route.fulfill({ status: 202, json: { challenge: challengeFor(emailRequests.length) } });
       }
       if (path === '/api/auth/email/callback') {
         const verification = request.postDataJSON();
@@ -96,13 +96,26 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     assert.equal(returnTo.searchParams.get('comments'), problem.id);
     assert.equal(returnTo.hash, new URL(page.url()).hash);
 
-    await page.getByLabel('6-digit code').fill('111111');
+    const codeInput = page.getByLabel('6-digit code');
+    const verifyCode = page.getByRole('button', { name: 'Verify code', exact: true });
+    for (const invalidCode of ['01234a', '012 34']) {
+      await codeInput.fill(invalidCode);
+      assert.equal(await codeInput.evaluate((input) => input.validity.patternMismatch), true);
+      await verifyCode.click();
+      assert.equal(codeRequests.length, 0);
+    }
+    await codeInput.fill('111111');
     await page.getByRole('button', { name: 'Verify code', exact: true }).click();
     await page.getByText('That code didn’t work.', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Back to email' }).click();
     assert.equal(await page.getByLabel('Email address', { exact: true }).inputValue(), 'reader@example.test');
     await page.getByRole('button', { name: 'Email me a code' }).click();
-    await page.getByLabel('6-digit code').fill('012345');
+    await codeInput.waitFor();
+    assert.equal(emailRequests.at(-1).replaces, challengeFor(1));
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://ssft.test' });
+    await page.evaluate(() => navigator.clipboard.writeText('012345'));
+    await codeInput.press('Control+v');
+    assert.equal(await codeInput.inputValue(), '012345');
     await page.getByRole('button', { name: 'Verify code', exact: true }).click();
     await page.getByRole('heading', { name: 'What should we call you?' }).waitFor();
     const name = page.locator('#email-name');
@@ -110,13 +123,15 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await name.fill('   ');
     await page.getByRole('button', { name: 'Save name and sign in' }).click();
     await page.getByText('Enter a name up to 100 characters.').waitFor();
-    await name.fill('Ada Example');
+    const readerName = 'Ada <script type="text/plain">Example</script> 🌟';
+    await name.fill(readerName);
     await page.getByRole('button', { name: 'Save name and sign in' }).click();
     await page.locator('#comments-form').waitFor();
     assert.equal(await page.locator('#problem').textContent(), problem.text);
     assert.equal(await page.locator('#comments-sign-in').isVisible(), false);
-    assert.deepEqual(codeRequests, [{ challenge, code: '111111' }, { challenge, code: '012345' },
-      { nameToken, name: '   ' }, { nameToken, name: 'Ada Example' }]);
+    assert.deepEqual(codeRequests, [{ challenge: challengeFor(1), code: '111111' },
+      { challenge: challengeFor(2), code: '012345' },
+      { nameToken, name: '   ' }, { nameToken, name: readerName }]);
 
     user = null;
     await page.reload();
@@ -140,11 +155,13 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     assert.equal(emailRequests.at(-1).email, 'card@example.test');
     assert.equal(emailRequests.at(-1).return, cardReturnTo);
     assert.equal(emailRequests.at(-1).weeklyOptIn, true);
+    assert.equal(emailRequests.at(-1).replaces, challengeFor(3));
     await page.getByRole('button', { name: 'Back to email' }).click();
     await dialogOptIn.uncheck();
     await resendCode.click();
     await page.getByRole('heading', { name: 'Check your inbox' }).waitFor();
     assert.equal(emailRequests.at(-1).weeklyOptIn, false);
+    assert.equal(emailRequests.at(-1).replaces, challengeFor(4));
     await page.locator('#dialog-cancel').click();
     await page.locator('#back-button').click();
     await page.locator('#signup-card').waitFor({ state: 'hidden' });
@@ -159,9 +176,21 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await page.getByLabel('6-digit code').fill('012345');
     await page.getByRole('button', { name: 'Verify code', exact: true }).click();
     assert.equal(new URL(emailRequests.at(-1).return, youUrl).href, youUrl);
+    assert.equal(emailRequests.at(-1).replaces, undefined);
     await page.locator('#you-account').filter({ hasText: /^Sign out$/ }).waitFor({ timeout: 5000 });
     assert.equal(page.url(), youUrl);
     assert.equal(await page.locator('#submission-dialog').isVisible(), false);
+
+    user = null;
+    await page.goto('https://ssft.test/');
+    await page.locator('#add-problem').click();
+    await page.getByLabel('Email address', { exact: true }).fill('reader@example.test');
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await codeInput.fill('012345');
+    assert.equal(new URL(emailRequests.at(-1).return, page.url()).searchParams.get('add'), '1');
+    await verifyCode.click();
+    await page.getByRole('heading', { name: 'A bit about you' }).waitFor();
+    assert.equal(await page.locator('#profile-name').inputValue(), readerName);
   } finally {
     await browser.close();
   }

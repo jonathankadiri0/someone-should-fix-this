@@ -190,6 +190,7 @@ function createProblemDeck(problems, random = Math.random) {
   let signInProblem = null;
   let emailRequestVersion = 0;
   let emailChallenge = null;
+  let emailRetryChallenge;
   let emailNameToken = null;
   const profilePanel = byId("profile-panel");
   const profileForm = byId("profile-form");
@@ -956,6 +957,7 @@ function createProblemDeck(problems, random = Math.random) {
     touchStart = null;
     ++emailRequestVersion;
     emailSignIn.reset();
+    emailRetryChallenge = undefined;
     setEmailStep(null);
     emailSignInSubmit.disabled = false;
     emailSignIn.removeAttribute("aria-busy");
@@ -1030,10 +1032,10 @@ function createProblemDeck(problems, random = Math.random) {
     for (const button of form.querySelectorAll("button")) button.disabled = busy;
   }
 
-  function requestEmailCode(email, returnTo, weeklyOptIn) {
+  function requestEmailCode(email, returnTo, weeklyOptIn, replaces) {
     return apiRequest("/api/auth/email", {
       method: "POST",
-      body: JSON.stringify({ email, return: returnTo, weeklyOptIn, timezone: browserTimezone() })
+      body: JSON.stringify({ email, return: returnTo, weeklyOptIn, timezone: browserTimezone(), replaces })
     });
   }
 
@@ -1073,7 +1075,7 @@ function createProblemDeck(problems, random = Math.random) {
     emailSignIn.setAttribute("aria-busy", "true");
     accountMessage.textContent = "";
     try {
-      const { challenge } = await requestEmailCode(email, signInReturnPath(), dialogWeeklyOptIn.checked);
+      const { challenge } = await requestEmailCode(email, signInReturnPath(), dialogWeeklyOptIn.checked, emailRetryChallenge);
       if (version !== emailRequestVersion) return;
       signInEmail.value = email;
       setEmailStep(challenge);
@@ -1090,6 +1092,7 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   emailCodeBack.addEventListener("click", () => {
+    emailRetryChallenge = emailChallenge;
     setEmailStep(null);
     showPanel();
     signInEmail.focus();
