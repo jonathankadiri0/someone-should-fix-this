@@ -98,6 +98,10 @@ async function upsertUser(id, { provider, name, givenName }) {
   await result(table("users").upsert({ id, provider, provider_name: name || "",
     provider_first_name: provider === "google" ? givenName || "" : null, created_at: new Date().toISOString() },
   { onConflict: "id", ignoreDuplicates: true }));
+  if (provider === "email" && name) {
+    await result(table("users").update({ provider_name: name }).eq("id", id)
+      .or("provider_name.is.null,provider_name.eq."));
+  }
   if (provider === "google") await result(table("users").update({ provider_first_name: givenName || "" }).eq("id", id));
 }
 

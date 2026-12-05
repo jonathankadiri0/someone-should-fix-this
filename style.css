@@ -193,6 +193,7 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 .submission-dialog h2 { margin: 0 0 16px; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 34px; line-height: 1.15; letter-spacing: -1px; font-weight: 600; }
 .panel-description, .panel-message { font-size: 13px; line-height: 1.7; }
 .panel-description { margin: 0 0 24px; color: var(--muted); }
+#account-description { overflow-wrap: anywhere; }
 .submission-dialog label { display: block; margin: 20px 0 8px; font-size: 13px; font-weight: 600; }
 .submission-dialog input, .submission-dialog select, .submission-dialog textarea { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--back-border); border-radius: 9px; color: var(--ink); background: var(--paper); font-size: 16px; line-height: 1.5; }
 .submission-dialog select { padding-right: 28px; }
@@ -381,6 +382,11 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 .sign-in-options { display: grid; gap: 8px; }
 #email-sign-in label { margin-top: 8px; }
 #email-sign-in-submit { margin-top: 8px; }
+.email-step { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--tinted-surface); }
+.email-step label, .email-step .field-hint { margin: 0; }
+#email-code { border-color: var(--accent); background: var(--lilac); text-align: center; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 26px; font-variant-numeric: tabular-nums; letter-spacing: .22em; }
+.email-step .provider-button { margin-top: 8px; border-color: var(--accent); background: var(--accent); color: var(--button-text); }
+.email-step .provider-button:hover:not(:disabled) { background: var(--accent-hover); }
 #account-message { margin: 0 0 20px; }
 #account-message:empty { display: none; }
 .profile-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }

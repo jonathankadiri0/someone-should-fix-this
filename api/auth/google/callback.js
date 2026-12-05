@@ -11,7 +11,7 @@ module.exports = handler(async (req, res) => {
   const query = new URL(req.url, "http://x").searchParams;
   const provider = query.get("_provider") ?? "google";
   if (!providers.enabled(provider)) return fail(res, 404, "not_found");
-  if (provider === "email") return providers.email.finish(req, res, query);
+  if (provider === "email") return providers.email.verifyCode(req, res);
   if (!allowMethods(req, res, ["GET"])) return;
   const oauth = providers.oauth(provider);
   const [state, verifier, back] = String(auth.readCookie(req, oauth.STATE_COOKIE) || "").split(".");

@@ -149,6 +149,12 @@ function createProblemDeck(problems, random = Math.random) {
   const emailSignIn = byId("email-sign-in");
   const signInEmail = byId("sign-in-email");
   const emailSignInSubmit = byId("email-sign-in-submit");
+  const signInOptions = byId("sign-in-options");
+  const emailCodeForm = byId("email-code-form");
+  const emailCodeInput = byId("email-code");
+  const emailCodeBack = byId("email-code-back");
+  const emailNameForm = byId("email-name-form");
+  const emailNameInput = byId("email-name");
   const signupCard = byId("signup-card");
   const signupTitle = byId("signup-card-title");
   const signupStatus = byId("signup-card-status");
@@ -183,6 +189,9 @@ function createProblemDeck(problems, random = Math.random) {
   let dialogContext = "add";
   let signInProblem = null;
   let emailRequestVersion = 0;
+  let emailChallenge = null;
+  let emailRetryChallenge;
+  let emailNameToken = null;
   const profilePanel = byId("profile-panel");
   const profileForm = byId("profile-form");
   const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
@@ -839,10 +848,13 @@ function createProblemDeck(problems, random = Math.random) {
     signOutButton.hidden = !user;
     youAccount.textContent = user ? "Sign out" : "Sign in";
     youAccount.hidden = !user && googleSignIn.hidden && githubSignIn.hidden && emailSignIn.hidden;
-    byId("dialog-title").textContent = user ? (profileNeeded ? "A bit about you" : "Add a problem")
+    byId("dialog-title").textContent = emailNameToken && !user ? "What should we call you?"
+      : emailChallenge && !user ? "Check your inbox"
+      : user ? (profileNeeded ? "A bit about you" : "Add a problem")
       : adding ? "Add a problem" : "Sign in";
     byId("account-eyebrow").textContent = adding || user ? "Share a problem" : "Your account";
-    byId("account-description").textContent = adding
+    byId("account-description").textContent = emailNameToken && !user ? "Email verified. Add a name to finish signing in."
+      : emailChallenge && !user ? `Enter the code we sent to ${signInEmail.value}.` : adding
       ? "Sign in to add a problem. Your card is anonymous unless you choose to show your first name."
       : dialogContext === "comments" ? "Sign in to join the conversation." : "Choose how you’d like to sign in.";
     if (dialog.open) loadProfile();
@@ -852,7 +864,8 @@ function createProblemDeck(problems, random = Math.random) {
   function focusPanel() {
     if (!dialog.open) return;
     if (!user) {
-      const first = [googleSignIn, githubSignIn, emailSignInSubmit].find((control) => !(control.closest("[hidden]")));
+      const first = [emailNameInput, emailCodeInput, googleSignIn, githubSignIn, emailSignInSubmit]
+        .find((control) => !(control.closest("[hidden]")));
       (first || byId("dialog-cancel")).focus();
     }
     else if (needsProfile()) profileFields.name.focus();
@@ -944,11 +957,13 @@ function createProblemDeck(problems, random = Math.random) {
     touchStart = null;
     ++emailRequestVersion;
     emailSignIn.reset();
+    emailRetryChallenge = undefined;
+    setEmailStep(null);
     emailSignInSubmit.disabled = false;
     emailSignIn.removeAttribute("aria-busy");
-    accountMessage.textContent = "";
     const trigger = dialogContext === "comments" ? byId("comments-sign-in")
-      : dialogContext === "account" ? youAccount : addButton;
+      : dialogContext === "account" ? youAccount
+        : dialogContext === "signup-card" ? (signupMilestone ? byId("card-email-input") : nextButton) : addButton;
     trigger.focus();
   });
   dialog.addEventListener("keydown", (event) => {
@@ -967,6 +982,7 @@ function createProblemDeck(problems, random = Math.random) {
   });
 
   function signInReturnPath() {
+    if (dialogContext === "signup-card") return cardReturnPath();
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.delete("auth_error");
     if (dialogContext === "comments" && signInProblem) returnUrl.searchParams.set("comments", signInProblem.id);
@@ -997,27 +1013,57 @@ function createProblemDeck(problems, random = Math.random) {
     });
   }
 
+  function setEmailStep(challenge, nameToken = null) {
+    emailChallenge = challenge;
+    emailNameToken = nameToken;
+    emailCodeForm.hidden = !challenge;
+    emailNameForm.hidden = !nameToken;
+    signInOptions.hidden = Boolean(challenge || nameToken);
+    for (const form of [emailCodeForm, emailNameForm]) {
+      form.reset();
+      setEmailStepBusy(form, false);
+    }
+    accountMessage.textContent = "";
+  }
+
+  function setEmailStepBusy(form, busy) {
+    if (busy) form.setAttribute("aria-busy", "true");
+    else form.removeAttribute("aria-busy");
+    for (const button of form.querySelectorAll("button")) button.disabled = busy;
+  }
+
+  function requestEmailCode(email, returnTo, weeklyOptIn, replaces) {
+    return apiRequest("/api/auth/email", {
+      method: "POST",
+      body: JSON.stringify({ email, return: returnTo, weeklyOptIn, timezone: browserTimezone(), replaces })
+    });
+  }
+
+  function emailRequestError(error) {
+    return error.code === "invalid_email" ? "Enter a valid email address."
+      : error.code === "rate_limited" ? "Too many code requests. Try again later."
+      : "Couldn’t request a code. Try again.";
+  }
+
   cardEmail.addEventListener("submit", async (event) => {
     event.preventDefault();
     const milestone = signupMilestone;
     const button = cardEmail.querySelector("button");
+    const email = byId("card-email-input").value;
+    const weeklyOptIn = cardWeeklyOptIn.checked;
     if (!milestone || button.disabled) return;
     button.disabled = true;
     signupStatus.textContent = "";
     try {
-      await apiRequest("/api/auth/email", { method: "POST",
-        body: JSON.stringify({
-          email: byId("card-email-input").value,
-          return: cardReturnPath(),
-          weeklyOptIn: Boolean(cardWeeklyOptIn?.checked),
-          timezone: browserTimezone()
-        }) });
-      if (signupMilestone !== milestone) return;
+      const { challenge } = await requestEmailCode(email, cardReturnPath(), weeklyOptIn);
+      if (signupMilestone !== milestone || dialog.open) return;
       cardEmail.reset();
-      signupStatus.textContent = "Check your inbox";
+      signInEmail.value = email;
+      dialogWeeklyOptIn.checked = weeklyOptIn;
+      setEmailStep(challenge);
+      openSignInPanel("signup-card");
     } catch (error) {
-      if (signupMilestone === milestone) signupStatus.textContent = error.code === "invalid_email"
-        ? "Enter a valid email address." : "Couldn’t request a link. Try again.";
+      if (signupMilestone === milestone) signupStatus.textContent = emailRequestError(error);
     } finally {
       button.disabled = false;
     }
@@ -1026,32 +1072,93 @@ function createProblemDeck(problems, random = Math.random) {
     event.preventDefault();
     if (emailSignInSubmit.disabled) return;
     const version = ++emailRequestVersion;
+    const email = signInEmail.value;
     emailSignInSubmit.disabled = true;
     emailSignIn.setAttribute("aria-busy", "true");
     accountMessage.textContent = "";
     try {
-      await apiRequest("/api/auth/email", {
-        method: "POST",
-        body: JSON.stringify({
-          email: signInEmail.value,
-          return: signInReturnPath(),
-          weeklyOptIn: Boolean(dialogWeeklyOptIn?.checked),
-          timezone: browserTimezone()
-        })
-      });
+      const { challenge } = await requestEmailCode(email, signInReturnPath(), dialogWeeklyOptIn.checked, emailRetryChallenge);
       if (version !== emailRequestVersion) return;
-      signInEmail.value = "";
-      accountMessage.textContent = "Check your inbox";
+      signInEmail.value = email;
+      setEmailStep(challenge);
+      showPanel();
     } catch (error) {
       if (version !== emailRequestVersion) return;
-      accountMessage.textContent = error.code === "invalid_email"
-        ? "Enter a valid email address." : "Couldn’t request a link. Try again.";
+      accountMessage.textContent = emailRequestError(error);
     } finally {
       if (version === emailRequestVersion) {
         emailSignInSubmit.disabled = false;
         emailSignIn.removeAttribute("aria-busy");
       }
     }
+  });
+
+  function backToEmail() {
+    emailRetryChallenge = emailChallenge;
+    setEmailStep(null);
+    showPanel();
+    signInEmail.focus();
+  }
+
+  emailCodeBack.addEventListener("click", backToEmail);
+
+  async function submitEmailStep(form, input, body) {
+    if (form.hidden || form.hasAttribute("aria-busy")) return;
+    const version = ++emailRequestVersion;
+    setEmailStepBusy(form, true);
+    accountMessage.textContent = "";
+    try {
+      const { returnTo, nameToken } = await apiRequest("/api/auth/email/callback", {
+        method: "POST", body: JSON.stringify(body)
+      });
+      if (version !== emailRequestVersion) return;
+      if (nameToken) {
+        setEmailStep(null, nameToken);
+        showPanel();
+      } else if (new URL(returnTo, window.location.href).href === window.location.href) {
+        window.location.reload();
+      } else {
+        window.location.assign(returnTo);
+      }
+    } catch (error) {
+      if (version !== emailRequestVersion) return;
+      if (error.code === "email_code_exhausted" || error.code === "email_code_expired") {
+        backToEmail();
+        accountMessage.textContent = error.code === "email_code_exhausted"
+          ? "Too many tries. Request a new code."
+          : "That code expired or was already used. Request a new code.";
+        emailSignInSubmit.focus();
+        return;
+      }
+      if (error.code === "email_name_expired") {
+        setEmailStep(null);
+        showPanel();
+        accountMessage.textContent = "That sign-in session expired. Request a new code.";
+        signInEmail.focus();
+        return;
+      }
+      const attemptsLeft = error.data?.attemptsLeft;
+      accountMessage.textContent = error.code === "invalid_name" ? "Enter a name up to 100 characters."
+        : error.code === "invalid_email_code"
+        ? Number.isInteger(attemptsLeft)
+          ? `That code didn’t work. ${attemptsLeft} ${attemptsLeft === 1 ? "try" : "tries"} left.`
+          : "That code didn’t work. Check the digits or go back for a new code."
+        : error.code === "too_many_attempts" ? "Too many attempts. Try again in a few minutes."
+          : form === emailNameForm ? "Couldn’t save your name. Try again." : "Couldn’t verify your code. Try again.";
+      input.focus();
+      input.select();
+    } finally {
+      if (version === emailRequestVersion) setEmailStepBusy(form, false);
+    }
+  }
+
+  emailCodeForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitEmailStep(emailCodeForm, emailCodeInput, { challenge: emailChallenge, code: emailCodeInput.value });
+  });
+  emailNameForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitEmailStep(emailNameForm, emailNameInput, { nameToken: emailNameToken, name: emailNameInput.value });
   });
 
   function signInToComment(problem) {
@@ -1546,8 +1653,7 @@ function createProblemDeck(problems, random = Math.random) {
   if (authError !== null) {
     accountMessage.textContent = authError === "cancelled"
       ? "Sign-in was cancelled. Try again when you’re ready."
-      : authError === "email_link_invalid" ? "That sign-in link is invalid or has expired. Request a new one."
-        : "Sign-in didn’t work. Try again.";
+      : "Sign-in didn’t work. Try again.";
     if (cardReturn) signupAuthError = accountMessage.textContent;
   }
   const initialAuthVersion = authVersion;

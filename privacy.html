@@ -39,7 +39,7 @@
         <h2>What we store</h2>
         <ul>
           <li><strong>Google and GitHub sign-in.</strong> If you use Google or GitHub, the provider gives us your account ID and your name (or your GitHub username if you haven’t set a name). We don’t ask for your email address or contacts from either provider.</li>
-          <li><strong>Email sign-in.</strong> We store a hash of your email address to recognise your account, not the address itself. We use the address only to send a one-time sign-in link through Resend. We never send marketing emails.</li>
+          <li><strong>Email sign-in.</strong> We save the name you enter after verifying your code so we can show it on your account. We store a hash of your email address, not the address itself. We use the address only to send a one-time sign-in code through Resend. We never send marketing emails.</li>
           <li><strong>A sign-in cookie.</strong> A random session ID that keeps you signed in. It lasts 30 days, or until you sign out.</li>
           <li><strong>Your profile.</strong> Your name, which we need before you can add a problem. Gender, country, what you do and the industries you care about are optional. Top spotters shows first names and points earned from “I’d pay for a fix” reactions. Choose “Stay anonymous on Top spotters” in the Add a problem panel to appear as “Anonymous spotter” instead. We never publish your full name, email address, gender or optional profile details.</li>
           <li><strong>Problems you submit.</strong> We keep the text, the check result, the time, which account sent it and whether you opted to display your first name. Approved problems appear without a name unless you choose “Show my first name on this card”. If selected, your first name from Google may appear in Discover, Top problems, and the card’s share page and image. We remember that choice for your next submission. Changing your preference does not change already published cards. Rejected problems are never shown.</li>
@@ -52,7 +52,7 @@
         <h2>Who else handles it</h2>
         <ul>
           <li><strong>Vercel</strong> hosts the site. Like any web host, it keeps short-term server logs, which include IP addresses.</li>
-          <li><strong>Supabase and Upstash</strong> store site data. Upstash also stores sessions and the short-lived sign-in link hashes.</li>
+          <li><strong>Supabase and Upstash</strong> store site data. Upstash also stores sessions and the short-lived sign-in code hashes.</li>
           <li><strong>Google and GitHub</strong> handle sign-in when you choose them.</li>
           <li><strong>Resend</strong> delivers one-time sign-in emails when you choose email sign-in.</li>
           <li><strong>Anthropic</strong> checks whether a submitted problem is valid, and writes the AI-generated problems. We send it the text of your problem only, never your name or profile.</li>
