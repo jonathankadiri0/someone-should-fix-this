@@ -120,7 +120,8 @@
       exportRoot.innerHTML = `<div class="phone" data-concept="${kind}" data-theme="${mode}">${phoneMarkup(kind)}</div>`;
     } else {
       makeFilm(exportRoot, params.get('film') === 'editorial' ? 'editorial' : 'signal');
-      renderFrame(Number(params.get('t')) || 1);
+      const requestedTime = params.has('t') ? Number(params.get('t')) : 1;
+      renderFrame(Number.isFinite(requestedTime) ? requestedTime : 1);
     }
   }
 })();
