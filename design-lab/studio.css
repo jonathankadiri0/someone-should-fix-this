@@ -9,7 +9,8 @@
 /* Keep the subject and closing copy inside the portrait action-safe area. */
 .film-phone{left:118px;top:174px;width:304px;height:658px}.film-phone>.phone{transform:scale(.78)}.film-end-word{margin:0}.film-small-copy{top:553px}.film-cta{top:664px}.film-rule{top:772px}
 /* Keep the rail in the card's flow so longer copy cannot run underneath it. */
-.phone .sample-card .card-actions{position:relative;top:auto;left:auto;right:auto;transform:none;margin:24px -12px -48px -6px}
+.phone .sample-card .card-actions{position:relative;top:auto;left:auto;right:auto;transform:none;flex-wrap:wrap;margin:24px -12px -48px -6px}
+.phone .sample-card .card-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .phone .sample-card.long-copy h2{font-size:26px;line-height:1.13;letter-spacing:-.7px}
 .phone[data-concept=editorial] .sample-card .card-actions{margin-left:0;margin-right:0;margin-bottom:0}
 .phone .phone-hint{top:720px}
