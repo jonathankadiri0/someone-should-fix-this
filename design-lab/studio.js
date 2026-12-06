@@ -7,6 +7,7 @@
   ];
   const concepts = { signal: ['FIX', 'THIS.'], editorial: ['WHAT', 'IF?'], depth: ['WORTH', 'FIXING.'] };
   let concept = 'signal', theme = 'light', index = 0;
+  const reactions = new Set();
   function phoneMarkup(kind, cardIndex = 0) {
     const sample = samples[cardIndex % samples.length];
     return `<div class="phone-header"><span class="phone-wordmark">someone should<br>fix this.</span><span class="phone-symbol" aria-hidden="true">✳</span></div><div class="phone-kicker">REAL PROBLEMS. UNTAPPED POSSIBILITIES.</div><div class="back-type" aria-hidden="true">${concepts[kind].map(t => `<span>${t}</span>`).join('')}</div><span class="phone-index">0${cardIndex % 3 + 1} / DISCOVER</span><div class="under-card" aria-hidden="true"></div><article class="sample-card"><div class="meta"><span>${sample.category}</span><span>↗</span></div><h2>${sample.text}</h2><p class="byline">A real problem. Your next starting point.</p></article><div class="card-actions"><button class="same" aria-pressed="false">+ Same here</button><button class="primary next">Next problem <span aria-hidden="true">↗</span></button></div><p class="phone-hint"><strong>Don’t start with a solution.</strong><br>Start with something worth solving.</p><div class="phone-bottom"><b>DISCOVER</b><span>TOP PROBLEMS</span><span>SPOTTERS</span></div>`;
@@ -14,6 +15,9 @@
   function updatePhone() {
     const phone = document.getElementById('phone');
     phone.dataset.concept = concept; phone.dataset.theme = theme; phone.innerHTML = phoneMarkup(concept, index);
+    const same = phone.querySelector('.same');
+    same.setAttribute('aria-pressed', String(reactions.has(index)));
+    same.textContent = reactions.has(index) ? '✓ Same here' : '+ Same here';
     document.querySelectorAll('[data-concept].direction').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.concept === concept)));
   }
   document.querySelectorAll('.direction').forEach(b => b.addEventListener('click', () => { concept = b.dataset.concept; updatePhone(); }));
@@ -26,7 +30,7 @@
   document.getElementById('phone').addEventListener('click', event => {
     if (event.target.closest('.next')) { index = (index + 1) % samples.length; updatePhone(); }
     const same = event.target.closest('.same');
-    if (same) { const selected = same.getAttribute('aria-pressed') !== 'true'; same.setAttribute('aria-pressed', String(selected)); same.textContent = selected ? '✓ Same here' : '+ Same here'; }
+    if (same) { const selected = !reactions.has(index); if (selected) reactions.add(index); else reactions.delete(index); same.setAttribute('aria-pressed', String(selected)); same.textContent = selected ? '✓ Same here' : '+ Same here'; }
   });
   updatePhone();
 
