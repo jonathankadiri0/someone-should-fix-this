@@ -63,10 +63,11 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await page.locator('.tab-bar a[href="#discover"]').click();
     await page.locator('#comments-button').click();
     await page.locator('#comments-sign-in').click();
-    await page.getByLabel('Email address').fill('reader@example.test');
+    const email = page.getByRole('dialog').getByLabel('Email address', { exact: true });
+    await email.fill('reader@example.test');
     await page.getByRole('button', { name: 'Email me a link' }).click();
     await page.getByText('Check your inbox', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Email address').inputValue(), '');
+    assert.equal(await email.inputValue(), '');
     assert.equal(emailRequests.length, 1);
     assert.equal(emailRequests[0].email, 'reader@example.test');
     const returnTo = new URL(emailRequests[0].return, page.url());
