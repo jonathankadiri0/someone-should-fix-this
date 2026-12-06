@@ -10,7 +10,23 @@
   const reactions = new Set();
   function phoneMarkup(kind, cardIndex = 0) {
     const sample = samples[cardIndex % samples.length];
-    return `<div class="phone-header"><span class="phone-wordmark">someone should<br>fix this.</span><span class="phone-symbol" aria-hidden="true">✳</span></div><div class="phone-kicker">REAL PROBLEMS. UNTAPPED POSSIBILITIES.</div><div class="back-type" aria-hidden="true">${concepts[kind].map(t => `<span>${t}</span>`).join('')}</div><span class="phone-index">0${cardIndex % 3 + 1} / DISCOVER</span><div class="under-card" aria-hidden="true"></div><article class="sample-card"><div class="meta"><span>${sample.category}</span><span>↗</span></div><h2>${sample.text}</h2><p class="byline">A real problem. Your next starting point.</p></article><div class="card-actions"><button class="same" aria-pressed="false">+ Same here</button><button class="primary next">Next problem <span aria-hidden="true">↗</span></button></div><p class="phone-hint"><strong>Don’t start with a solution.</strong><br>Start with something worth solving.</p><div class="phone-bottom"><b>DISCOVER</b><span>TOP PROBLEMS</span><span>SPOTTERS</span></div>`;
+    return `
+      <div class="phone-header"><span class="phone-wordmark">someone should<br>fix this.</span><span class="phone-symbol" aria-hidden="true">✳</span></div>
+      <div class="phone-kicker">REAL PROBLEMS. UNTAPPED POSSIBILITIES.</div>
+      <div class="back-type" aria-hidden="true">${concepts[kind].map(t => `<span>${t}</span>`).join('')}</div>
+      <span class="phone-index">0${cardIndex % 3 + 1} / DISCOVER</span>
+      <div class="under-card" aria-hidden="true"></div>
+      <article class="sample-card${sample.text.length > 90 ? ' long-copy' : ''}">
+        <div class="meta"><span>${sample.category}</span><span>↗</span></div>
+        <h2>${sample.text}</h2>
+        <p class="byline">A real problem. Your next starting point.</p>
+        <div class="card-actions">
+          <button class="same" aria-pressed="false">+ Same here</button>
+          <button class="primary next">Next problem <span aria-hidden="true">↗</span></button>
+        </div>
+      </article>
+      <p class="phone-hint"><strong>Don’t start with a solution.</strong><br>Start with something worth solving.</p>
+      <div class="phone-bottom"><b>DISCOVER</b><span>TOP PROBLEMS</span><span>SPOTTERS</span></div>`;
   }
   function updatePhone() {
     const phone = document.getElementById('phone');
