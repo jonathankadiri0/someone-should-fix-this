@@ -28,7 +28,11 @@
     updatePhone();
   });
   document.getElementById('phone').addEventListener('click', event => {
-    if (event.target.closest('.next')) { index = (index + 1) % samples.length; updatePhone(); }
+    if (event.target.closest('.next')) {
+      index = (index + 1) % samples.length;
+      updatePhone();
+      document.querySelector('#phone .next').focus({ preventScroll: true });
+    }
     const same = event.target.closest('.same');
     if (same) { const selected = !reactions.has(index); if (selected) reactions.add(index); else reactions.delete(index); same.setAttribute('aria-pressed', String(selected)); same.textContent = selected ? '✓ Same here' : '+ Same here'; }
   });
