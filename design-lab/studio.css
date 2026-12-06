@@ -15,4 +15,4 @@
 .phone .phone-hint{top:720px}
 @media(max-width:360px){.device{width:268px;height:559px}.device .phone{transform:scale(.641)}}
 /* Text-only zoom may enlarge card copy beyond the artboard. Keep controls reachable. */
-.device .phone{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.device .phone{overflow-y:auto;scrollbar-width:thin}
