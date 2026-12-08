@@ -58,18 +58,18 @@ test("successful merge transfers reactions and clears anonymous progress without
   assert.equal(fixture.progress.availablePrompt(), 0);
 });
 
-test("offers only at 5 and 25 swipes, persisting dismissal across visits", () => {
+test("offers only at 8 and 25 swipes, persisting dismissal across visits", () => {
   const entries = new Map();
   const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries) };
   let { progress } = harness(storage);
-  for (let i = 0; i < 4; i++) progress.swipe();
+  for (let i = 0; i < 7; i++) progress.swipe();
   assert.equal(progress.availablePrompt(), 0);
   progress.swipe();
-  assert.equal(progress.availablePrompt(), 5);
-  progress.shown(5);
+  assert.equal(progress.availablePrompt(), 8);
+  progress.shown(8);
   progress.dismiss();
   ({ progress } = harness(storage));
-  for (let i = 0; i < 19; i++) progress.swipe();
+  for (let i = 0; i < 16; i++) progress.swipe();
   assert.equal(progress.availablePrompt(), 0);
   progress.swipe();
   assert.equal(progress.availablePrompt(), 25);
@@ -77,6 +77,16 @@ test("offers only at 5 and 25 swipes, persisting dismissal across visits", () =>
   progress.dismiss();
   for (let i = 0; i < 30; i++) progress.swipe();
   assert.equal(progress.availablePrompt(), 0);
+});
+
+test("visitors who already saw the old 5-swipe card still get the 25-swipe card", () => {
+  const entries = new Map([["ssft:signup-card", JSON.stringify({ total: 6, shown: 5, dismissed: true })]]);
+  const storage = { getItem: entries.get.bind(entries), setItem: entries.set.bind(entries) };
+  const { progress } = harness(storage);
+  for (let i = 0; i < 18; i++) progress.swipe();
+  assert.equal(progress.availablePrompt(), 0);
+  progress.swipe();
+  assert.equal(progress.availablePrompt(), 25);
 });
 
 test("merging dates stitches adjacent days but does not add overlapping streaks", () => {
