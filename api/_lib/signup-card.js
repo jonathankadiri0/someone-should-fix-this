@@ -21,7 +21,7 @@ redis.call("EXPIRE", KEYS[2], 8 * 86400)
 function validPrompt(prompt) {
   if (typeof prompt !== "string") return false;
   const [id, milestone, extra] = prompt.split(".");
-  return BROWSER_ID.test(id) && ["5", "25"].includes(milestone) && extra === undefined;
+  return BROWSER_ID.test(id) && ["5", "8", "25"].includes(milestone) && extra === undefined;
 }
 
 function log(prompt, event, source) {
