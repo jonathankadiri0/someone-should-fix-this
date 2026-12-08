@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Design studies — Someone Should Fix This</title>
+  <link rel="stylesheet" href="studio.css">
+  <script src="studio.js" defer></script>
+</head>
+<body>
+  <main class="studio">
+    <header class="masthead"><a href="/">someone should fix this<span>.</span></a><span>DESIGN STUDIES / 01</span></header>
+    <section class="intro"><p class="eyebrow">A DIRECTION, NOT A REDESIGN.</p><h1>Real problems.<br>Unmissable design.</h1><p class="lede">Three visual directions. Two motion studies. One idea: make the problem impossible to ignore.</p></section>
+    <section class="workbench" aria-label="Interactive UI concepts">
+      <div class="direction-panel">
+        <p class="eyebrow">01 / UI EXPLORATIONS</p>
+        <div class="directions" role="group" aria-label="Choose a concept">
+          <button class="direction" data-concept="signal" aria-pressed="true"><span>01</span><strong>The signal</strong><small>Big backdrop. Floating card. Clear next step.</small></button>
+          <button class="direction" data-concept="editorial" aria-pressed="false"><span>02</span><strong>The editorial</strong><small>A problem worth stopping your scroll for.</small></button>
+          <button class="direction" data-concept="depth" aria-pressed="false"><span>03</span><strong>The deep stack</strong><small>A quieter frame. A more dimensional deck.</small></button>
+        </div>
+        <button class="theme-control" id="theme" aria-pressed="false">Switch to dark paper <span aria-hidden="true">◐</span></button>
+        <p class="demo-note">Interactive concept only. “Next problem” cycles sample cards; reactions stay in this page. No accounts, live votes or submissions.</p>
+        <dl class="principles"><div><dt>Back</dt><dd>Oversized, neutral type.</dd></div><div><dt>Middle</dt><dd>The real-world problem.</dd></div><div><dt>Front</dt><dd>Purple means action. Only.</dd></div></dl>
+      </div>
+      <div class="preview-area"><div class="device"><div id="phone" class="phone" data-concept="signal" data-theme="light"></div></div><p class="preview-caption">390 × 844 / MOBILE CONCEPT · SAMPLE CONTENT</p></div>
+    </section>
+    <section class="motion-section"><div><p class="eyebrow">02 / MOTION EXPLORATIONS</p><h2>Made to stop<br>the scroll.</h2><p>Portrait, sound-off-first samples. Original type and product graphics; no reused creator footage or music.</p></div><div class="motion-options"><button class="motion-option" data-motion="signal"><span>FILM A / 15 SECONDS</span><strong>Find your next<br>“someone should…”</strong><span>Product-led · floating deck · light → dark <b>↗</b></span></button><button class="motion-option" data-motion="editorial"><span>FILM B / 12 SECONDS</span><strong>Don’t start<br>with an app.</strong><span>Type-led · sharp cuts · problem first <b>↗</b></span></button></div></section>
+    <footer>EXPERIMENTS, NOT PRODUCTION UI. <a href="/">Back to the real problems ↗</a></footer>
+  </main>
+  <dialog id="motion-dialog" aria-labelledby="motion-title"><div class="dialog-head"><h2 id="motion-title">Motion sample</h2><button id="close-motion" aria-label="Close motion sample">✕</button></div><div class="motion-viewport"><div id="motion-preview"></div></div><div class="motion-controls"><button id="replay">Replay ↻</button><button id="pause" aria-pressed="false">Pause</button><span>Concept animation · sound off</span></div></dialog>
+  <div id="export-root" hidden></div>
+</body>
+</html>
