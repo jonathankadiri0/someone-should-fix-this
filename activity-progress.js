@@ -71,7 +71,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
   let legacyKey;
   const readPrompts = () => {
     const value = load(promptsKey);
-    return Number.isSafeInteger(value?.total) && [0, 5, 25].includes(value.shown) ? value : null;
+    return Number.isSafeInteger(value?.total) && [0, 5, 8, 25].includes(value.shown) ? value : null;
   };
   let prompts = readPrompts() || { total: 0, shown: 0, dismissed: false };
   const retries = new Map();
@@ -267,8 +267,8 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
     availablePrompt() {
       if (owner) return 0;
       if (prompts.shown && !prompts.dismissed) return prompts.shown;
-      if (!prompts.shown && prompts.total >= 5) return 5;
-      return prompts.shown === 5 && prompts.total >= 25 ? 25 : 0;
+      if (!prompts.shown && prompts.total >= 8) return 8;
+      return (prompts.shown === 5 || prompts.shown === 8) && prompts.total >= 25 ? 25 : 0;
     },
     shown(milestone) {
       prompts = { ...prompts, shown: milestone, dismissed: false };

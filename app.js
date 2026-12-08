@@ -361,8 +361,8 @@ function createProblemDeck(problems, random = Math.random) {
     animateCard(direction);
     signupMilestone = milestone;
     progress.shown(milestone);
-    signupTitle.textContent = milestone === 5 ? "You've spotted 5 problems 🔥 Save your streak?"
-      : "You're on a roll – 25 spotted. Don't lose it?";
+    signupTitle.textContent = milestone === 25 ? "You're on a roll – 25 spotted. Don't lose it?"
+      : `You've spotted ${milestone} problems 🔥 Save your streak?`;
     signupStatus.textContent = signupAuthError;
     signupAuthError = "";
     signupCard.hidden = false;
