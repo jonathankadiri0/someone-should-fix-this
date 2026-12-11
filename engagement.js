@@ -146,7 +146,12 @@ function createEngagement({ request, showProblem, onPreload, activity }) {
     }
     byId("repost-count").textContent = "";
     const score = counts?.score;
-    byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
+    const pays = counts ? counts.like + (client.pending(current.id, "like") ? 1 : 0) : null;
+    const same = counts ? counts.haveThisToo + (client.pending(current.id, "haveThisToo") ? 1 : 0) : null;
+    byId("problem-score").textContent = counts
+      ? `${compact(pays)} would pay · ${compact(same)} ${same === 1 ? "has" : "have"} this`
+      : "— would pay";
+    byId("problem-score").title = score == null ? "" : `${score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
     shareButton.setAttribute("aria-label", `Share this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "share" : "shares"}` : ""}`);
     shareButton.classList.toggle("is-reposted", client.voted(current.id, "repost"));
     shareButton.disabled = false;
