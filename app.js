@@ -534,6 +534,8 @@ function createProblemDeck(problems, random = Math.random) {
     closeNewsletter();
     displayedProblem = state;
     statement.textContent = state.problem;
+    const ticketId = byId("ticket-id");
+    if (ticketId) ticketId.textContent = state.item.id ? `#${String(state.item.id).replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase()}` : "";
     statement.classList.remove("is-status");
     problemSource.hidden = state.item.source !== "community";
     problemSource.textContent = state.item.spottedBy ? `Spotted by ${state.item.spottedBy}` : "Added by a reader";

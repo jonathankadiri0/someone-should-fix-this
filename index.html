@@ -47,7 +47,9 @@
     <script src="/comments.js" defer></script>
     <script src="/app.js" defer></script>
     <script src="/app-shell.js" defer></script>
+    <script src="/redesign.js" defer></script>
     <noscript><style>.problem-area { display: none; }</style></noscript>
+      <link rel="stylesheet" href="/redesign.css">
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the problems</a>
@@ -85,7 +87,7 @@
             <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
             <div class="problem-stack">
               <div class="problem-card" id="problem-card" aria-busy="true">
-                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="hot-badge" id="hot-badge" hidden>Gaining momentum</span><span class="card-label">Business problem</span></div>
+                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="hot-badge" id="hot-badge" hidden>Gaining momentum</span><span class="ticket-id" id="ticket-id" aria-hidden="true"></span><span class="card-label ticket-status">Open · nobody’s on it</span></div>
                 <div class="problem-copy" aria-live="polite" aria-atomic="true">
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
@@ -168,6 +170,21 @@
               <button class="secondary-button" id="show-top-problem" type="button" hidden>See the top-voted problem</button>
             </aside>
           </section>
+          <aside class="side-panel" aria-label="More on Someone Should Fix This">
+            <section class="side-block" id="side-what">
+              <h2>What is this?</h2>
+              <p>Real problems people actually have, one at a time. Tap “I’d pay for a fix” if you would, and find one worth building.</p>
+            </section>
+            <section class="side-block" id="side-streak" hidden>
+              <h2>Your streak</h2>
+              <p class="side-streak-count" id="side-streak-count"></p>
+            </section>
+            <section class="side-block">
+              <h2>Top today</h2>
+              <ol class="side-top" id="side-top"><li class="side-top-status">Loading…</li></ol>
+              <a class="side-more" href="#top-problems">See all top problems <span aria-hidden="true">↗</span></a>
+            </section>
+          </aside>
 
         </div>
 
