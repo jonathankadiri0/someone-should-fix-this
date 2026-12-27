@@ -93,6 +93,14 @@
       "destination": "/api/reactions?_engagement=comments"
     },
     {
+      "source": "/api/follows",
+      "destination": "/api/reactions?_engagement=follows"
+    },
+    {
+      "source": "/api/builds",
+      "destination": "/api/reactions?_engagement=builds"
+    },
+    {
       "source": "/p/:id",
       "destination": "/api/share?id=:id"
     },

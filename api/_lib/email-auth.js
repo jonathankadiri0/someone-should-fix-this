@@ -6,12 +6,16 @@ const auth = require("./auth");
 const signupCard = require("./signup-card");
 const resend = require("./resend");
 const emailStore = require("./email-store");
+const follows = require("./follows");
+const funnel = require("./funnel");
+const { BROWSER_ID } = require("./engagement");
 const { allowMethods, checkMutation, clientIp, fail, readJsonOrFail, send } = require("./http");
 const { origin, safeReturn, withAuthError, redirect } = require("./oauth");
 
 const TOKEN_SECONDS = 15 * 60;
 const RATE_WINDOW_SECONDS = 60 * 60;
 const SUBJECT = "Your sign-in link for Someone Should Fix This";
+const FOLLOW_SUBJECT = "Confirm: tell me when someone fixes this";
 const CALLBACK_PATH = "/api/auth/email/callback";
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CANONICAL_HOST = "www.someoneshouldfix.com";
@@ -40,8 +44,17 @@ function emailOrigin(req) {
   return `https://${CANONICAL_HOST}`;
 }
 
-async function deliver(email, token, linkOrigin) {
+async function deliver(email, token, linkOrigin, fixAlerts) {
   const link = `${linkOrigin}${CALLBACK_PATH}?token=${token}`;
+  if (fixAlerts) {
+    return resend.sendEmail({
+      from: process.env.AUTH_EMAIL_FROM,
+      to: [email],
+      subject: FOLLOW_SUBJECT,
+      html: `<h1>One tap and you’re set</h1><p>Confirm your email and we’ll tell you when someone builds a fix for the problems you’d pay for. It also signs you in, so your reactions and streak are saved.</p><p><a style="display:inline-block;border-radius:8px;padding:12px 20px;background:#5b21b6;color:white;text-decoration:none" href="${link}">Confirm and sign in</a></p><p>This link expires in 15 minutes and can only be used once. If you didn’t ask for this, you can ignore this email.</p>`,
+      text: `${FOLLOW_SUBJECT}\n\nWe’ll tell you when someone builds a fix for the problems you’d pay for. Confirm and sign in: ${link}\n\nThis link expires in 15 minutes and can only be used once. If you didn’t ask for this, you can ignore this email.`
+    });
+  }
   await resend.sendEmail({
     from: process.env.AUTH_EMAIL_FROM,
     to: [email],
@@ -59,6 +72,8 @@ async function requestLink(req, res) {
   if (!email) return fail(res, 400, "invalid_email");
   const weeklyOptIn = body.weeklyOptIn === true;
   const timezone = emailStore.validTimezone(body.timezone) ? body.timezone : null;
+  const fixAlerts = body.fixAlerts === true;
+  const followIds = fixAlerts ? follows.cleanIds(body.followIds) : [];
 
   const subject = sha256(email);
   if (await store.underLimit(`auth:email:ip:${clientIp(req)}`, 20, RATE_WINDOW_SECONDS) &&
@@ -67,11 +82,16 @@ async function requestLink(req, res) {
     await store.redis("SET", `auth:email:token:${sha256(token)}`, JSON.stringify({
       subject,
       returnTo: safeReturn(body.return),
-      ...(weeklyOptIn ? { email, weeklyOptIn: true } : {}),
+      ...(weeklyOptIn || fixAlerts ? { email } : {}),
+      ...(weeklyOptIn ? { weeklyOptIn: true } : {}),
+      ...(fixAlerts ? { fixAlerts: true, followIds } : {}),
       ...(timezone ? { timezone } : {})
     }), "EX", TOKEN_SECONDS);
     try {
-      await deliver(email, token, emailOrigin(req));
+      await deliver(email, token, emailOrigin(req), fixAlerts);
+      if (fixAlerts && typeof body.browserId === "string" && BROWSER_ID.test(body.browserId)) {
+        await funnel.track(["ask_email"], body.browserId.toLowerCase());
+      }
     } catch {
       console.error("Email sign-in: delivery failed");
     }
@@ -156,7 +176,7 @@ async function finish(req, res, query) {
     return current
   `, 1, `auth:email:token:${sha256(token)}`);
   if (!stored) return invalid();
-  const { subject, returnTo, email, weeklyOptIn, timezone } = JSON.parse(stored);
+  const { subject, returnTo, email, weeklyOptIn, timezone, fixAlerts, followIds } = JSON.parse(stored);
   const userId = await auth.upsertUser({ provider: "email", subject });
   if (timezone) {
     try { await emailStore.saveUserTimezone(userId, timezone); } catch {}
@@ -172,6 +192,15 @@ async function finish(req, res, query) {
         consentGivenAt: new Date().toISOString()
       });
     } catch {}
+  }
+  if (fixAlerts && email) {
+    try {
+      // The link proves the address, so there is no second confirmation email.
+      const subscriber = await emailStore.upsertSubscriber({ email, userId, confirmed: true, timezone,
+        consentGivenAt: new Date().toISOString() });
+      await follows.follow(subscriber.id, follows.cleanIds(followIds));
+      await funnel.track(["followed"], userId);
+    } catch (error) { console.error("Fix alerts could not be saved", error.message); }
   }
   await auth.startSession(res, userId);
   redirect(res, await signupCard.completed(safeReturn(returnTo), "email"));

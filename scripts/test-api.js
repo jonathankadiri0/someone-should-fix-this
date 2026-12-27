@@ -1404,6 +1404,88 @@ async function main() {
   assert.ok(meNow);
   console.log("Email retention system checks passed (double opt-in, prefs, weekly digest, streak cron, unsubscribe, webhooks, stats).");
 
+  // Fix alerts: ask by email, builder adds a link, owner approves, followers hear about it once.
+  {
+    const oldKey = process.env.STATS_KEY;
+    process.env.RESEND_API_KEY = "resend-test";
+    process.env.AUTH_EMAIL_FROM = "Test <test@example.test>";
+    const key = `key=${encodeURIComponent(oldKey)}`;
+    const visitorId = "c0ffee00-0000-4000-8000-0000000000fa";
+    const ip = (value) => ({ "x-forwarded-for": value });
+    const signInByEmail = async (body, value) => {
+      sentEmail.length = 0;
+      assert.equal((await call("POST", "/api/auth/email", body, ip(value))).status, 202);
+      const token = sentEmail[0].html.match(/token=([A-Za-z0-9_-]{43})/)[1];
+      const done = await fetch(`${base}/api/auth/email/callback`, { method: "POST", redirect: "manual",
+        headers: { origin: base, "content-type": "application/x-www-form-urlencoded" }, body: `token=${token}` });
+      return { mail: sentEmail[0], location: done.headers.get("location"),
+        cookie: done.headers.get("set-cookie").split(";")[0] };
+    };
+    const follower = await signInByEmail({ email: "follower@example.test", return: `/?following=${seed.id}`,
+      fixAlerts: true, followIds: [seed.id, "nonsense"], browserId: visitorId }, "fix-1");
+    assert.match(follower.mail.subject, /tell me when someone fixes this/);
+    assert.equal(follower.location, `/?following=${seed.id}`);
+    const prefs = await (await fetch(`${base}/api/subscribers`, { headers: { cookie: follower.cookie } })).json();
+    assert.equal(prefs.fixAlerts, true);
+    assert.equal(prefs.subscribedWeekly, false, "asking about a fix never signs anyone up for the digest");
+
+    const as = (cookie, method, path, body) => fetch(base + path, { method,
+      headers: { cookie, origin: base, "content-type": "application/json" }, body: JSON.stringify(body) });
+    assert.equal((await as("", "POST", "/api/follows", { problemIds: [seed.id] })).status, 401);
+    assert.equal((await as("", "POST", "/api/builds", { problemId: seed.id, link: "fix.example" })).status, 401);
+
+    const builder = await signInByEmail({ email: "builder@example.test", return: "/" }, "fix-2");
+    assert.equal((await as(builder.cookie, "POST", "/api/follows", { problemIds: [seed.id] })).status, 400,
+      "an account without an address is asked for one");
+    sentEmail.length = 0;
+    const waiting = await as(builder.cookie, "POST", "/api/follows", { problemIds: [seed.id], email: "builder@example.test" });
+    assert.equal(waiting.status, 202);
+    const confirmPath = sentEmail[0].html.match(/\/api\/email\/confirm\?token=fix_[A-Za-z0-9_-]+/)[0];
+    for (const link of ["javascript:alert(1)", "https://user:pass@fix.example/", "http://127.0.0.1/", "localhost", ""]) {
+      assert.equal((await as(builder.cookie, "POST", "/api/builds", { problemId: seed.id, link })).status, 400, link);
+    }
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await as(builder.cookie, "POST", "/api/builds", { problemId: seed.id, link: "fix.example/app" })).status, 202);
+    }
+    const counts = async () => (await call("GET", `/api/reactions?ids=${seed.id}`)).body;
+    assert.equal((await counts()).building, undefined, "nothing shows before the owner approves");
+    assert.equal((await call("GET", "/api/builds?key=wrong")).status, 401);
+    let { builds } = (await call("GET", `/api/builds?${key}`)).body;
+    assert.equal(builds.length, 1, "adding the same link twice is one review");
+    assert.equal(builds[0].link, "https://fix.example/app");
+    assert.equal(builds[0].followers, 1, "unconfirmed addresses and the builder don't count");
+    assert.equal((await call("PATCH", "/api/builds?key=wrong", { id: builds[0].id, action: "approve" })).status, 401);
+    sentEmail.length = 0;
+    const approve = () => call("PATCH", `/api/builds?${key}`, { id: builds[0].id, action: "approve" });
+    assert.deepEqual((await approve()).body, { status: "live", sent: 1, left: 0 });
+    assert.deepEqual((await approve()).body, { status: "live", sent: 0, left: 0 });
+    assert.deepEqual(sentEmail.map(({ to }) => to), [["follower@example.test"]]);
+    assert.match(sentEmail[0].html, /https:\/\/fix\.example\/app/);
+    assert.deepEqual((await counts()).building, { [seed.id]: { count: 1, link: "https://fix.example/app" } });
+    assert.equal((await call("GET", `/api/builds?${key}`)).body.builds.length, 0);
+
+    // Confirming keeps the digest off; one-click unsubscribe stops the next alert.
+    const confirmPage = await (await fetch(base + confirmPath)).text();
+    assert.match(confirmPage, /You're all set/);
+    const mine = await (await fetch(`${base}/api/subscribers`, { headers: { cookie: builder.cookie } })).json();
+    assert.deepEqual([mine.fixAlerts, mine.subscribedWeekly], [true, false]);
+    const unsubscribe = sentEmail[0].headers["List-Unsubscribe"].slice(1, -1);
+    await fetch(base + new URL(unsubscribe).pathname + new URL(unsubscribe).search, { method: "POST", body: "List-Unsubscribe=One-Click",
+      headers: { "content-type": "application/x-www-form-urlencoded" } });
+    assert.equal((await as(builder.cookie, "POST", "/api/builds", { problemId: seed.id, link: "https://second.example" })).status, 202);
+    ({ builds } = (await call("GET", `/api/builds?${key}`)).body);
+    assert.equal(builds[0].followers, 0);
+
+    const before = (await call("GET", `/api/stats?${key}`)).body.funnel.today;
+    const visit = (seen) => call("POST", "/api/activity", { browserId: visitorId, visitOnly: true, seen }, ip("fix-3"));
+    for (const seen of [1, 9, 9]) assert.equal((await visit(seen)).status, 204);
+    assert.equal((await call("POST", "/api/activity?mode=ask", { browserId: visitorId }, ip("fix-3"))).status, 204);
+    const after = (await call("GET", `/api/stats?${key}`)).body.funnel;
+    assert.deepEqual(["seen1", "seen8", "seen15", "ask"].map((step) => after.today[step] - before[step]), [1, 1, 0, 1]);
+    assert.ok(after.week.ask_email >= 1 && after.week.followed >= 2 && after.week.built >= 1);
+    console.log("Fix alert checks passed (ask, confirm, builder link, owner approval, one email each, unsubscribe, funnel).");
+  }
+
   console.log("All API checks passed.");
   server.close();
 }

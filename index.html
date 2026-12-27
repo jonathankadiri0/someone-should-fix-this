@@ -87,20 +87,45 @@
                 <div class="problem-copy" aria-live="polite" aria-atomic="true">
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
-                <div class="card-bottom"><span class="problem-score" id="problem-score" title="Points come from reactions and slowly fade, so newer problems can rise">— pts</span></div>
+                <div class="card-bottom"><span class="problem-score" id="problem-score" title="Points come from reactions and slowly fade, so newer problems can rise">— pts</span><a class="build-link" id="build-link" target="_blank" rel="noopener noreferrer nofollow ugc" hidden>Being built <span aria-hidden="true">↗</span></a><button class="build-button" id="build-button" type="button" hidden>I’m building this</button></div>
+                <section class="signup-card-content ask-card" id="follow-card" aria-labelledby="follow-card-title" hidden>
+                  <p class="ask-problem" id="follow-card-problem"></p>
+                  <h2 id="follow-card-title" tabindex="-1">Want to know when someone fixes this?</h2>
+                  <form class="signup-card-email" id="follow-form">
+                    <label class="sr-only" for="follow-email">Your email address</label>
+                    <input id="follow-email" type="email" autocomplete="email" placeholder="Your email" maxlength="254" required>
+                    <button class="ask-submit" id="follow-submit" type="submit">Tell me</button>
+                  </form>
+                  <p class="signup-card-status" id="follow-status" role="status"></p>
+                  <p class="ask-note" id="follow-note">We only email you about a fix. This also makes your free account.</p>
+                  <button class="ask-dismiss" id="follow-dismiss" type="button">No thanks</button>
+                </section>
+                <section class="signup-card-content ask-card" id="build-card" aria-labelledby="build-card-title" hidden>
+                  <p class="ask-problem" id="build-card-problem"></p>
+                  <h2 id="build-card-title" tabindex="-1">Building a fix? Show it to people who want it.</h2>
+                  <form class="signup-card-email" id="build-form">
+                    <label class="sr-only" for="build-url">Link to what you’re building</label>
+                    <input id="build-url" type="text" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="yoursite.com" maxlength="300" required>
+                    <button class="ask-submit" id="build-submit" type="submit">Add link</button>
+                  </form>
+                  <p class="signup-card-status" id="build-status" role="status"></p>
+                  <p class="ask-note">We check every link first. Then it goes on this card and we email the people waiting for a fix.</p>
+                  <button class="ask-dismiss" id="build-dismiss" type="button">Not now</button>
+                </section>
                 <section class="signup-card-content" id="signup-card" aria-labelledby="signup-card-title" hidden>
-                  <span class="card-label">Save your progress</span>
                   <h2 id="signup-card-title" tabindex="-1"></h2>
-                  <p>Sign in to keep your streak, reactions and spot count.</p>
+                  <p id="signup-card-copy"></p>
                   <div class="signup-card-options">
-                    <button class="provider-button" id="card-google" type="button" hidden>Continue with Google</button>
-                    <button class="provider-button" id="card-github" type="button" hidden>Continue with GitHub</button>
                     <form class="signup-card-email" id="card-email" hidden>
                       <label class="sr-only" for="card-email-input">Email for the sign-in link</label>
-                      <input id="card-email-input" type="email" autocomplete="email" placeholder="Email address" maxlength="254" required>
-                      <button class="provider-button" type="submit">Email me a link</button>
+                      <input id="card-email-input" type="email" autocomplete="email" placeholder="Your email" maxlength="254" required>
+                      <button class="ask-submit" type="submit">Tell me</button>
                       <label class="email-optin-label"><input type="checkbox" id="card-weekly-optin"> Send me the weekly problems</label>
                     </form>
+                    <div class="signup-card-providers">
+                      <button class="provider-button" id="card-google" type="button" hidden>Use Google</button>
+                      <button class="provider-button" id="card-github" type="button" hidden>Use GitHub</button>
+                    </div>
                   </div>
                   <p class="signup-card-status" id="signup-card-status" role="status"></p>
                 </section>

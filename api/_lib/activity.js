@@ -7,6 +7,7 @@ const { day, BROWSER_ID } = require("./engagement");
 const auth = require("./auth");
 const data = require("./supabase-data");
 const signupCard = require("./signup-card");
+const funnel = require("./funnel");
 const { summarizeProgress } = require("../../activity-progress");
 
 const WINDOW_SECONDS = 600;
@@ -173,7 +174,12 @@ async function handle(req, res) {
     }
     return send(res, 200, summary);
   }
-  const { problemId, problemIds, visitOnly } = body;
+  if (mode === "ask") {
+    if (!(await store.underLimit(`activity:${clientIp(req)}`, PER_WINDOW, WINDOW_SECONDS))) return fail(res, 429, "rate_limited");
+    await funnel.track(["ask"], browserId.toLowerCase());
+    return send(res, 204);
+  }
+  const { problemId, problemIds, visitOnly, seen } = body;
   if (problemId !== undefined && (typeof problemId !== "string" || !ID_PATTERN.test(problemId))) {
     return fail(res, 400, "invalid_problem_id");
   }
@@ -190,6 +196,9 @@ async function handle(req, res) {
   const result = await store.redis("EVAL", CHECK_IN, 8, key, daily, total, STATS_BROWSERS, `${STATS_ACTIVE}${today}`,
     STATS_LIVE, STATS_COUNTRIES, `${STATS_COUNTRIES_DAY}${today}`,
     today, visitOnly === true ? "visit" : "", RETENTION, DAILY_RETENTION, Date.now(), country(req), browserId.toLowerCase(), LIVE_MS, ...ids);
+  // The site keeps progress locally, so a check-in says how many cards this visit has shown.
+  const depth = visitOnly === true ? (Number.isInteger(seen) && seen > 0 ? seen : 0) : result[2];
+  await funnel.track(funnel.depthSteps(depth), browserId.toLowerCase());
   if (visitOnly === true) return send(res, 204);
   send(res, 200, activity(result));
 };

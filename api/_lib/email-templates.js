@@ -366,8 +366,69 @@ function brandedPage({ title, bodyHtml }) {
   return { html, csp };
 }
 
-function renderConfirmPage({ ok, alreadyConfirmed, unsubscribeUrl }) {
-  const bodyHtml = ok ? `
+function button(href, label) {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+      <tr>
+        <td class="em-btn-bg" style="border-radius:999px;background:#5b21b6;">
+          <a class="em-btn-link" href="${escapeHtml(href)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">${escapeHtml(label)}</a>
+        </td>
+      </tr>
+    </table>`;
+}
+
+function preferencesFooter(origin, unsubscribeUrl) {
+  return `
+    Sent by <a class="em-link" href="${escapeHtml(origin)}" style="color:#5b21b6;text-decoration:none;font-weight:600;">Someone Should Fix This</a>.<br>
+    <a class="em-link" href="${escapeHtml(unsubscribeUrl)}" style="color:#5b21b6;text-decoration:underline;">Unsubscribe or manage email preferences</a>`;
+}
+
+function renderFollowConfirmEmail({ origin, confirmUrl, unsubscribeUrl }) {
+  const subject = "Confirm: tell me when someone fixes this";
+  const html = emailShell({
+    preheader: "One tap and we'll tell you when someone builds a fix.",
+    eyebrow: "Someone Should Fix This",
+    heading: "One tap and you're set",
+    bodyHtml: `
+    <p class="em-ink" style="margin:0 0 24px;font-size:16px;line-height:1.55;color:#1c1530;">
+      Confirm your email and we'll tell you when someone builds a fix for the problems you'd pay for.
+    </p>
+    ${button(confirmUrl, "Confirm my email")}
+    <p class="em-subtle" style="margin:0;font-size:13px;line-height:1.5;color:#6b6480;">Didn't ask for this? Ignore this email and we won't write again.</p>`,
+    footerHtml: preferencesFooter(origin, unsubscribeUrl)
+  });
+  const text = [subject, "", "We'll tell you when someone builds a fix for the problems you'd pay for. Confirm your email:", confirmUrl,
+    "", "Didn't ask for this? Ignore this email and we won't write again."].join("\n");
+  return { subject, html, text };
+}
+
+function renderFixAlertEmail({ origin, problem, link, unsubscribeUrl }) {
+  const subject = "Someone is building a fix for a problem you'd pay for";
+  const host = new URL(link).hostname.replace(/^www\./, "");
+  const html = emailShell({
+    preheader: problem.text,
+    eyebrow: "You asked us to tell you",
+    heading: "Someone is building a fix.",
+    bodyHtml: `
+    <p class="em-muted" style="margin:0 0 8px;font-size:14px;line-height:1.55;color:#554c6e;">You said you'd pay to fix this:</p>
+    <p class="em-ink" style="margin:0 0 24px;font-size:20px;font-weight:700;line-height:1.35;color:#1c1530;">${escapeHtml(problem.text)}</p>
+    ${button(link, `See it at ${host}`)}
+    <p class="em-subtle" style="margin:0;font-size:13px;line-height:1.5;color:#6b6480;">This is made by an independent builder, not by us, so check it out before you pay for anything.</p>`,
+    footerHtml: preferencesFooter(origin, unsubscribeUrl)
+  });
+  const text = ["Someone is building a fix for a problem you said you'd pay for:", "", problem.text, "", `See it: ${link}`, "",
+    "This is made by an independent builder, not by us, so check it out before you pay for anything.", "",
+    `Unsubscribe or manage email preferences: ${unsubscribeUrl}`].join("\n");
+  return { subject, html, text };
+}
+
+function renderConfirmPage({ ok, alreadyConfirmed, unsubscribeUrl, fixAlerts }) {
+  const bodyHtml = ok && fixAlerts ? `
+    <h1>You're all set</h1>
+    <p>We'll email you when someone builds a fix for the problems you'd pay for.</p>
+    <div class="actions">
+      <a class="btn" href="/">Back to the shuffle</a>
+      <a class="btn secondary" href="${escapeHtml(unsubscribeUrl)}">Manage email preferences</a>
+    </div>` : ok ? `
     <h1>${alreadyConfirmed ? "You're already subscribed" : "You're subscribed!"}</h1>
     <p>Every Monday morning we'll send you the 5 hottest real-world business problems spotted on Someone Should Fix This.</p>
     <div class="actions">
@@ -380,7 +441,7 @@ function renderConfirmPage({ ok, alreadyConfirmed, unsubscribeUrl }) {
   return brandedPage({ title: "Email confirmation", bodyHtml });
 }
 
-function renderUnsubscribePage({ subscriber, token, saved, unsubscribedAll, error }) {
+function renderUnsubscribePage({ subscriber, token, saved, unsubscribedAll, error, fixAlerts }) {
   if (!subscriber) {
     return brandedPage({
       title: "Email preferences",
@@ -401,6 +462,10 @@ function renderUnsubscribePage({ subscriber, token, saved, unsubscribedAll, erro
     ${notice}
     <form method="post" action="/api/email/unsubscribe?token=${encodeURIComponent(token)}">
       <div class="pref-row">
+        <input id="pref-fix" type="checkbox" name="fix" value="1"${fixAlerts ? " checked" : ""}>
+        <label for="pref-fix">Fix alerts<small>When someone builds a fix for a problem you'd pay for.</small></label>
+      </div>
+      <div class="pref-row">
         <input id="pref-weekly" type="checkbox" name="weekly" value="1"${subscriber.subscribedWeekly ? " checked" : ""}>
         <label for="pref-weekly">Problem of the Week<small>Top 5 problems every Monday morning.</small></label>
       </div>
@@ -420,6 +485,8 @@ module.exports = {
   escapeHtml,
   withUtm,
   renderConfirmEmail,
+  renderFollowConfirmEmail,
+  renderFixAlertEmail,
   renderWeeklyDigestEmail,
   renderStreakReminderEmail,
   renderConfirmPage,
