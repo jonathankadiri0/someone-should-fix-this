@@ -145,6 +145,11 @@ function createEngagement({ request, showProblem, onPreload, activity }) {
       button.setAttribute("aria-label", `${label}${voted ? ", saved" : ""}`);
     }
     byId("repost-count").textContent = "";
+    // The card says how many people would pay; "New" until someone does.
+    const wouldPay = counts ? counts.like + (client.pending(current.id, "like") ? 1 : 0) : null;
+    const demand = byId("demand-badge");
+    demand.hidden = wouldPay === null;
+    demand.textContent = wouldPay ? `${compact(wouldPay)} would pay` : "New";
     const score = counts?.score;
     byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
     shareButton.setAttribute("aria-label", `Share this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "share" : "shares"}` : ""}`);
