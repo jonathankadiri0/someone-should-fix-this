@@ -65,9 +65,7 @@
       </header>
       <main class="main-content" id="main">
         <section class="intro" aria-labelledby="intro-title">
-          <p class="eyebrow">Business problems. Fresh perspectives.</p>
-          <h1 id="intro-title">A little problem.<br>A <span class="highlight">big possibility</span>.</h1>
-          <p class="intro-description">Real business problems, one at a time.<br> Find the one that makes you think, <strong>“I could fix that.”</strong></p>
+          <h1 id="intro-title">A little problem. A <span class="highlight">big possibility</span>.</h1>
         </section>
 
         <div class="discovery-toolbar">
@@ -81,15 +79,15 @@
 
         <div class="workspace" id="discover-view">
           <section class="problem-area" aria-labelledby="shuffle-title">
-            <div class="section-heading"><h2 id="shuffle-title"><span class="status-dot" aria-hidden="true"></span> The problem shuffle</h2><span>One at a time. All worth a thought.</span></div>
+            <h2 class="sr-only" id="shuffle-title">The problem shuffle</h2>
             <span class="sr-only" id="feed-message" role="status" aria-live="polite"></span>
             <div class="problem-stack">
               <div class="problem-card" id="problem-card" aria-busy="true">
-                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="hot-badge" id="hot-badge" hidden>Gaining momentum</span><span class="card-label">Business problem</span></div>
+                <div class="card-top"><p class="problem-source" id="problem-source" hidden>Added by a reader</p><span class="hot-badge" id="hot-badge" hidden>Gaining momentum</span><span class="demand-badge" id="demand-badge" hidden></span></div>
                 <div class="problem-copy" aria-live="polite" aria-atomic="true">
                   <p class="problem-statement is-status" id="problem">Finding a little food for thought…</p>
                 </div>
-                <div class="card-bottom"><span class="problem-score" id="problem-score" title="Points come from reactions and slowly fade, so newer problems can rise">— pts</span><a href="#top-problems" class="card-ranking-link">See what’s rising <span aria-hidden="true">↗</span></a></div>
+                <div class="card-bottom"><span class="problem-score" id="problem-score" title="Points come from reactions and slowly fade, so newer problems can rise">— pts</span></div>
                 <section class="signup-card-content" id="signup-card" aria-labelledby="signup-card-title" hidden>
                   <span class="card-label">Save your progress</span>
                   <h2 id="signup-card-title" tabindex="-1"></h2>
@@ -140,7 +138,7 @@
             <p class="engagement-message" id="engagement-message" role="status"></p>
             <div class="navigation">
               <p class="hint"><span class="desktop-hint"><kbd>Space</kbd> for another <span class="hint-divider">·</span> <kbd>←</kbd> to go back</span><span class="touch-hint">Swipe for a fresh perspective <span aria-hidden="true">↔</span></span></p>
-              <div class="navigation-actions"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">↗</span></button></div>
+              <div class="navigation-actions"><button class="back-button" id="back-button" type="button" aria-label="Previous problem" disabled>←</button><button class="next-button" id="next-button" type="button" disabled>Another one <span aria-hidden="true">→</span></button></div>
             </div>
             <div class="share-panel" id="share-panel" hidden>
               <div class="share-story">

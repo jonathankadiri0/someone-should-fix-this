@@ -15,6 +15,8 @@
   --hero-ink: #6450a5;
   --hero-on-bg: #1d1a24;
   --hero-on-ink: #fff;
+  --next-bg: #35256b;
+  --next-hover: #2b1d5a;
   --peek-1: #8b79c4;
   --peek-2: #a99bd6;
   --tab-bg: rgba(36, 22, 74, .32);
@@ -38,6 +40,8 @@
   --hero-ink: #1c1724;
   --hero-on-bg: #fff;
   --hero-on-ink: #1c1724;
+  --next-bg: #6450a5;
+  --next-hover: #7460b6;
   --peek-1: #3d3060;
   --peek-2: #4a3a74;
   --tab-bg: rgba(12, 8, 22, .5);
@@ -62,17 +66,15 @@ body { background: var(--stage); color: var(--stage-ink); transition: background
 .site-header .text-button:hover { color: var(--stage-ink); }
 
 /* Intro and view tabs (desktop) */
-.eyebrow, .intro-description { color: var(--stage-muted); }
-.intro h1, .intro-description strong { color: var(--stage-ink); }
+.intro h1 { color: var(--stage-ink); font-size: clamp(30px, 3.4vw, 40px); letter-spacing: -1.4px; }
 .highlight { color: var(--stage-highlight); }
-.discovery-toolbar { border-bottom: 0; }
+.main-content { padding-top: 12px; }
+.discovery-toolbar { margin-top: 18px; padding-bottom: 0; border-bottom: 0; }
+.discovery-toolbar + .workspace { margin-top: 16px; }
 .view-navigation a { color: var(--stage-muted); }
 .view-navigation a:hover { color: var(--stage-ink); background: var(--stage-chip); }
 .view-navigation a[aria-current="page"] { color: var(--hero-ink); background: var(--hero-bg); }
 .streak-badge { min-height: 32px; padding: 0 12px; border-radius: 999px; color: var(--stage-ink); background: var(--stage-chip); }
-.section-heading h2 { color: var(--stage-ink); }
-.section-heading > span { color: var(--stage-muted); }
-.status-dot { background: var(--stage-highlight); }
 
 /* The card, with two purple cards peeking out underneath */
 .problem-stack::before, .problem-stack::after { content: ""; position: absolute; top: 40%; border: 0; }
@@ -115,8 +117,15 @@ body { background: var(--stage); color: var(--stage-ink); transition: background
 kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(--stage-chip); }
 .problem-area .back-button { border: 2px solid var(--stage-ring); border-radius: 999px; color: var(--stage-ink); background: transparent; }
 .problem-area .back-button:hover:not(:disabled) { background: var(--stage-chip); }
-.problem-area .navigation .next-button { border: 0; border-radius: 999px; color: var(--stage-ink); background: var(--stage-chip); }
-.problem-area .navigation .next-button:hover:not(:disabled) { background: var(--stage-chip-hover); }
+.problem-area .navigation .next-button { border: 0; border-radius: 999px; color: #fff; background: var(--next-bg); font-size: 14px; font-weight: 700; }
+.problem-area .navigation .next-button:hover:not(:disabled) { background: var(--next-hover); }
+
+/* Buttons give a little when pressed */
+@media (prefers-reduced-motion: no-preference) {
+  .add-button:active, .theme-toggle:active, .tab-bar a:active, .provider-button:active,
+  .reaction-button:active:not(:disabled), .share-button:active:not(:disabled),
+  .problem-area .back-button:active:not(:disabled), .problem-area .navigation .next-button:active:not(:disabled) { transform: scale(.95); }
+}
 
 /* Panels and other screens sit on a card of their own */
 .share-panel, .milestone { border: 0; border-radius: 22px; color: var(--ink); }
@@ -159,7 +168,7 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   .tab-bar a[aria-current="page"] { color: var(--tab-active); font-weight: 700; }
   .tab-bar svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .page-shell { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
-  .view-navigation, .section-heading { display: none; }
+  .view-navigation { display: none; }
   .discovery-toolbar { justify-content: flex-end; margin-top: 0; padding-bottom: 0; }
   .discovery-toolbar:has(.streak-badge[hidden]) { display: none; }
   .intro, .site-footer { display: none; }
@@ -171,10 +180,14 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   .site-header { min-height: 68px; padding: 10px 0; }
   .add-button { padding: 0 14px; }
   /* Fill the space between the header and the buttons, so everything fits above the tab bar. */
-  .problem-card { --card-min-height: clamp(250px, calc(100svh - 350px - env(safe-area-inset-bottom)), 470px); --card-extra-height: 54px; gap: 16px; border-radius: 26px; }
+  .problem-card { --card-min-height: clamp(250px, calc(100svh - 350px - env(safe-area-inset-bottom)), 560px); --card-extra-height: 54px; gap: 16px; border-radius: 26px; }
   .problem-statement { font-size: clamp(25px, 7.4vw, 31px); line-height: 1.12; letter-spacing: -.8px; }
   .engagement-actions { margin-top: 22px; }
   .navigation { margin-top: 14px; }
+  .problem-area .navigation .next-button { flex: 1; gap: 12px; }
+  /* Keep "Another one" clear of the tab bar when a reaction message appears. */
+  .engagement-message:not(:empty) { margin-top: 4px; }
+  .engagement-message:not(:empty) + .navigation { margin-top: 8px; }
   .hint { display: none; }
   .reaction-button, .share-button { min-height: 56px; }
   .same-button .action-label, .share-button .action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
