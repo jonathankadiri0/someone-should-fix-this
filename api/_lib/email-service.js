@@ -11,7 +11,6 @@ const resend = require("./resend");
 const emailStore = require("./email-store");
 const templates = require("./email-templates");
 const follows = require("./follows");
-const funnel = require("./funnel");
 const { siteOrigin: requestOrigin } = require("./site-origin");
 const { summarizeProgress } = require("../../activity-progress");
 
@@ -357,7 +356,6 @@ async function handleConfirm(req, res) {
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
   const token = new URL(req.url, "http://x").searchParams.get("token") || "";
   const result = await emailStore.confirmSubscriberByToken(token);
-  if (result.ok && token.startsWith("fix_") && result.subscriber.userId) await funnel.track(["followed"], result.subscriber.userId);
   const origin = requestOrigin(req);
   const unsubscribeUrl = result.subscriber
     ? `${origin}/api/email/unsubscribe?token=${encodeURIComponent(result.subscriber.unsubscribeToken)}`
@@ -365,8 +363,7 @@ async function handleConfirm(req, res) {
   sendHtml(res, result.ok ? 200 : 400, templates.renderConfirmPage({
     ok: result.ok,
     alreadyConfirmed: result.alreadyConfirmed,
-    unsubscribeUrl,
-    fixAlerts: token.startsWith("fix_")
+    unsubscribeUrl
   }));
 }
 

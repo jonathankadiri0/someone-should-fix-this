@@ -100,7 +100,8 @@ body { background: var(--stage); color: var(--stage-ink); transition: background
 /* Questions that take over the card: tell me when it's fixed, and add what you're building */
 .problem-card.is-asking > :not(.ask-card) { visibility: hidden; }
 .ask-card { gap: 12px; }
-.ask-card .ask-problem { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.ask-card .ask-problem { flex: none; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 14px; line-height: 1.4; }
+@media (max-height: 700px) { .ask-card .ask-problem { -webkit-line-clamp: 1; } }
 .signup-card-email .ask-submit { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; color: #fff; background: var(--next-bg); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .signup-card-email .ask-submit:hover:not(:disabled) { background: var(--next-hover); }
 .signup-card-email .ask-submit:disabled { opacity: .6; }

@@ -1,14 +1,10 @@
 "use strict";
 
-const crypto = require("node:crypto");
-const { send, fail, allowMethods, checkMutation, readJsonOrFail, clientIp } = require("./http");
+const { send, fail, allowMethods, checkMutation, readJsonOrFail } = require("./http");
 const store = require("./store");
 const auth = require("./auth");
-const resend = require("./resend");
 const emailStore = require("./email-store");
-const templates = require("./email-templates");
 const funnel = require("./funnel");
-const { siteOrigin } = require("./site-origin");
 const { ID_PATTERN, findByIds } = require("./problems");
 
 // People who asked to hear when someone builds a fix. The email address itself stays in the
@@ -17,7 +13,6 @@ const ENABLED = "follow:enabled";
 const byProblem = (id) => `follow:problem:${id}`;
 const bySubscriber = (id) => `follow:sub:${id}`;
 const MAX_IDS = 50;
-const CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
 const WINDOW_SECONDS = 60 * 60;
 
 function cleanIds(value) {
@@ -51,8 +46,19 @@ async function setAlerts(subscriberId, enabled) {
 
 const followerIds = (problemId) => store.redis("SMEMBERS", byProblem(problemId)).then((ids) => ids || []);
 
-// Signed in: follow straight away, or confirm an address first when the account has none
-// (Google and GitHub never give us one).
+// Turns alerts on for an address the person has just proven is theirs (Google, or an emailed code).
+async function enable({ userId, email, timezone, problemIds }) {
+  try {
+    const existing = await emailStore.getSubscriberByUserId(userId);
+    const subscriber = existing?.confirmed ? existing : await emailStore.upsertSubscriber({
+      email, userId, confirmed: true, timezone, consentGivenAt: new Date().toISOString()
+    });
+    await follow(subscriber.id, cleanIds(problemIds));
+    await funnel.track(["followed"], userId);
+  } catch (error) { console.error("Fix alerts could not be saved", error.message); }
+}
+
+// Signed in with a confirmed address: follow or unfollow straight away.
 async function handle(req, res) {
   if (!allowMethods(req, res, ["POST", "DELETE"]) || !checkMutation(req, res)) return;
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
@@ -69,46 +75,10 @@ async function handle(req, res) {
     if (existing) await unfollow(existing.id, problemIds);
     return send(res, 200, { following: false });
   }
-  if (existing?.confirmed) {
-    await follow(existing.id, problemIds);
-    await funnel.track(["followed"], user.id);
-    return send(res, 200, { following: true });
-  }
-
-  const email = body.email === undefined ? null : emailStore.normalizeEmail(body.email);
-  if (body.email !== undefined && !email) return fail(res, 400, "invalid_email");
-  if (!email) return fail(res, 400, "email_required");
-  if (!resend.configured()) return fail(res, 503, "email_not_configured");
-  const byEmail = await emailStore.getSubscriberByEmail(email);
-  if (byEmail && byEmail.id !== existing?.id) return fail(res, 409, "email_in_use");
-  const emailHash = crypto.createHash("sha256").update(email).digest("hex");
-  if (!(await store.underLimit(`email:sub:ip:${clientIp(req)}`, 20, WINDOW_SECONDS))
-    || !(await store.underLimit(`email:acct:addr:${emailHash}`, 5, WINDOW_SECONDS))) {
-    return fail(res, 429, "rate_limited");
-  }
-  const confirmToken = `fix_${emailStore.makeToken()}`;
-  const pending = await emailStore.upsertSubscriber({
-    email,
-    userId: user.id,
-    confirmed: false,
-    confirmToken,
-    confirmExpiresAt: new Date(Date.now() + CONFIRM_TTL_MS).toISOString(),
-    timezone: emailStore.validTimezone(body.timezone) ? body.timezone : null
-  });
-  await follow(pending.id, problemIds);
-  const origin = siteOrigin(req);
-  const unsubscribeUrl = `${origin}/api/email/unsubscribe?token=${encodeURIComponent(pending.unsubscribeToken)}`;
-  const rendered = templates.renderFollowConfirmEmail({
-    origin, unsubscribeUrl,
-    confirmUrl: `${origin}/api/email/confirm?token=${encodeURIComponent(confirmToken)}`
-  });
-  try {
-    await resend.sendEmail({ to: [email], ...rendered });
-  } catch {
-    console.error("Fix alert confirmation: delivery failed");
-    return fail(res, 502, "email_failed");
-  }
-  send(res, 202, { following: false, pendingConfirmation: true });
+  if (!existing?.confirmed) return fail(res, 400, "email_required");
+  await follow(existing.id, problemIds);
+  await funnel.track(["followed"], user.id);
+  send(res, 200, { following: true });
 }
 
-module.exports = { handle, cleanIds, follow, alertsOn, setAlerts, followerIds };
+module.exports = { handle, enable, cleanIds, follow, alertsOn, setAlerts, followerIds };

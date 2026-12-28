@@ -346,13 +346,14 @@ async function main() {
     return { status: res.status, body: contentType?.startsWith("application/json") ? JSON.parse(text) : text || null,
       setCookie: session, cookies, location: res.headers.get("location"), headers: res.headers };
   }
-  async function googleSignIn(returnTo, code = "good-code") {
-    const start = await call("GET", `/api/auth/google?return=${encodeURIComponent(returnTo)}`);
+  async function googleSignIn(returnTo, code = "good-code", extra = "") {
+    const start = await call("GET", `/api/auth/google?return=${encodeURIComponent(returnTo)}${extra}`);
     assert.equal(start.status, 302);
     const authorize = new URL(start.location);
     assert.equal(authorize.origin + authorize.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
     assert.equal(authorize.searchParams.get("redirect_uri"), `${base}/api/auth/google/callback`);
     assert.equal(authorize.searchParams.get("code_challenge_method"), "S256");
+    assert.equal(authorize.searchParams.get("scope"), extra ? "openid email profile" : "openid profile");
     const stateCookie = start.cookies.find((c) => c.startsWith("ssft_oauth="));
     assert.match(stateCookie, /HttpOnly/);
     assert.match(stateCookie, /Path=\/api\/auth\/google/);
@@ -394,103 +395,74 @@ async function main() {
     assert.equal((await request("not-an-email")).status, 400);
     assert.equal((await call("GET", "/api/auth/email")).status, 405);
 
-    function receivedLink(message, expectedOrigin = base) {
+    function receivedCode(message) {
       assert.equal(message.from, process.env.AUTH_EMAIL_FROM);
-      assert.equal(message.subject, "Your sign-in link for Someone Should Fix This");
-      assert.match(message.html, /expires in 15 minutes/);
-      const [url] = message.text.match(/https?:\/\/\S+/);
-      const link = new URL(url);
-      assert.equal(link.origin + link.pathname, `${expectedOrigin}/api/auth/email/callback`);
-      const token = link.searchParams.get("token");
-      assert.equal(Buffer.from(token, "base64url").length, 32);
-      return { path: link.pathname + link.search, token, key: `auth:email:token:${sha256(token)}` };
+      assert.equal(message.subject, "Your sign-in code for Someone Should Fix This");
+      assert.match(message.html, /expires in 10 minutes/);
+      assert.doesNotMatch(message.html + message.text, /<a\b|<button\b|https?:|www\./i, "the code email carries no links");
+      const [, code] = message.text.match(/^([0-9]{6})$/m);
+      assert.ok(message.html.includes(`>${code}</p>`));
+      return code;
     }
-    const complete = (path, headers) => call("POST", "/api/auth/email/callback",
-      new URL(path, base).searchParams, { "content-type": "application/x-www-form-urlencoded", ...headers });
-    const checkInvalid = (response) => {
-      assert.equal(response.location, "/?auth_error=email_link_invalid");
-      assert.equal(response.setCookie, undefined);
+    const challengeOf = (response) => {
+      assert.equal(response.status, 202);
+      assert.deepEqual(Object.keys(response.body), ["challenge"]);
+      return response.body.challenge;
     };
+    const key = (challenge) => `auth:email:code:${sha256(challenge)}`;
+    const complete = (challenge, code, headers = {}) => call("POST", "/api/auth/email/callback", { challenge, code },
+      { "x-forwarded-for": `verify-${challenge}`, ...headers });
+    const checkInvalid = (response, error, details = {}) => {
+      assert.deepEqual([response.status, response.body, response.setCookie], [400, { error, ...details }, undefined]);
+    };
+    const wrong = (code) => code === "000000" ? "000001" : "000000";
+
     assert.equal(await store.redis("EXISTS", `user:${emailId}`), 0);
-    const newAccount = await request(`  ${emailAddress.toUpperCase()}  `, returnTo);
-    assert.deepEqual([newAccount.status, newAccount.body], [202, inbox]);
+    const challenge = challengeOf(await request(`  ${emailAddress.toUpperCase()}  `, returnTo));
     assert.deepEqual(sentEmail[0].to, [emailAddress]);
-    const link = receivedLink(sentEmail[0]);
-    assert.equal(await store.redis("EXISTS", `auth:email:token:${link.token}`), 0);
-    assert.deepEqual(JSON.parse(await store.redis("GET", link.key)), { subject, returnTo });
-    const ttl = await store.redis("TTL", link.key);
-    assert.ok(ttl >= 895 && ttl <= 900, `magic link TTL: ${ttl}`);
-    for (let i = 0; i < 2; i++) {
-      const confirmation = await call("GET", link.path, undefined, i ? { cookie: `ssft_session=${"A".repeat(43)}` } : {});
-      assert.equal(confirmation.status, 200);
-      assert.equal(confirmation.setCookie, undefined);
-      assert.match(confirmation.headers.get("content-type"), /^text\/html/);
-      assert.equal(confirmation.headers.get("cache-control"), "no-store");
-      assert.match(confirmation.headers.get("content-security-policy"), /frame-ancestors 'none'/);
-      assert.match(confirmation.body, /<form method="post" action="\/api\/auth\/email\/callback">/);
-      assert.ok(confirmation.body.includes(`name="token" value="${link.token}"`));
-      assert.match(confirmation.body, /<button [^>]*>Sign in<\/button>/);
-      assert.match(confirmation.body, /Only continue if you asked for this link\./);
-      assert.doesNotMatch(confirmation.body, /signs you out of your current account/);
-    }
-    assert.equal((await complete(link.path, { origin: "https://unrelated.test" })).status, 403);
-    assert.equal(await store.redis("EXISTS", link.key), 1, "GET and cross-origin POST must not consume the token");
-    assert.equal((await call("GET", "/api/auth/me")).body.user, null);
-    checkInvalid(await complete(`/api/auth/email/callback?token=${"A".repeat(43)}`));
-    const redemptions = await Promise.all([complete(link.path), complete(link.path)]);
+    const code = receivedCode(sentEmail[0]);
+    const record = JSON.parse(await store.redis("GET", key(challenge)));
+    assert.deepEqual(record, { subject, origin: base, returnTo, codeHash: record.codeHash, attempts: 0 });
+    assert.notEqual(record.codeHash, sha256(code), "a leaked store can't be brute-forced without the key");
+    const ttl = await store.redis("TTL", key(challenge));
+    assert.ok(ttl >= 595 && ttl <= 600, `email code TTL: ${ttl}`);
+    assert.equal((await call("GET", "/api/auth/email/callback")).status, 405);
+    assert.equal((await complete(challenge, code, { origin: "https://unrelated.test" })).status, 403);
+    for (const malformed of [123456, "01234a", " 012345", "012 345"]) checkInvalid(await complete(challenge, malformed), "invalid_email_code");
+    assert.deepEqual(JSON.parse(await store.redis("GET", key(challenge))), record);
+    checkInvalid(await complete("A".repeat(43), code), "email_code_expired");
+    checkInvalid(await complete(challenge, wrong(code)), "invalid_email_code", { attemptsLeft: 4 });
+    assert.ok(await store.redis("TTL", key(challenge)) <= ttl, "a wrong guess doesn't extend the code");
+    const redemptions = await Promise.all([complete(challenge, code), complete(challenge, code)]);
     const [success] = redemptions.filter(({ setCookie }) => Boolean(setCookie));
-    assert.equal(redemptions.filter(({ setCookie }) => Boolean(setCookie)).length, 1);
-    assert.equal(success.location, returnTo);
+    assert.deepEqual([success.status, success.body], [200, { returnTo }]);
     assert.match(success.setCookie, /HttpOnly; Secure; SameSite=Lax/);
+    checkInvalid(redemptions.find(({ setCookie }) => !setCookie), "email_code_expired");
     assert.equal(await store.redis("GET", `session:${success.setCookie.split(";")[0].split("=")[1]}`), emailId);
-    checkInvalid(redemptions.find(({ setCookie }) => !setCookie));
-    assert.equal(await store.redis("EXISTS", link.key), 0);
     assert.equal((await call("GET", "/api/auth/me")).body.user.provider, "email");
-    assert.equal(await store.redis("HGET", `user:${emailId}`, "providerName"), "");
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
-    const knownAccount = await request(emailAddress);
-    assert.deepEqual([knownAccount.status, knownAccount.body], [newAccount.status, newAccount.body]);
-    const expiring = receivedLink(sentEmail[1]);
-    await store.redis("PEXPIREAT", expiring.key, 1);
-    checkInvalid(await complete(expiring.path));
-    assert.equal((await call("GET", "/api/auth/me")).body.user, null);
+    const locked = challengeOf(await request(emailAddress));
+    const lockedCode = receivedCode(sentEmail[1]);
+    for (let left = 4; left > 0; left--) {
+      checkInvalid(await complete(locked, wrong(lockedCode)), "invalid_email_code", { attemptsLeft: left });
+    }
+    checkInvalid(await complete(locked, wrong(lockedCode)), "email_code_exhausted");
+    checkInvalid(await complete(locked, lockedCode), "email_code_exhausted");
+    const challenges = [];
     for (let i = 0; i < 4; i++) {
-      assert.deepEqual((await request(emailAddress.toUpperCase(), "/path/..//unrelated.test", `email-${i}-${user}`)).body, inbox);
+      challenges.push(challengeOf(await request(emailAddress.toUpperCase(), "/path/..//unrelated.test", `email-${i}-${user}`)));
     }
     assert.equal(sentEmail.length, 5, "the sixth request is throttled even from a different IP");
-    assert.equal((await complete(receivedLink(sentEmail[4]).path)).location, "/", "email return stays same-origin");
+    checkInvalid(await complete(challenges[3], "123456"), "invalid_email_code", { attemptsLeft: 4 });
+    assert.deepEqual((await complete(challenges[2], receivedCode(sentEmail[4]))).body, { returnTo: "/" }, "email return stays same-origin");
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
-    for (let i = 0; i < 21; i++) {
-      const response = await request(`${user}-${i}@example.test`, "/", `bulk-${user}`);
-      assert.deepEqual([response.status, response.body], [202, inbox]);
-    }
+    for (let i = 0; i < 20; i++) challengeOf(await request(`${user}-${i}@example.test`, "/", `bulk-${user}`));
+    assert.equal((await request(`${user}-20@example.test`, "/", `bulk-${user}`)).status, 429);
     assert.equal(sentEmail.length, 25, "the 21st request from one IP is throttled even with a new address");
-    await complete(receivedLink(sentEmail[2]).path);
-    const beforeSwitch = (await call("GET", "/api/auth/me")).body.user;
-    const otherLink = receivedLink(sentEmail[5]);
-    const switchConfirmation = await call("GET", otherLink.path);
-    assert.match(switchConfirmation.body, /Continuing signs you out of your current account in this browser\./);
-    assert.equal(switchConfirmation.setCookie, undefined);
-    assert.deepEqual((await call("GET", "/api/auth/me")).body.user, beforeSwitch);
-    assert.equal((await complete(otherLink.path)).status, 302);
-    assert.notEqual((await call("GET", "/api/auth/me")).body.user.id, beforeSwitch.id);
-    assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
 
     const previewHost = "ssft-preview.vercel.app";
     const productionHost = "www.someoneshouldfix.com";
-    for (const [host, expectedHost] of [
-      [previewHost, previewHost],
-      [productionHost, productionHost],
-      ["someoneshouldfix.com", "someoneshouldfix.com"],
-      [`${previewHost}.unrelated.test`, productionHost],
-      ["test-deploy.vercel.app", productionHost]
-    ]) {
-      assert.equal((await request(`${user}@${host}`, returnTo, `host-${user}`, {
-        origin: `https://${host}`, "x-forwarded-host": host, "x-forwarded-proto": "https"
-      })).status, 202);
-      receivedLink(sentEmail.at(-1), `https://${expectedHost}`);
-    }
     for (const host of [previewHost, productionHost]) {
       const start = await call("GET", "/api/auth/github", undefined, {
         "x-forwarded-host": host, "x-forwarded-proto": "https"
@@ -526,7 +498,7 @@ async function main() {
     assert.equal((await (await githubSignIn("github-code"))()).location, returnTo);
     assert.equal((await call("GET", "/api/auth/me")).body.user.name, "octocat");
     assert.equal((await call("POST", "/api/auth/logout", {})).status, 204);
-    console.log("Email magic link, provider switches, and GitHub OAuth checks passed.");
+    console.log("Email code, provider switches, and GitHub OAuth checks passed.");
   }
   await checkProviders();
 
@@ -1412,35 +1384,39 @@ async function main() {
     const key = `key=${encodeURIComponent(oldKey)}`;
     const visitorId = "c0ffee00-0000-4000-8000-0000000000fa";
     const ip = (value) => ({ "x-forwarded-for": value });
-    const signInByEmail = async (body, value) => {
+    const as = (cookie, method, path, body) => fetch(base + path, { method,
+      headers: { cookie, origin: base, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const useCode = async (body, value, session = "") => {
       sentEmail.length = 0;
-      assert.equal((await call("POST", "/api/auth/email", body, ip(value))).status, 202);
-      const token = sentEmail[0].html.match(/token=([A-Za-z0-9_-]{43})/)[1];
-      const done = await fetch(`${base}/api/auth/email/callback`, { method: "POST", redirect: "manual",
-        headers: { origin: base, "content-type": "application/x-www-form-urlencoded" }, body: `token=${token}` });
-      return { mail: sentEmail[0], location: done.headers.get("location"),
-        cookie: done.headers.get("set-cookie").split(";")[0] };
+      const { challenge } = (await call("POST", "/api/auth/email", body, { ...ip(value), cookie: session })).body;
+      const [code] = sentEmail[0].text.match(/^[0-9]{6}$/m);
+      const done = await as(session, "POST", "/api/auth/email/callback", { challenge, code });
+      return { mail: sentEmail[0], status: done.status, ...await done.json(), cookie: done.headers.get("set-cookie")?.split(";")[0] };
     };
-    const follower = await signInByEmail({ email: "follower@example.test", return: `/?following=${seed.id}`,
+    const follower = await useCode({ email: "follower@example.test", return: `/?following=${seed.id}`,
       fixAlerts: true, followIds: [seed.id, "nonsense"], browserId: visitorId }, "fix-1");
-    assert.match(follower.mail.subject, /tell me when someone fixes this/);
-    assert.equal(follower.location, `/?following=${seed.id}`);
+    assert.match(follower.mail.text, /tell you when someone builds a fix/);
+    assert.equal(follower.returnTo, `/?following=${seed.id}`);
     const prefs = await (await fetch(`${base}/api/subscribers`, { headers: { cookie: follower.cookie } })).json();
     assert.equal(prefs.fixAlerts, true);
     assert.equal(prefs.subscribedWeekly, false, "asking about a fix never signs anyone up for the digest");
 
-    const as = (cookie, method, path, body) => fetch(base + path, { method,
-      headers: { cookie, origin: base, "content-type": "application/json" }, body: JSON.stringify(body) });
     assert.equal((await as("", "POST", "/api/follows", { problemIds: [seed.id] })).status, 401);
     assert.equal((await as("", "POST", "/api/builds", { problemId: seed.id, link: "fix.example" })).status, 401);
 
-    const builder = await signInByEmail({ email: "builder@example.test", return: "/" }, "fix-2");
+    // Signed in without an address (as with GitHub): the code adds one to that account, and only that account.
+    const builder = await useCode({ email: "builder@example.test", return: "/" }, "fix-2");
     assert.equal((await as(builder.cookie, "POST", "/api/follows", { problemIds: [seed.id] })).status, 400,
       "an account without an address is asked for one");
+    const adding = { email: "builder.other@example.test", return: "/", fixAlerts: true, followIds: [seed.id] };
     sentEmail.length = 0;
-    const waiting = await as(builder.cookie, "POST", "/api/follows", { problemIds: [seed.id], email: "builder@example.test" });
-    assert.equal(waiting.status, 202);
-    const confirmPath = sentEmail[0].html.match(/\/api\/email\/confirm\?token=fix_[A-Za-z0-9_-]+/)[0];
+    const started = (await call("POST", "/api/auth/email", adding, { ...ip("fix-2b"), cookie: builder.cookie })).body;
+    assert.equal((await as(follower.cookie, "POST", "/api/auth/email/callback",
+      { challenge: started.challenge, code: sentEmail[0].text.match(/^[0-9]{6}$/m)[0] })).status, 401);
+    const added = await useCode(adding, "fix-2c", builder.cookie);
+    assert.deepEqual([added.status, added.cookie], [200, undefined], "adding an address never switches account");
+    const mine = await (await fetch(`${base}/api/subscribers`, { headers: { cookie: builder.cookie } })).json();
+    assert.deepEqual([mine.fixAlerts, mine.subscribedWeekly], [true, false]);
     for (const link of ["javascript:alert(1)", "https://user:pass@fix.example/", "http://127.0.0.1/", "localhost", ""]) {
       assert.equal((await as(builder.cookie, "POST", "/api/builds", { problemId: seed.id, link })).status, 400, link);
     }
@@ -1453,7 +1429,7 @@ async function main() {
     let { builds } = (await call("GET", `/api/builds?${key}`)).body;
     assert.equal(builds.length, 1, "adding the same link twice is one review");
     assert.equal(builds[0].link, "https://fix.example/app");
-    assert.equal(builds[0].followers, 1, "unconfirmed addresses and the builder don't count");
+    assert.equal(builds[0].followers, 1, "the builder doesn't count");
     assert.equal((await call("PATCH", "/api/builds?key=wrong", { id: builds[0].id, action: "approve" })).status, 401);
     sentEmail.length = 0;
     const approve = () => call("PATCH", `/api/builds?${key}`, { id: builds[0].id, action: "approve" });
@@ -1464,17 +1440,28 @@ async function main() {
     assert.deepEqual((await counts()).building, { [seed.id]: { count: 1, link: "https://fix.example/app" } });
     assert.equal((await call("GET", `/api/builds?${key}`)).body.builds.length, 0);
 
-    // Confirming keeps the digest off; one-click unsubscribe stops the next alert.
-    const confirmPage = await (await fetch(base + confirmPath)).text();
-    assert.match(confirmPage, /You're all set/);
-    const mine = await (await fetch(`${base}/api/subscribers`, { headers: { cookie: builder.cookie } })).json();
-    assert.deepEqual([mine.fixAlerts, mine.subscribedWeekly], [true, false]);
+    // One-click unsubscribe stops the next alert.
     const unsubscribe = sentEmail[0].headers["List-Unsubscribe"].slice(1, -1);
     await fetch(base + new URL(unsubscribe).pathname + new URL(unsubscribe).search, { method: "POST", body: "List-Unsubscribe=One-Click",
       headers: { "content-type": "application/x-www-form-urlencoded" } });
     assert.equal((await as(builder.cookie, "POST", "/api/builds", { problemId: seed.id, link: "https://second.example" })).status, 202);
     ({ builds } = (await call("GET", `/api/builds?${key}`)).body);
     assert.equal(builds[0].followers, 0);
+
+    // Google: a confirmed address turns alerts on; an unconfirmed one is never kept.
+    const oldSub = googleSub;
+    const oldClaims = googleNameClaims;
+    for (const [verified, sub] of [[true, "alerts-yes"], [false, "alerts-no"]]) {
+      googleSub = sub;
+      googleNameClaims = { given_name: "Ada", email: `${sub}@example.test`, email_verified: verified };
+      const done = await (await googleSignIn(`/?following=${seed.id}`, "good-code", `&alerts=1&follow=${seed.id},nonsense`)).finish();
+      assert.equal(done.location, `/?following=${seed.id}`);
+      assert.equal((await call("GET", "/api/subscribers")).body.fixAlerts, verified);
+    }
+    ({ builds } = (await call("GET", `/api/builds?${key}`)).body);
+    assert.equal(builds[0].followers, 1);
+    googleSub = oldSub;
+    googleNameClaims = oldClaims;
 
     const before = (await call("GET", `/api/stats?${key}`)).body.funnel.today;
     const visit = (seen) => call("POST", "/api/activity", { browserId: visitorId, visitOnly: true, seen }, ip("fix-3"));
@@ -1483,7 +1470,7 @@ async function main() {
     const after = (await call("GET", `/api/stats?${key}`)).body.funnel;
     assert.deepEqual(["seen1", "seen8", "seen15", "ask"].map((step) => after.today[step] - before[step]), [1, 1, 0, 1]);
     assert.ok(after.week.ask_email >= 1 && after.week.followed >= 2 && after.week.built >= 1);
-    console.log("Fix alert checks passed (ask, confirm, builder link, owner approval, one email each, unsubscribe, funnel).");
+    console.log("Fix alert checks passed (ask, code, builder link, owner approval, one email each, unsubscribe, funnel).");
   }
 
   console.log("All API checks passed.");

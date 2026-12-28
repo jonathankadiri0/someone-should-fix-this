@@ -15,12 +15,12 @@ function redirectUri(req) {
   return `${origin(req)}/api/auth/google/callback`;
 }
 
-function authorizeUrl(req, state, verifier) {
+function authorizeUrl(req, state, verifier, withEmail = false) {
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID,
     redirect_uri: redirectUri(req),
     response_type: "code",
-    scope: "openid profile",
+    scope: withEmail ? "openid email profile" : "openid profile",
     state,
     code_challenge: b64url(crypto.createHash("sha256").update(verifier).digest()),
     code_challenge_method: "S256",
@@ -53,7 +53,8 @@ async function exchangeCode(req, code, verifier) {
     throw new Error("Google ID token rejected");
   }
   const givenName = typeof claims.given_name === "string" ? claims.given_name.trim() : "";
-  return { subject: String(claims.sub), name: givenName || claims.name || null, givenName };
+  return { subject: String(claims.sub), name: givenName || claims.name || null, givenName,
+    email: claims.email_verified === true && typeof claims.email === "string" ? claims.email : null };
 }
 
 module.exports = { STATE_COOKIE, STATE_PATH, configured, authorizeUrl, exchangeCode };

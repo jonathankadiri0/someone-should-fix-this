@@ -22,7 +22,12 @@ test('the shared sign-in panel only shows enabled providers and email returns to
       if (path === '/api/auth/me') return route.fulfill({ json: { user, providers, comments: true } });
       if (path === '/api/auth/email') {
         emailRequests.push(request.postDataJSON());
-        return route.fulfill({ status: 202, json: { message: 'Check your inbox' } });
+        return route.fulfill({ status: 202, json: { challenge: 'A'.repeat(43) } });
+      }
+      if (path === '/api/auth/email/callback') {
+        if (request.postDataJSON().code !== '012345') return route.fulfill({ status: 400, json: { error: 'invalid_email_code', attemptsLeft: 4 } });
+        user = { id: 'reader', provider: 'email', profileComplete: true };
+        return route.fulfill({ json: { returnTo: emailRequests.at(-1).return } });
       }
       if (path === '/api/problems') {
         return route.fulfill({ json: url.searchParams.has('id') ? { problem } : { problems: [problem] } });
@@ -58,27 +63,32 @@ test('the shared sign-in panel only shows enabled providers and email returns to
     await page.locator('#github-sign-in').waitFor();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     assert.deepEqual(await page.locator('.sign-in-options button').allTextContents(),
-      ['Continue with Google', 'Continue with GitHub', 'Email me a link']);
+      ['Continue with Google', 'Continue with GitHub', 'Email me a code']);
     await page.locator('#dialog-cancel').click();
     await page.locator('.tab-bar a[href="#discover"]').click();
     await page.locator('#comments-button').click();
     await page.locator('#comments-sign-in').click();
-    await page.getByLabel('Email address').fill('reader@example.test');
-    await page.getByRole('button', { name: 'Email me a link' }).click();
-    await page.getByText('Check your inbox', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Email address').inputValue(), '');
+    await page.getByLabel('Email address', { exact: true }).fill('reader@example.test');
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await page.getByRole('heading', { name: 'Check your inbox' }).waitFor();
     assert.equal(emailRequests.length, 1);
     assert.equal(emailRequests[0].email, 'reader@example.test');
     const returnTo = new URL(emailRequests[0].return, page.url());
     assert.equal(returnTo.searchParams.get('comments'), problem.id);
     assert.equal(returnTo.hash, new URL(page.url()).hash);
 
-    user = { id: 'reader', provider: 'email', profileComplete: true };
-    const newTab = await context.newPage();
-    await newTab.goto(returnTo.href);
-    await newTab.locator('#comments-form').waitFor();
-    assert.equal(await newTab.locator('#problem').textContent(), problem.text);
-    assert.equal(await newTab.locator('#comments-sign-in').isVisible(), false);
+    const code = page.getByLabel('6-digit code');
+    await page.getByRole('button', { name: 'Use a different email' }).click();
+    assert.equal(await page.getByLabel('Email address', { exact: true }).inputValue(), 'reader@example.test');
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await code.waitFor();
+    await code.pressSequentially('111 111');
+    await page.getByText('That code didn’t work. 4 tries left.').waitFor();
+    await code.fill('');
+    await code.pressSequentially('012345');
+    await page.locator('#comments-form').waitFor();
+    assert.equal(await page.locator('#problem').textContent(), problem.text);
+    assert.equal(await page.locator('#comments-sign-in').isVisible(), false);
 
     user = null;
     await page.reload();
