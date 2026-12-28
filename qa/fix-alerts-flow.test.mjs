@@ -8,7 +8,8 @@ const NAMES = ['index.html', 'app.js', 'app-shell.js', 'activity-progress.js', '
 
 async function open(browser, state) {
   const assets = new Map(await Promise.all(NAMES.map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
-  const problems = JSON.parse(assets.get('seed-problems.json')).slice(0, 12);
+  const all = JSON.parse(assets.get('seed-problems.json'));
+  const problems = all.slice(0, 12);
   const calls = [];
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.route('https://ssft.test/**', async (route) => {
@@ -17,7 +18,7 @@ async function open(browser, state) {
     const body = request.method() === 'GET' ? null : request.postDataJSON();
     if (path.startsWith('/api/')) calls.push({ path, method: request.method(), body });
     if (path === '/api/auth/me') return route.fulfill({ json: { user: state.user, comments: true, providers: { google: state.google !== false, github: true, email: state.email !== false } } });
-    if (path === '/api/problems') return route.fulfill({ json: searchParams.has('id') ? { problem: problems.find(({ id }) => id === searchParams.get('id')) } : { problems } });
+    if (path === '/api/problems') return route.fulfill({ json: searchParams.has('id') ? { problem: all.find(({ id }) => id === searchParams.get('id')) } : { problems } });
     if (path === '/api/reactions' && body) return route.fulfill({ json: { counted: true, counts: { haveThisToo: 1, like: 7, repost: 0, score: 20 } } });
     if (path === '/api/reactions') return route.fulfill({ json: { counts: Object.fromEntries(searchParams.get('ids').split(',').map((id) => [id, { like: 6 }])) } });
     if (path === '/api/subscribers') return route.fulfill({ json: state.prefs || {} });
