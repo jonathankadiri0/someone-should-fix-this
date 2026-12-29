@@ -264,6 +264,7 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       }
       changed();
     },
+    hasSwiped: () => Boolean(owner || anonymous.total || prompts.total),
     availablePrompt() {
       if (owner) return 0;
       if (prompts.shown && !prompts.dismissed) return prompts.shown;

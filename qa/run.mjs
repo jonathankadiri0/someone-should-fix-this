@@ -152,6 +152,8 @@ async function main() {
             serviceWorkers: 'block',
           });
           page = await context.newPage();
+          // The first-visit guide has its own test.
+          await page.addInitScript(() => localStorage.setItem('ssft:swipe-guide', '1'));
           await page.route(/\/api\/activity(?:\?|$)/, (route) => route.request().method() === 'POST'
             ? route.fulfill({ status: 204 }) : route.continue());
           await page.route(config.apiMatch, async (route) => {

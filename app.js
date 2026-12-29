@@ -193,6 +193,7 @@ function createProblemDeck(problems, random = Math.random) {
   let cardQuestion = null;
   let followAsked = false;
   try { followAsked = sessionStorage.getItem("ssft:follow-asked") === "1"; } catch {}
+  const swipeGuide = byId("swipe-guide");
   let displayedProblem = null;
   const youAccount = byId("you-account");
   let dialogContext = "add";
@@ -573,6 +574,25 @@ function createProblemDeck(problems, random = Math.random) {
     card.style.transform = `translate3d(${x}px, 0, 0) rotate(${angle}deg)`;
   }
 
+  // New visitors don't know the card swipes, so show them once, on their first problem.
+  // It also comes back if they try to swipe right before there is anything to go back to.
+  function showSwipeGuide(again = false) {
+    if (modalOpen() || discovery.activeView !== "discover" || signupMilestone || cardQuestion || progress.hasSwiped()) return;
+    if (!again) {
+      try { if (localStorage.getItem("ssft:swipe-guide") === "1") return; } catch {}
+    }
+    swipeGuide.hidden = false;
+    swipeGuide.classList.remove("is-done");
+    card.classList.add("is-guiding");
+  }
+
+  function hideSwipeGuide() {
+    if (!card.classList.contains("is-guiding")) return;
+    try { localStorage.setItem("ssft:swipe-guide", "1"); } catch {}
+    card.classList.remove("is-guiding");
+    swipeGuide.classList.add("is-done");
+  }
+
   function resetDrag(snapBack = true) {
     const start = getComputedStyle(card).transform;
     cancelAnimationFrame(dragFrame);
@@ -711,6 +731,7 @@ function createProblemDeck(problems, random = Math.random) {
 
   async function next() {
     if (!deck || navigating || modalOpen() || discovery.activeView !== "discover") return;
+    hideSwipeGuide();
     if (cardQuestion) dismissQuestion();
     if (signupMilestone) {
       dismissSignup();
@@ -810,6 +831,7 @@ function createProblemDeck(problems, random = Math.random) {
       reserveCardSpace();
       render(deck.next());
       engagement.preload(problems);
+      showSwipeGuide();
     }
     // Keep a slow live request alive after the fast seed fallback; generation can exceed five seconds.
     prefetchPromise = apiRequest("/api/problems?count=10")
@@ -1564,6 +1586,8 @@ function createProblemDeck(problems, random = Math.random) {
 
   nextButton.addEventListener("click", next);
   backButton.addEventListener("click", back);
+  document.addEventListener("keydown", hideSwipeGuide, true);
+  window.addEventListener("hashchange", hideSwipeGuide);
   document.addEventListener("keydown", (event) => {
     if (modalOpen() || !deck || discovery.activeView !== "discover" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
@@ -1580,7 +1604,7 @@ function createProblemDeck(problems, random = Math.random) {
     }
   });
 
-  card.addEventListener("pointerdown", (event) => {
+  function startDrag(event) {
     if (!event.isPrimary || event.button !== 0 || navigating || modalOpen() || !deck) return;
     if (event.target instanceof Element && event.target.closest("a, button, input, label")) return;
     const transform = getComputedStyle(card).transform;
@@ -1595,6 +1619,12 @@ function createProblemDeck(problems, random = Math.random) {
       lastX: event.clientX, lastTime: event.timeStamp, velocity: 0
     };
     card.setPointerCapture(event.pointerId);
+  }
+  card.addEventListener("pointerdown", startDrag);
+  // A swipe anywhere on the guide moves the card underneath. A tap just closes the guide.
+  swipeGuide.addEventListener("pointerdown", (event) => {
+    hideSwipeGuide();
+    startDrag(event);
   });
   card.addEventListener("pointermove", (event) => {
     if (!touchStart || event.pointerId !== touchStart.id) return;
@@ -1633,7 +1663,9 @@ function createProblemDeck(problems, random = Math.random) {
     }
     if (swipe && dx < 0) next();
     else if (swipe && !backButton.disabled) back();
+    const wrongWay = swipe && !committed;
     if (touchStart) resetDrag();
+    if (wrongWay) showSwipeGuide(true);
   });
   // touch-action: pan-y lets the page scroll when a gesture starts vertically, but
   // mobile Safari often claims slightly diagonal swipes as scrolls too: the page
