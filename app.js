@@ -149,6 +149,8 @@ function createProblemDeck(problems, random = Math.random) {
   const emailSignIn = byId("email-sign-in");
   const signInEmail = byId("sign-in-email");
   const emailSignInSubmit = byId("email-sign-in-submit");
+  const emailCodeForm = byId("email-code-form");
+  const emailCodeInput = byId("email-code");
   const signupCard = byId("signup-card");
   const signupTitle = byId("signup-card-title");
   const signupStatus = byId("signup-card-status");
@@ -173,16 +175,31 @@ function createProblemDeck(problems, random = Math.random) {
   let newsletterDismissed = false;
   let sessionSwipes = 0;
   let emailPrefsLoadedFor = null;
-  let emailPrefsState = { subscribedWeekly: false, subscribedStreak: false, email: null, hasEmail: false };
+  let emailPrefsState = { subscribedWeekly: false, subscribedStreak: false, email: null, hasEmail: false, fixAlerts: false };
   try {
     newsletterDismissed = sessionStorage.getItem("ssft:newsletter-dismissed") === "1"
       || localStorage.getItem("ssft:newsletter-subscribed") === "1";
   } catch {}
+  // One question at a time can take over the card: "follow" (tell me when it's fixed) or "build".
+  const followCard = byId("follow-card");
+  const followForm = byId("follow-form");
+  const followGoogle = byId("follow-google");
+  const followEmail = byId("follow-email");
+  const followStatus = byId("follow-status");
+  const buildCard = byId("build-card");
+  const buildForm = byId("build-form");
+  const buildUrl = byId("build-url");
+  const buildStatus = byId("build-status");
+  let cardQuestion = null;
+  let followAsked = false;
+  try { followAsked = sessionStorage.getItem("ssft:follow-asked") === "1"; } catch {}
   let displayedProblem = null;
   const youAccount = byId("you-account");
   let dialogContext = "add";
   let signInProblem = null;
   let emailRequestVersion = 0;
+  let emailChallenge = null;
+  let emailSentTo = "";
   const profilePanel = byId("profile-panel");
   const profileForm = byId("profile-form");
   const profileFields = Object.fromEntries(["name", "country", "role", "industries"]
@@ -333,7 +350,7 @@ function createProblemDeck(problems, random = Math.random) {
   const progress = createActivityProgress({ storage, request: apiRequest, makeId: createBrowserId,
     onChange(data) { discovery?.renderActivity(data); engagement.refresh(); } });
   const engagement = createEngagement({ request: apiRequest, showProblem: selectProblem,
-    onPreload: (problems) => comments.preload(problems), activity: progress });
+    onPreload: (problems) => comments.preload(problems), activity: progress, onPay: offerFixAlert });
   const comments = createComments({ request: apiRequest, browserId: engagement.browserId, onSignIn: signInToComment });
   const modalOpen = () => dialog.open || comments.isOpen;
   discovery = createDiscovery({ request: apiRequest, browserId: engagement.browserId, onSelect: selectProblem,
@@ -361,8 +378,11 @@ function createProblemDeck(problems, random = Math.random) {
     animateCard(direction);
     signupMilestone = milestone;
     progress.shown(milestone);
-    signupTitle.textContent = milestone === 25 ? "You're on a roll – 25 spotted. Don't lose it?"
-      : `You've spotted ${milestone} problems 🔥 Save your streak?`;
+    const byEmail = !cardEmail.hidden;
+    signupTitle.textContent = byEmail ? "Get told when these get fixed" : "Keep the problems you care about";
+    byId("signup-card-copy").textContent = byEmail
+      ? "Sign in and we’ll email you when someone builds a fix for the ones you’d pay for."
+      : "Sign in to save your reactions and streak.";
     signupStatus.textContent = signupAuthError;
     signupAuthError = "";
     signupCard.hidden = false;
@@ -378,6 +398,107 @@ function createProblemDeck(problems, random = Math.random) {
   function dismissSignup() {
     signupEvent("signup_card_dismissed");
     progress.dismiss();
+  }
+
+  function closeQuestion() {
+    if (!cardQuestion) return;
+    const panel = cardQuestion === "follow" ? followCard : buildCard;
+    const moveFocus = panel.contains(document.activeElement);
+    cardQuestion = null;
+    followCard.hidden = true;
+    buildCard.hidden = true;
+    card.classList.remove("is-asking");
+    followForm.reset();
+    buildForm.reset();
+    followStatus.textContent = "";
+    buildStatus.textContent = "";
+    if (moveFocus) nextButton.focus({ preventScroll: true });
+  }
+
+  function openQuestion(kind) {
+    closeQuestion();
+    cardQuestion = kind;
+    const panel = kind === "follow" ? followCard : buildCard;
+    byId(`${kind}-card-problem`).textContent = displayedProblem.problem;
+    for (const id of [`${kind}-form`, `${kind}-dismiss`]) byId(id).hidden = false;
+    byId(`${kind}-dismiss`).textContent = kind === "follow" ? "No thanks" : "Not now";
+    panel.hidden = false;
+    card.classList.add("is-asking");
+    // Focus the heading, not the box, so the phone keyboard doesn't jump up uninvited.
+    byId(`${kind}-card-title`).focus({ preventScroll: true });
+  }
+
+  function finishQuestion(kind, text) {
+    const status = kind === "follow" ? followStatus : buildStatus;
+    status.textContent = text;
+    byId(`${kind}-form`).hidden = true;
+    if (kind === "follow") followGoogle.hidden = true;
+    byId(`${kind}-dismiss`).textContent = "Done";
+    byId(`${kind}-dismiss`).focus({ preventScroll: true });
+  }
+
+  function rememberFollowAsked() {
+    followAsked = true;
+    try { sessionStorage.setItem("ssft:follow-asked", "1"); } catch {}
+  }
+
+  function openFollow() {
+    if (!displayedProblem) return;
+    const oneTap = Boolean(user && emailPrefsState.hasEmail);
+    openQuestion("follow");
+    followGoogle.hidden = oneTap || googleSignIn.hidden || Boolean(user && user.provider !== "google");
+    followForm.hidden = !oneTap && cardEmail.hidden;
+    followEmail.hidden = oneTap;
+    followEmail.placeholder = followGoogle.hidden ? "Your email" : "Or use your email";
+    followEmail.required = !oneTap;
+    followForm.classList.toggle("is-one-tap", oneTap);
+    byId("follow-submit").textContent = oneTap ? "Yes, email me" : "Get code";
+    byId("follow-note").textContent = user
+      ? "We only email you about a fix. Stop any time." : "We only email you about a fix. This also makes your free account.";
+    apiRequest("/api/activity?mode=ask", { method: "POST", keepalive: true,
+      body: JSON.stringify({ browserId: engagement.browserId }) }, 5000).catch(() => {});
+  }
+
+  function addMessageButton(message, label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "follow-inline";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    message.append(" ", button);
+  }
+
+  // Straight after "I'd pay for a fix": the moment someone cares most about hearing back.
+  async function offerFixAlert(problem, message) {
+    if (user && emailPrefsState.fixAlerts) {
+      try {
+        await apiRequest("/api/follows", { method: "POST", body: JSON.stringify({ problemIds: [problem.id] }) }, 8000);
+        if (displayedProblem?.item.id !== problem.id) return;
+        message.textContent = "Saved. We’ll email you if someone builds a fix.";
+        addMessageButton(message, "Undo", async () => {
+          try {
+            await apiRequest("/api/follows", { method: "DELETE", body: JSON.stringify({ problemIds: [problem.id] }) }, 8000);
+            message.textContent = "Okay, no email for this one.";
+          } catch { message.textContent = "Couldn’t undo that. Try again."; }
+        });
+      } catch { /* The vote itself is saved. */ }
+      return;
+    }
+    // Without Google or email there is no address to tell, so nothing honest to offer.
+    if ((cardEmail.hidden && (googleSignIn.hidden || (user && user.provider !== "google"))) || signupMilestone || newsletterShowing || modalOpen()) return;
+    if (followAsked) {
+      message.textContent = "Saved.";
+      addMessageButton(message, "Tell me when it’s fixed", openFollow);
+      return;
+    }
+    message.textContent = "";
+    openFollow();
+  }
+
+  function openBuild() {
+    if (!displayedProblem || signupMilestone || newsletterShowing) return;
+    if (!user) return openSignInPanel("build", displayedProblem.item);
+    openQuestion("build");
   }
 
   function browserTimezone() {
@@ -532,6 +653,8 @@ function createProblemDeck(problems, random = Math.random) {
     animateCard(direction);
     closeSignup();
     closeNewsletter();
+    if (cardQuestion === "follow") rememberFollowAsked();
+    closeQuestion();
     displayedProblem = state;
     statement.textContent = state.problem;
     statement.classList.remove("is-status");
@@ -588,6 +711,7 @@ function createProblemDeck(problems, random = Math.random) {
 
   async function next() {
     if (!deck || navigating || modalOpen() || discovery.activeView !== "discover") return;
+    if (cardQuestion) dismissQuestion();
     if (signupMilestone) {
       dismissSignup();
       if (!deck.hasForward && !deck.remaining) {
@@ -653,7 +777,13 @@ function createProblemDeck(problems, random = Math.random) {
     prefetch();
   }
 
+  function dismissQuestion() {
+    if (cardQuestion === "follow") rememberFollowAsked();
+    closeQuestion();
+  }
+
   function back() {
+    if (cardQuestion && !modalOpen()) return dismissQuestion();
     if (deck && !navigating && !modalOpen() && discovery.activeView === "discover" && !backButton.disabled) {
       if (signupMilestone) {
         dismissSignup();
@@ -764,7 +894,7 @@ function createProblemDeck(problems, random = Math.random) {
       syncUserTimezoneAndEmailPrefs(user.id);
     } else {
       emailPrefsLoadedFor = null;
-      emailPrefsState = { subscribedWeekly: false, subscribedStreak: false, email: null, hasEmail: false };
+      emailPrefsState = { subscribedWeekly: false, subscribedStreak: false, email: null, hasEmail: false, fixAlerts: false };
       if (youWeeklyToggle) youWeeklyToggle.checked = false;
       if (youStreakToggle) youStreakToggle.checked = false;
       if (youEmailForm) youEmailForm.hidden = true;
@@ -833,25 +963,28 @@ function createProblemDeck(problems, random = Math.random) {
   function showPanel() {
     const profileNeeded = needsProfile();
     const adding = dialogContext === "add";
-    accountPanel.hidden = Boolean(user);
-    profilePanel.hidden = !profileNeeded;
-    writingPanel.hidden = !user || profileNeeded;
+    const enteringCode = Boolean(emailChallenge);
+    accountPanel.hidden = Boolean(user) && !enteringCode;
+    profilePanel.hidden = !profileNeeded || enteringCode;
+    writingPanel.hidden = !user || profileNeeded || enteringCode;
     signOutButton.hidden = !user;
     youAccount.textContent = user ? "Sign out" : "Sign in";
     youAccount.hidden = !user && googleSignIn.hidden && githubSignIn.hidden && emailSignIn.hidden;
-    byId("dialog-title").textContent = user ? (profileNeeded ? "A bit about you" : "Add a problem")
+    byId("dialog-title").textContent = enteringCode ? "Check your inbox" : user ? (profileNeeded ? "A bit about you" : "Add a problem")
       : adding ? "Add a problem" : "Sign in";
-    byId("account-eyebrow").textContent = adding || user ? "Share a problem" : "Your account";
-    byId("account-description").textContent = adding
+    byId("account-eyebrow").textContent = enteringCode ? "Nearly there" : adding || user ? "Share a problem" : "Your account";
+    byId("account-description").textContent = enteringCode ? `Enter the code we sent to ${emailSentTo}.` : adding
       ? "Sign in to add a problem. Your card is anonymous unless you choose to show your first name."
-      : dialogContext === "comments" ? "Sign in to join the conversation." : "Choose how you’d like to sign in.";
+      : dialogContext === "comments" ? "Sign in to join the conversation."
+        : dialogContext === "build" ? "Sign in to add what you’re building to this problem." : "Choose how you’d like to sign in.";
     if (dialog.open) loadProfile();
     if (dialog.open) focusPanel();
   }
 
   function focusPanel() {
     if (!dialog.open) return;
-    if (!user) {
+    if (emailChallenge) emailCodeInput.focus();
+    else if (!user) {
       const first = [googleSignIn, githubSignIn, emailSignInSubmit].find((control) => !(control.closest("[hidden]")));
       (first || byId("dialog-cancel")).focus();
     }
@@ -944,11 +1077,13 @@ function createProblemDeck(problems, random = Math.random) {
     touchStart = null;
     ++emailRequestVersion;
     emailSignIn.reset();
+    setCodeStep(null);
     emailSignInSubmit.disabled = false;
     emailSignIn.removeAttribute("aria-busy");
-    accountMessage.textContent = "";
-    const trigger = dialogContext === "comments" ? byId("comments-sign-in")
-      : dialogContext === "account" ? youAccount : addButton;
+    const trigger = dialogContext === "follow" ? (cardQuestion === "follow" ? followEmail : nextButton)
+      : dialogContext === "signup-card" ? (signupMilestone ? byId("card-email-input") : nextButton)
+      : dialogContext === "comments" ? byId("comments-sign-in")
+      : dialogContext === "build" ? byId("build-button") : dialogContext === "account" ? youAccount : addButton;
     trigger.focus();
   });
   dialog.addEventListener("keydown", (event) => {
@@ -970,6 +1105,7 @@ function createProblemDeck(problems, random = Math.random) {
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.delete("auth_error");
     if (dialogContext === "comments" && signInProblem) returnUrl.searchParams.set("comments", signInProblem.id);
+    if (dialogContext === "build" && signInProblem) returnUrl.searchParams.set("build", signInProblem.id);
     if (dialogContext === "add") {
       const draft = draftOwner && submissionText.value
         ? { owner: draftOwner, text: submissionText.value } : pendingDraft;
@@ -993,9 +1129,97 @@ function createProblemDeck(problems, random = Math.random) {
 
   for (const [provider, button] of [["google", cardGoogle], ["github", cardGithub]]) {
     button.addEventListener("click", () => {
-      window.location.assign(`/api/auth/${provider}?return=${encodeURIComponent(cardReturnPath())}`);
+      window.location.assign(provider === "google" ? googleAlertsUrl(cardReturnPath(), progress.liked())
+        : `/api/auth/${provider}?return=${encodeURIComponent(cardReturnPath())}`);
     });
   }
+  followGoogle.addEventListener("click", () => {
+    const problem = displayedProblem?.item;
+    if (!problem) return;
+    rememberFollowAsked();
+    window.location.assign(googleAlertsUrl(`/?following=${problem.id}`, [problem.id, ...progress.liked()]));
+  });
+
+  // Google hands over a confirmed address, so nobody has to find an email first.
+  function googleAlertsUrl(returnTo, ids) {
+    return `/api/auth/google?${new URLSearchParams({ alerts: "1", return: returnTo,
+      follow: [...new Set(ids)].slice(0, 50).join(",") })}`;
+  }
+
+  function setCodeStep(challenge, email = "") {
+    emailChallenge = challenge;
+    emailSentTo = email;
+    emailCodeForm.hidden = !challenge;
+    byId("sign-in-options").hidden = Boolean(challenge);
+    emailCodeForm.reset();
+    setCodeBusy(false);
+    accountMessage.textContent = "";
+  }
+
+  function setCodeBusy(busy) {
+    if (busy) emailCodeForm.setAttribute("aria-busy", "true");
+    else emailCodeForm.removeAttribute("aria-busy");
+    for (const button of emailCodeForm.querySelectorAll("button")) button.disabled = busy;
+  }
+
+  async function requestCode(email, options) {
+    const { challenge } = await apiRequest("/api/auth/email", { method: "POST",
+      body: JSON.stringify({ email, timezone: browserTimezone(), browserId: engagement.browserId, ...options }) }, 15000);
+    return challenge;
+  }
+
+  function codeRequestError(error) {
+    return error.code === "invalid_email" ? "Enter a valid email address."
+      : error.status === 429 ? "Too many tries. Wait a bit, then try again." : "Couldn’t send a code. Try again.";
+  }
+
+  // Cards keep the address they were given, so going back means closing the panel over them.
+  function leaveCodeStep(text = "") {
+    const status = dialogContext === "follow" ? followStatus : dialogContext === "signup-card" ? signupStatus : null;
+    if (status) {
+      dialog.close();
+      status.textContent = text;
+      return;
+    }
+    const email = emailSentTo;
+    setCodeStep(null);
+    showPanel();
+    signInEmail.value = email;
+    accountMessage.textContent = text;
+    signInEmail.focus();
+  }
+
+  byId("email-code-back").addEventListener("click", () => leaveCodeStep());
+  emailCodeInput.addEventListener("input", () => {
+    emailCodeInput.value = emailCodeInput.value.replace(/\D/g, "").slice(0, 6);
+    if (emailCodeInput.value.length === 6) emailCodeForm.requestSubmit();
+  });
+  emailCodeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!emailChallenge || emailCodeForm.hasAttribute("aria-busy")) return;
+    const version = ++emailRequestVersion;
+    setCodeBusy(true);
+    accountMessage.textContent = "";
+    try {
+      const { returnTo } = await apiRequest("/api/auth/email/callback", { method: "POST",
+        body: JSON.stringify({ challenge: emailChallenge, code: emailCodeInput.value }) });
+      if (version !== emailRequestVersion) return;
+      const target = new URL(returnTo, window.location.href).href;
+      if (target === window.location.href) window.location.reload();
+      else window.location.assign(target);
+    } catch (error) {
+      if (version !== emailRequestVersion) return;
+      setCodeBusy(false);
+      if (error.code === "email_code_exhausted") return leaveCodeStep("Too many tries. Get a new code.");
+      if (error.code === "email_code_expired") return leaveCodeStep("That code expired. Get a new one.");
+      const left = error.data?.attemptsLeft;
+      accountMessage.textContent = error.code === "invalid_email_code"
+        ? `That code didn’t work.${Number.isInteger(left) ? ` ${left} ${left === 1 ? "try" : "tries"} left.` : ""}`
+        : error.status === 429 ? "Too many tries. Wait a few minutes." : "Couldn’t check your code. Try again.";
+      emailCodeInput.focus();
+      emailCodeInput.select();
+    }
+  });
 
   cardEmail.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1005,23 +1229,72 @@ function createProblemDeck(problems, random = Math.random) {
     button.disabled = true;
     signupStatus.textContent = "";
     try {
-      await apiRequest("/api/auth/email", { method: "POST",
-        body: JSON.stringify({
-          email: byId("card-email-input").value,
-          return: cardReturnPath(),
-          weeklyOptIn: Boolean(cardWeeklyOptIn?.checked),
-          timezone: browserTimezone()
-        }) });
-      if (signupMilestone !== milestone) return;
-      cardEmail.reset();
-      signupStatus.textContent = "Check your inbox";
+      const email = byId("card-email-input").value.trim();
+      const challenge = await requestCode(email, { return: cardReturnPath(), weeklyOptIn: Boolean(cardWeeklyOptIn?.checked),
+        fixAlerts: true, followIds: progress.liked().slice(0, 50) });
+      if (signupMilestone !== milestone || modalOpen()) return;
+      setCodeStep(challenge, email);
+      openSignInPanel("signup-card");
     } catch (error) {
-      if (signupMilestone === milestone) signupStatus.textContent = error.code === "invalid_email"
-        ? "Enter a valid email address." : "Couldn’t request a link. Try again.";
+      if (signupMilestone === milestone) signupStatus.textContent = codeRequestError(error);
     } finally {
       button.disabled = false;
     }
   });
+  byId("build-button").addEventListener("click", openBuild);
+  for (const id of ["follow-dismiss", "build-dismiss"]) byId(id).addEventListener("click", dismissQuestion);
+
+  followForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("follow-submit");
+    const problem = displayedProblem?.item;
+    if (!problem || button.disabled) return;
+    const email = followEmail.value.trim();
+    button.disabled = true;
+    followStatus.textContent = "";
+    const current = () => cardQuestion === "follow" && displayedProblem?.item.id === problem.id && !modalOpen();
+    try {
+      if (followEmail.hidden) {
+        await apiRequest("/api/follows", { method: "POST", body: JSON.stringify({ problemIds: [problem.id] }) }, 10000);
+        emailPrefsState.fixAlerts = true;
+        rememberFollowAsked();
+        if (current()) finishQuestion("follow", "Done. We’ll email you when there’s a fix.");
+        return;
+      }
+      const challenge = await requestCode(email, { return: `/?following=${problem.id}`, fixAlerts: true,
+        followIds: [...new Set([problem.id, ...progress.liked()])].slice(0, 50) });
+      rememberFollowAsked();
+      if (!current()) return;
+      setCodeStep(challenge, email);
+      openSignInPanel("follow");
+    } catch (error) {
+      if (current()) followStatus.textContent = codeRequestError(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  buildForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("build-submit");
+    const problem = displayedProblem?.item;
+    if (!problem || button.disabled) return;
+    button.disabled = true;
+    buildStatus.textContent = "";
+    const current = () => cardQuestion === "build" && displayedProblem?.item.id === problem.id;
+    try {
+      await apiRequest("/api/builds", { method: "POST",
+        body: JSON.stringify({ problemId: problem.id, link: buildUrl.value }) }, 10000);
+      if (current()) finishQuestion("build", "Got it. We’ll check your link, then share it.");
+    } catch (error) {
+      if (current()) buildStatus.textContent = error.code === "invalid_link" ? "Enter a full web address, like yoursite.com."
+        : error.status === 429 ? "That’s enough links for today. Try again tomorrow."
+          : error.status === 401 ? "Your sign-in expired. Sign in again." : "That didn’t work. Try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   emailSignIn.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (emailSignInSubmit.disabled) return;
@@ -1030,22 +1303,14 @@ function createProblemDeck(problems, random = Math.random) {
     emailSignIn.setAttribute("aria-busy", "true");
     accountMessage.textContent = "";
     try {
-      await apiRequest("/api/auth/email", {
-        method: "POST",
-        body: JSON.stringify({
-          email: signInEmail.value,
-          return: signInReturnPath(),
-          weeklyOptIn: Boolean(dialogWeeklyOptIn?.checked),
-          timezone: browserTimezone()
-        })
-      });
+      const email = signInEmail.value.trim();
+      const challenge = await requestCode(email, { return: signInReturnPath(), weeklyOptIn: Boolean(dialogWeeklyOptIn?.checked) });
       if (version !== emailRequestVersion) return;
-      signInEmail.value = "";
-      accountMessage.textContent = "Check your inbox";
+      setCodeStep(challenge, email);
+      showPanel();
     } catch (error) {
       if (version !== emailRequestVersion) return;
-      accountMessage.textContent = error.code === "invalid_email"
-        ? "Enter a valid email address." : "Couldn’t request a link. Try again.";
+      accountMessage.textContent = codeRequestError(error);
     } finally {
       if (version === emailRequestVersion) {
         emailSignInSubmit.disabled = false;
@@ -1418,7 +1683,8 @@ function createProblemDeck(problems, random = Math.random) {
         subscribedWeekly: data?.subscribedWeekly === true,
         subscribedStreak: data?.subscribedStreak === true,
         email: data?.email || null,
-        hasEmail: Boolean(data?.hasEmail)
+        hasEmail: Boolean(data?.hasEmail),
+        fixAlerts: data?.fixAlerts === true
       };
       if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
       if (youStreakToggle) youStreakToggle.checked = emailPrefsState.subscribedStreak;
@@ -1441,7 +1707,8 @@ function createProblemDeck(problems, random = Math.random) {
         subscribedWeekly: data?.subscribedWeekly === true,
         subscribedStreak: data?.subscribedStreak === true,
         email: data?.email || emailPrefsState.email,
-        hasEmail: data?.hasEmail === true
+        hasEmail: data?.hasEmail === true,
+        fixAlerts: emailPrefsState.fixAlerts
       };
       if (!data?.pendingConfirmation) {
         if (youWeeklyToggle) youWeeklyToggle.checked = emailPrefsState.subscribedWeekly;
@@ -1535,9 +1802,13 @@ function createProblemDeck(problems, random = Math.random) {
   const authError = returnUrl.searchParams.get("auth_error");
   const cardReturn = returnUrl.searchParams.has("signup_card");
   const commentReturnId = returnUrl.searchParams.get("comments") || "";
-  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentReturnId && !cardReturn);
-  if (commentReturnId || reopenDialog || cardReturn) {
+  const buildReturnId = returnUrl.searchParams.get("build") || "";
+  const followReturnId = returnUrl.searchParams.get("following") || "";
+  const reopenDialog = returnUrl.searchParams.get("add") === "1" || (authError !== null && !commentReturnId && !buildReturnId && !followReturnId && !cardReturn);
+  if (buildReturnId || followReturnId || commentReturnId || reopenDialog || cardReturn) {
     returnUrl.searchParams.delete("comments");
+    returnUrl.searchParams.delete("build");
+    returnUrl.searchParams.delete("following");
     returnUrl.searchParams.delete("add");
     returnUrl.searchParams.delete("auth_error");
     returnUrl.searchParams.delete("signup_card");
@@ -1546,8 +1817,7 @@ function createProblemDeck(problems, random = Math.random) {
   if (authError !== null) {
     accountMessage.textContent = authError === "cancelled"
       ? "Sign-in was cancelled. Try again when you’re ready."
-      : authError === "email_link_invalid" ? "That sign-in link is invalid or has expired. Request a new one."
-        : "Sign-in didn’t work. Try again.";
+      : "Sign-in didn’t work. Try again.";
     if (cardReturn) signupAuthError = accountMessage.textContent;
   }
   const initialAuthVersion = authVersion;
@@ -1573,6 +1843,28 @@ function createProblemDeck(problems, random = Math.random) {
       selectProblem(commentReturn);
       comments.open();
       if (authError && !user && comments.isOpen) signInToComment(commentReturn);
+    });
+  }
+  const returnId = buildReturnId || followReturnId;
+  if (/^[0-9a-f]{16}$/.test(returnId)) {
+    const problem = apiRequest(`/api/problems?id=${returnId}`, {}, 5000)
+      .then((data) => normalizeProblem(data?.problem)).catch(() => null);
+    Promise.all([feedReady, authReady, problem]).then(async ([, , found]) => {
+      if (!found?.id || modalOpen() || (!user && authError === null)) return;
+      selectProblem(found);
+      if (buildReturnId) return openBuild();
+      if (user) {
+        const prefs = await apiRequest("/api/subscribers", {}, 5000).catch(() => null);
+        if (displayedProblem?.item.id !== found.id) return;
+        if (prefs?.fixAlerts) {
+          byId("engagement-message").textContent = "You’re all set. We’ll email you when someone builds a fix.";
+          return;
+        }
+      }
+      // Cancelled, or Google didn't share an address: ask again with the email box right there.
+      openFollow();
+      if (authError !== null) followStatus.textContent = accountMessage.textContent;
+      accountMessage.textContent = "";
     });
   }
 })();

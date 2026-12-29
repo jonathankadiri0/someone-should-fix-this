@@ -61,6 +61,12 @@
       .funnel th:first-child { text-align: left; padding-left: 0; }
       .funnel tbody th { font-weight: 400; }
       .funnel .source th { padding-left: 12px; color: var(--card-muted); }
+      .build { padding: 12px 0; border-top: 1px solid var(--bar); font-size: 14px; line-height: 1.45; }
+      .build:first-child { border-top: 0; padding-top: 0; }
+      .build a { display: inline-block; margin: 4px 0; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
+      .build small { display: block; color: var(--card-muted); }
+      .build button { min-height: 44px; margin: 8px 8px 0 0; padding: 0 16px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; color: #fff; background: #6450a5; cursor: pointer; }
+      .build button.plain { color: inherit; background: var(--bar); }
       .foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
       @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .big { transition: none; } }
     </style>
@@ -86,6 +92,27 @@
       <div class="label"><span class="dot" aria-hidden="true"></span><span>On the site now</span></div>
       <div class="n" id="live-n">–</div>
     </div>
+    <section class="card" id="builds-card" hidden>
+      <h2>Fixes waiting for you</h2>
+      <div id="builds"></div>
+    </section>
+    <section class="card">
+      <h2>How far people get</h2>
+      <table class="funnel">
+        <thead><tr><th scope="col">People who</th><th scope="col">Today</th><th scope="col">7 days</th></tr></thead>
+        <tbody>
+          <tr data-step="seen1"><th scope="row">Saw a problem</th><td>–</td><td>–</td></tr>
+          <tr data-step="seen3"><th scope="row">Saw 3 or more</th><td>–</td><td>–</td></tr>
+          <tr data-step="seen8"><th scope="row">Saw 8 or more</th><td>–</td><td>–</td></tr>
+          <tr data-step="seen15"><th scope="row">Saw 15 or more</th><td>–</td><td>–</td></tr>
+          <tr data-step="pay"><th scope="row">Tapped "I'd pay"</th><td>–</td><td>–</td></tr>
+          <tr data-step="ask"><th scope="row">Got asked to follow</th><td>–</td><td>–</td></tr>
+          <tr data-step="ask_email"><th scope="row">Asked for a code</th><td>–</td><td>–</td></tr>
+          <tr data-step="followed"><th scope="row">Turned on alerts</th><td>–</td><td>–</td></tr>
+          <tr data-step="built"><th scope="row">Added a fix</th><td>–</td><td>–</td></tr>
+        </tbody>
+      </table>
+    </section>
     <section class="card">
       <h2>In-deck sign-up card</h2>
       <table class="funnel">
@@ -188,6 +215,11 @@
                 : value.toLocaleString();
             }
           }
+          for (const row of document.querySelectorAll("[data-step]")) {
+            for (const [index, window] of ["today", "week"].entries()) {
+              row.cells[index + 1].textContent = (body.funnel?.[window]?.[row.dataset.step] ?? 0).toLocaleString();
+            }
+          }
           list($("c-today"), body.countriesToday);
           list($("c-all"), body.countries);
           const em = body.email;
@@ -207,6 +239,58 @@
           $("admin-email-link").href = "/admin-email?key=" + encodeURIComponent(key);
         } catch { $("msg").textContent = "Offline, retrying…"; }
       }
+      function buildRow(build) {
+        const row = document.createElement("div");
+        row.className = "build";
+        const problem = document.createElement("div");
+        problem.textContent = build.problem;
+        const link = document.createElement("a");
+        link.href = /^https:\/\//.test(build.link) ? build.link : "#";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = build.link;
+        const note = document.createElement("small");
+        const people = build.followers.toLocaleString() + (build.followers === 1 ? " person is" : " people are") + " waiting for a fix";
+        note.textContent = build.status === "live" ? "Live, but some emails still need sending" : people;
+        row.append(problem, link, note);
+        const actions = build.status === "live" ? [["approve", "Send the rest"]]
+          : [["approve", "Approve and email them"], ["reject", "Reject"]];
+        for (const [action, label] of actions) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = label;
+          if (action === "reject") button.className = "plain";
+          button.addEventListener("click", async () => {
+            if (action === "approve" && !confirm("Put this link on the card and email " + build.followers + " waiting?")) return;
+            for (const item of row.querySelectorAll("button")) item.disabled = true;
+            try {
+              const res = await fetch("/api/builds?key=" + encodeURIComponent(key), { method: "PATCH",
+                headers: { "content-type": "application/json" }, body: JSON.stringify({ id: build.id, action }) });
+              const body = await res.json();
+              note.textContent = !res.ok ? "Didn't work: " + (body.error || "error")
+                : action === "reject" ? "Rejected" : "Live. Emailed " + body.sent + (body.left ? ", " + body.left + " left to send" : "");
+              if (res.ok) setTimeout(loadBuilds, 2500);
+              else for (const item of row.querySelectorAll("button")) item.disabled = false;
+            } catch {
+              note.textContent = "Offline. Try again.";
+              for (const item of row.querySelectorAll("button")) item.disabled = false;
+            }
+          });
+          row.append(button);
+        }
+        return row;
+      }
+
+      async function loadBuilds() {
+        try {
+          const res = await fetch("/api/builds?key=" + encodeURIComponent(key), { cache: "no-store" });
+          if (!res.ok) return;
+          const { builds } = await res.json();
+          $("builds-card").hidden = !builds.length;
+          $("builds").replaceChildren(...builds.map(buildRow));
+        } catch {}
+      }
+      loadBuilds();
       tick();
       setInterval(tick, 10000);
     </script>

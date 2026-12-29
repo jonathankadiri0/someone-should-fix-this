@@ -97,6 +97,30 @@ body { background: var(--stage); color: var(--stage-ink); transition: background
 .email-optin-label { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; margin: 4px 0 2px; }
 .email-optin-label input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--accent, #5b21b6); flex-shrink: 0; }
 .signup-card-content .signup-card-status { min-height: 1em; font-size: 12px; }
+/* Questions that take over the card: tell me when it's fixed, and add what you're building */
+.problem-card.is-asking > :not(.ask-card) { visibility: hidden; }
+.ask-card { gap: 12px; }
+.ask-card .ask-problem { flex: none; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 14px; line-height: 1.4; }
+@media (max-height: 700px) { .ask-card .ask-problem { -webkit-line-clamp: 1; } }
+.signup-card-email .ask-submit { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; color: #fff; background: var(--next-bg); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.signup-card-email .ask-submit:hover:not(:disabled) { background: var(--next-hover); }
+.signup-card-email .ask-submit:disabled { opacity: .6; }
+.signup-card-email:has(.ask-submit) input:not([type="checkbox"]) { min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--back-border); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+.signup-card-email.is-one-tap { grid-template-columns: 1fr; }
+.ask-card .ask-note { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.ask-card .signup-card-status { color: var(--accent); font-size: 14px; font-weight: 600; }
+.ask-card .signup-card-status:empty { display: none; }
+.ask-dismiss { align-self: flex-start; min-height: 44px; margin: -6px 0 -8px; padding: 0; border: 0; color: var(--muted); background: none; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ask-dismiss:hover { color: var(--accent); }
+.signup-card-providers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.signup-card-providers:not(:has(:not([hidden]))) { display: none; }
+.signup-card-providers .provider-button { font-size: 13px; }
+.signup-card-providers .provider-button:only-child, .provider-button:has(+ .provider-button[hidden]), .provider-button[hidden] + .provider-button { grid-column: 1 / -1; }
+.build-button, .build-link { min-height: 44px; margin: -14px 0; padding: 0; border: 0; color: var(--accent); background: none; font: inherit; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.build-link { display: inline-flex; align-items: center; gap: 4px; }
+.build-link[hidden] { display: none; }
+.build-button { margin-left: auto; }
+.follow-inline { min-height: 32px; padding: 0 2px; border: 0; color: var(--stage-ink); background: none; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .problem-statement { font-weight: 700; }
 
 /* Reactions: one hero button, two round ones */
@@ -172,6 +196,8 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   .discovery-toolbar { justify-content: flex-end; margin-top: 0; padding-bottom: 0; }
   .discovery-toolbar:has(.streak-badge[hidden]) { display: none; }
   .intro, .site-footer { display: none; }
+  /* The You tab has Sign out; up here it wraps and pushes "Another one" under the tab bar. */
+  .site-header #sign-out { display: none; }
   .site-header { min-height: 72px; }
   .main-content { padding-top: 4px; }
 }

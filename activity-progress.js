@@ -278,6 +278,10 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       prompts.dismissed = true;
       save(promptsKey, prompts);
     },
+    liked() {
+      const votes = owner ? [...signed.reactions, ...(account?.reactions || [])] : anonymous.reactions;
+      return [...new Set(votes.filter((vote) => vote.endsWith(":like")).map((vote) => vote.split(":")[0]))];
+    },
     hasReaction(vote) {
       return owner
         ? signed.reactions.includes(vote) || account?.reactions?.includes(vote)

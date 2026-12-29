@@ -11,6 +11,9 @@ const spotters = require("../_lib/spotters");
 const stats = require("../_lib/stats");
 const comments = require("../_lib/comments");
 const emailService = require("../_lib/email-service");
+const follows = require("../_lib/follows");
+const builds = require("../_lib/builds");
+const funnel = require("../_lib/funnel");
 
 const MAX_BATCH = 20;
 const PER_WINDOW = 60;
@@ -25,6 +28,8 @@ module.exports = handler(async (req, res) => {
   if (view === "spotters") return spotters(req, res);
   if (view === "stats") return stats(req, res);
   if (view === "comments") return comments(req, res);
+  if (view === "follows") return follows.handle(req, res);
+  if (view === "builds") return builds.handle(req, res);
   if (view === "leaderboard" || view === "hot") {
     if (!allowMethods(req, res, ["GET"])) return;
     const isHot = view === "hot";
@@ -42,7 +47,9 @@ module.exports = handler(async (req, res) => {
       return fail(res, 400, "invalid_ids");
     }
     if (!store.configured()) return fail(res, 503, "storage_unavailable");
-    return send(res, 200, { counts: await reactions.read([...new Set(ids)]) });
+    const unique = [...new Set(ids)];
+    const [counts, building] = await Promise.all([reactions.read(unique), builds.live(unique).catch(() => ({}))]);
+    return send(res, 200, Object.keys(building).length ? { counts, building } : { counts });
   }
 
   if (!checkMutation(req, res)) return;
@@ -59,5 +66,7 @@ module.exports = handler(async (req, res) => {
   }
   const problem = await findById(problemId);
   if (!problem) return fail(res, 404, "problem_not_found");
-  send(res, 200, await reactions.record(problem, reaction, browserId.toLowerCase()));
+  const result = await reactions.record(problem, reaction, browserId.toLowerCase());
+  if (reaction === "like") await funnel.track(["pay"], browserId.toLowerCase());
+  send(res, 200, result);
 });

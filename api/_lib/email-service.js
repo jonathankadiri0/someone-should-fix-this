@@ -10,9 +10,10 @@ const { findById, ID_PATTERN } = require("./problems");
 const resend = require("./resend");
 const emailStore = require("./email-store");
 const templates = require("./email-templates");
+const follows = require("./follows");
+const { siteOrigin: requestOrigin } = require("./site-origin");
 const { summarizeProgress } = require("../../activity-progress");
 
-const CANONICAL_ORIGIN = "https://www.someoneshouldfix.com";
 const CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
 const RATE_WINDOW_SECONDS = 60 * 60;
 
@@ -21,19 +22,6 @@ function timingSafeMatch(given, expected) {
   const a = crypto.createHash("sha256").update(given).digest();
   const b = crypto.createHash("sha256").update(expected).digest();
   return crypto.timingSafeEqual(a, b);
-}
-
-function requestOrigin(req) {
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  if (!host) return CANONICAL_ORIGIN;
-  if (["www.someoneshouldfix.com", "someoneshouldfix.com", "ssft-preview.vercel.app"].includes(host)) {
-    return `https://${host}`;
-  }
-  if (!process.env.VERCEL && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)) {
-    const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
-    return `${proto}://${host}`;
-  }
-  return CANONICAL_ORIGIN;
 }
 
 function sendHtml(res, status, { html, csp }) {
@@ -183,6 +171,7 @@ async function handleSubscribers(req, res) {
       subscribedStreak: Boolean(sub?.confirmed && sub?.subscribedStreak),
       email: sub?.email || null,
       hasEmail: Boolean(sub?.email && sub?.confirmed),
+      fixAlerts: Boolean(sub?.confirmed) && await follows.alertsOn(sub.id),
       timezone: sub?.timezone || tz || null
     });
   }
@@ -386,7 +375,9 @@ async function handleUnsubscribe(req, res) {
   const subscriber = await emailStore.getSubscriberByToken(token);
 
   if (req.method === "GET") {
-    return sendHtml(res, subscriber ? 200 : 404, templates.renderUnsubscribePage({ subscriber, token }));
+    return sendHtml(res, subscriber ? 200 : 404, templates.renderUnsubscribePage({
+      subscriber, token, fixAlerts: subscriber ? await follows.alertsOn(subscriber.id) : false
+    }));
   }
 
   if (!subscriber) {
@@ -402,6 +393,8 @@ async function handleUnsubscribe(req, res) {
     || raw.includes("List-Unsubscribe=One-Click");
   if (isOneClick) {
     const type = params.get("type");
+    if (type === "fix" || (type !== "weekly" && type !== "streak")) await follows.setAlerts(subscriber.id, false);
+    if (type === "fix") return send(res, 200, { ok: true });
     const patch = type === "weekly"
       ? { subscribedWeekly: false }
       : type === "streak"
@@ -419,10 +412,13 @@ async function handleUnsubscribe(req, res) {
   const updated = await emailStore.updateSubscriberByToken(token, unsubscribedAll
     ? { subscribedWeekly: false, subscribedStreak: false }
     : { subscribedWeekly: form.get("weekly") === "1", subscribedStreak: form.get("streak") === "1" });
+  const fixAlerts = !unsubscribedAll && form.get("fix") === "1";
+  await follows.setAlerts(subscriber.id, fixAlerts);
 
   sendHtml(res, 200, templates.renderUnsubscribePage({
     subscriber: updated,
     token,
+    fixAlerts,
     saved: !unsubscribedAll,
     unsubscribedAll
   }));

@@ -95,6 +95,12 @@ async function readRedisSubscriberById(id) {
   try { return fromRow(JSON.parse(raw)); } catch { return null; }
 }
 
+async function getSubscriberById(id) {
+  if (!id) return null;
+  if (data.enabled) return fromRow(await data.result(data.table("subscribers").select().eq("id", id).maybeSingle()));
+  return readRedisSubscriberById(id);
+}
+
 async function getSubscriberByEmail(email) {
   const normalized = normalizeEmail(email);
   if (!normalized) return null;
@@ -470,5 +476,6 @@ module.exports = {
   saveWeeklyConfig,
   recordEmailEvent,
   listSentSubscriberIdsForCampaign,
-  getEmailStats
+  getEmailStats,
+  getSubscriberById
 };

@@ -27,6 +27,7 @@ function createReactionClient(request, storage, makeId, activity) {
     try { storage.setItem("ssft:browser-id", browserId); } catch { /* Session-only identity. */ }
   }
   const counts = new Map();
+  const building = new Map();
   const pending = new Set();
   const revisions = new Map();
   const key = (id, reaction) => `${id}:${reaction}`;
@@ -63,6 +64,7 @@ function createReactionClient(request, storage, makeId, activity) {
   return {
     browserId,
     counts,
+    building,
     voted,
     pending: (id, reaction) => pending.has(key(id, reaction)),
     async preload(problems) {
@@ -71,6 +73,7 @@ function createReactionClient(request, storage, makeId, activity) {
       const versions = new Map(ids.map((id) => [id, revisions.get(id)]));
       const data = await request(`/api/reactions?ids=${encodeURIComponent(ids.join(","))}`, {}, 5000);
       for (const id of ids) {
+        if (data?.building?.[id]) building.set(id, data.building[id]);
         if (data?.counts?.[id] && versions.get(id) === revisions.get(id)) saveCounts(id, data.counts[id]);
       }
     },
@@ -100,7 +103,7 @@ function createReactionClient(request, storage, makeId, activity) {
   };
 }
 
-function createEngagement({ request, showProblem, onPreload, activity }) {
+function createEngagement({ request, showProblem, onPreload, activity, onPay }) {
   const byId = (id) => document.getElementById(id);
   let storage;
   try { storage = window.localStorage; } catch { storage = { getItem() {}, setItem() {} }; }
@@ -120,6 +123,10 @@ function createEngagement({ request, showProblem, onPreload, activity }) {
   let milestoneVersion = 0;
 
   function render() {
+    const buildButton = byId("build-button");
+    const buildLink = byId("build-link");
+    buildButton.hidden = !current;
+    buildLink.hidden = true;
     if (!current) {
       Object.values(reactions).forEach((button) => { button.disabled = true; });
       shareButton.disabled = true;
@@ -150,6 +157,12 @@ function createEngagement({ request, showProblem, onPreload, activity }) {
     const demand = byId("demand-badge");
     demand.hidden = wouldPay === null;
     demand.textContent = wouldPay ? `${compact(wouldPay)} would pay` : "New";
+    const build = client.building.get(current.id);
+    if (build && /^https:\/\//.test(build.link)) {
+      buildLink.hidden = false;
+      buildLink.href = build.link;
+      buildLink.setAttribute("aria-label", `See the fix ${build.count > 1 ? `${build.count} people are` : "someone is"} building (opens in a new tab)`);
+    }
     const score = counts?.score;
     byId("problem-score").textContent = `${score == null ? "—" : score.toLocaleString(undefined, { maximumFractionDigits: 0 })} pts`;
     shareButton.setAttribute("aria-label", `Share this problem${counts ? `, ${counts.repost.toLocaleString()} ${counts.repost === 1 ? "share" : "shares"}` : ""}`);
@@ -189,6 +202,7 @@ function createEngagement({ request, showProblem, onPreload, activity }) {
           message.textContent = reaction === "haveThisToo"
             ? (others > 0 ? `Same here: you and ${compact(others)} ${others === 1 ? "other" : "others"} have this problem.` : "Same here: you’re the first to say so.")
             : "Saved. No payment taken, it just shows a fix is wanted.";
+          if (reaction === "like") onPay?.(problem, message);
         }
       } catch (error) {
         if (current?.id === problem.id) message.textContent = error.status === 429
