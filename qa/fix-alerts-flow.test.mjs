@@ -12,6 +12,7 @@ async function open(browser, state) {
   const problems = all.slice(0, 12);
   const calls = [];
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => localStorage.setItem('ssft:swipe-guide', '1'));
   await page.route('https://ssft.test/**', async (route) => {
     const request = route.request();
     const { pathname: path, searchParams } = new URL(request.url());

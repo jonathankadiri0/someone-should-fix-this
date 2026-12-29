@@ -7,6 +7,7 @@ test('required profile cannot be skipped or saved without a name; gender is opti
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('ssft:swipe-guide', '1'));
     const saves = [];
     const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'engagement.js', 'discovery.js', 'comments.js', 'theme.js', 'style.css']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));

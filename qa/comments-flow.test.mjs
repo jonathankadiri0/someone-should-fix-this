@@ -7,6 +7,7 @@ test('a comment posted while the list is still loading stays visible after the s
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await page.addInitScript(() => localStorage.setItem('ssft:swipe-guide', '1'));
     const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'engagement.js', 'discovery.js', 'comments.js', 'theme.js', 'style.css', 'app.css', 'seed-problems.json']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
     let releaseList;
@@ -58,6 +59,7 @@ test('a list load that returns the saved comment before its 201 leaves one copy 
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await page.addInitScript(() => localStorage.setItem('ssft:swipe-guide', '1'));
     const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'engagement.js', 'discovery.js', 'comments.js', 'theme.js', 'style.css', 'app.css', 'seed-problems.json']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
     const saved = { id: '22222222-2222-4222-8222-222222222222', body: 'Put the timetable on the stop.', createdAt: new Date().toISOString(), authorName: 'Aoife', mine: true };

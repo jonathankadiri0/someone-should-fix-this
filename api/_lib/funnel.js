@@ -5,7 +5,7 @@ const { day } = require("./engagement");
 
 // Owner stats: how far visitors get, counted as unique browsers per day (HyperLogLog, no ids kept).
 const PREFIX = "stats:funnel:";
-const DEPTHS = [1, 3, 8, 15];
+const DEPTHS = [1, 2, 3, 8, 15];
 const STEPS = [...DEPTHS.map((depth) => `seen${depth}`), "pay", "ask", "ask_email", "followed", "built"];
 const RETENTION = 8 * 86400;
 
