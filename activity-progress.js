@@ -265,6 +265,8 @@ function createActivityProgress({ storage, request, makeId, onChange, now = loca
       changed();
     },
     hasSwiped: () => Boolean(owner || anonymous.total || prompts.total),
+    // How many of their first 8 swipes a new visitor has done, or null once they aren't new.
+    firstSwipes: () => (owner || prompts.shown || prompts.total >= 8 ? null : prompts.total),
     availablePrompt() {
       if (owner) return 0;
       if (prompts.shown && !prompts.dismissed) return prompts.shown;

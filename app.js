@@ -384,6 +384,8 @@ function createProblemDeck(problems, random = Math.random) {
     byId("signup-card-copy").textContent = byEmail
       ? "Sign in and we’ll email you when someone builds a fix for the ones you’d pay for."
       : "Sign in to save your reactions and streak.";
+    if (byEmail && milestone === FIRST_GOAL) signupTitle.textContent = `That’s ${FIRST_GOAL}! Get told when these get fixed`;
+    showGoal(milestone === FIRST_GOAL ? FIRST_GOAL : 0);
     signupStatus.textContent = signupAuthError;
     signupAuthError = "";
     signupCard.hidden = false;
@@ -586,6 +588,35 @@ function createProblemDeck(problems, random = Math.random) {
     card.classList.add("is-guiding");
   }
 
+  // New visitors get a small goal: their first 8 swipes, which is also when we ask them to sign in.
+  const FIRST_GOAL = 8;
+  function showGoal(done) {
+    const goal = byId("first-goal");
+    goal.hidden = !done;
+    if (!done) return;
+    byId("first-goal-fill").style.width = `${done / FIRST_GOAL * 100}%`;
+    byId("first-goal-text").textContent = `${done} of ${FIRST_GOAL}`;
+    goal.setAttribute("aria-label", `${done} of your first ${FIRST_GOAL} problems`);
+  }
+
+  // After 3 swipes, bring the hand back once if they stop for a moment.
+  let nudgeTimer = 0;
+  function planNudge(done) {
+    clearTimeout(nudgeTimer);
+    if (done !== 3) return;
+    try { if (localStorage.getItem("ssft:swipe-nudge") === "1") return; } catch {}
+    nudgeTimer = setTimeout(() => {
+      if (modalOpen() || discovery.activeView !== "discover" || signupMilestone || cardQuestion || touchStart || progress.firstSwipes() !== 3) return;
+      try { localStorage.setItem("ssft:swipe-nudge", "1"); } catch {}
+      byId("swipe-guide-title").textContent = `3 down, ${FIRST_GOAL - 3} to go`;
+      byId("swipe-guide-note").textContent = "Keep swiping";
+      swipeGuide.classList.add("is-nudge");
+      swipeGuide.hidden = false;
+      swipeGuide.classList.remove("is-done");
+      card.classList.add("is-guiding");
+    }, 2500);
+  }
+
   function hideSwipeGuide() {
     if (!card.classList.contains("is-guiding")) return;
     try { localStorage.setItem("ssft:swipe-guide", "1"); } catch {}
@@ -687,6 +718,8 @@ function createProblemDeck(problems, random = Math.random) {
     engagement.show(state);
     comments.show(state.item);
     discovery.show(state);
+    showGoal(progress.firstSwipes());
+    planNudge(direction > 0 ? progress.firstSwipes() : 0);
     if (!direction) showSignup();
   }
 
@@ -908,6 +941,7 @@ function createProblemDeck(problems, random = Math.random) {
     if (nextUser && draftOwner && draftOwner !== nextUser.id) resetSubmission();
     user = nextUser;
     progress.setOwner(user?.id || null);
+    if (user) showGoal(0);
     byId("you-progress-description").textContent = user
       ? "Your progress is saved to your account." : "Sign in to keep your streak, reactions and spot count.";
     if (user && (signupMilestone || newsletterShowing)) render(displayedProblem);

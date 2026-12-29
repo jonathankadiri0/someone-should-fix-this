@@ -10,13 +10,15 @@ after(() => browser?.close());
 const root = new URL('../', import.meta.url);
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', woff2: 'font/woff2' };
 
-async function open(options = devices['Pixel 7'], path = '') {
+async function open(options = devices['Pixel 7'], path = '', { user = null, saved = {} } = {}) {
   const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
   const page = await context.newPage();
+  await page.addInitScript((items) => { for (const [key, value] of Object.entries(items)) if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, saved);
   const problems = JSON.parse(await readFile(new URL('qa/api-problems.json', root)));
   await page.route('https://ssft.test/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/api/problems') return route.fulfill({ json: problems });
+    if (pathname === '/api/auth/me') return route.fulfill({ json: { user, providers: { google: true, github: false, email: true } } });
     if (pathname.startsWith('/api/')) return route.fulfill({ status: 204 });
     const file = pathname === '/' ? 'index.html' : pathname.slice(1);
     try {
@@ -92,4 +94,51 @@ test('it stays off the other tabs', async () => {
   const top = await open(undefined, '#top-problems');
   assert.equal(await top.guide.isVisible(), false);
   await top.context.close();
+});
+
+const seenGuide = { 'ssft:swipe-guide': '1' };
+async function next(page, times) {
+  for (let step = 0; step < times; step++) { await page.locator('#next-button').click(); await page.waitForTimeout(60); }
+}
+
+test('new visitors get a goal of 8, and one more prompt when they stop after 3', async () => {
+  const { context, page, guide } = await open(undefined, '', { saved: seenGuide });
+  const goal = page.locator('#first-goal');
+  assert.equal(await goal.isVisible(), false);
+  await next(page, 3);
+  assert.equal(await page.locator('#first-goal-text').innerText(), '3 of 8');
+  assert.equal(await guide.isVisible(), false);
+  await page.getByText('3 down, 5 to go').waitFor({ timeout: 4000 });
+  await swipe(page, 320, 80);
+  await guide.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#first-goal-text').innerText(), '4 of 8');
+  await next(page, 4);
+  await page.locator('#signup-card-title', { hasText: 'That’s 8!' }).waitFor();
+  assert.equal(await page.locator('#first-goal-text').innerText(), '8 of 8');
+  await next(page, 1);
+  assert.equal(await goal.isVisible(), false);
+  await next(page, 3);
+  await page.waitForTimeout(3000);
+  assert.equal(await guide.isVisible(), false);
+  await context.close();
+});
+
+test('someone who keeps swiping never gets the second prompt', async () => {
+  const { context, page, guide } = await open(undefined, '', { saved: seenGuide });
+  await next(page, 5);
+  await page.waitForTimeout(3000);
+  assert.equal(await guide.isVisible(), false);
+  await context.close();
+});
+
+test('signed-in people see no goal and no second prompt', async () => {
+  const { context, page, guide } = await open(undefined, '', { saved: seenGuide,
+    user: { id: 'u1', name: 'Ada', provider: 'google', profileComplete: true } });
+  await page.waitForTimeout(300);
+  if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+  await next(page, 3);
+  await page.waitForTimeout(3000);
+  assert.equal(await page.locator('#first-goal').isVisible(), false);
+  assert.equal(await guide.isVisible(), false);
+  await context.close();
 });

@@ -327,3 +327,12 @@ kbd { border-color: var(--stage-line); color: var(--stage-ink); background: var(
   65% { transform: translateX(-36px) rotate(-1.5deg); }
   90%, 100% { transform: none; }
 }
+
+/* New visitors' first goal, beside the streak. */
+.first-goal { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; min-height: 32px; color: var(--stage-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.first-goal[hidden] { display: none; }
+.first-goal-track { width: 104px; height: 8px; border-radius: 99px; background: var(--stage-chip-hover); overflow: hidden; }
+.first-goal-fill { display: block; height: 100%; border-radius: inherit; background: var(--hero-bg); transition: width .45s cubic-bezier(.22, 1, .36, 1); }
+.swipe-guide.is-nudge { background: rgba(18, 10, 40, .6); }
+.swipe-guide.is-nudge .swipe-guide-keys { display: inline-block; }
+@media (min-width: 821px) { .first-goal { margin-left: auto; margin-right: 4px; } }
