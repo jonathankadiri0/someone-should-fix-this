@@ -317,6 +317,9 @@ function createProblemDeck(problems, random = Math.random) {
     unsafe: "It includes content we don’t publish.",
     unclear: "We couldn’t tell what the problem is. Try saying it more plainly."
   };
+  // Shown when a rejection can be fixed but no reworded version came back.
+  const fixable = ["not_a_problem", "too_personal", "names_someone", "unclear"];
+  const example = " Say who has it, what it costs them and why. For example: “Clinics lose money on no-show appointments that they can’t refill in time.”";
   const unavailable = "We couldn’t check it right now. Try again in a minute.";
   let deck = null;
   let nextFeedAttemptAt = 0;
@@ -1127,7 +1130,7 @@ function createProblemDeck(problems, random = Math.random) {
       const reason = Object.prototype.hasOwnProperty.call(reasons, result.reason)
         ? reasons[result.reason] : "It doesn’t fit what we publish.";
       suggestionText.textContent = typeof result.suggestion === "string" ? result.suggestion.slice(0, 200) : "";
-      submissionMessage.textContent = `Not added: ${reason}${suggestionText.textContent ? " Here’s a wording that would work." : ""}`;
+      submissionMessage.textContent = `Not added: ${reason}${suggestionText.textContent ? " Here’s a wording that would work." : fixable.includes(result.reason) ? example : ""}`;
     }
     updateSubmissionControls();
   }
