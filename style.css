@@ -206,6 +206,10 @@ kbd { display: inline-block; min-width: 21px; margin-right: 3px; padding: 1px 5p
 .field-error:empty, .panel-message:empty { display: none; }
 .panel-message { margin: 20px 0; }
 .panel-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.wording-suggestion { display: grid; justify-items: start; gap: 8px; margin: 12px 0 0; padding: 14px; border: 1px solid var(--back-border); border-radius: 9px; }
+.wording-suggestion[hidden] { display: none; }
+.suggestion-label { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.suggestion-text { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .secondary-button { min-height: 44px; padding: 0 15px; border: 1px solid var(--back-border); border-radius: 9px; color: var(--ink); background: transparent; font-size: 12px; font-weight: 500; }
 .secondary-button:hover:not(:disabled) { background: var(--lilac); }
 .secondary-button:disabled { opacity: .45; }
