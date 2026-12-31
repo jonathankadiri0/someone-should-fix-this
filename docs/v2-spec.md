@@ -158,6 +158,8 @@ Rejection reasons (`{reason}` above):
 | `unsafe` | It includes content we don't publish. |
 | `unclear` | We couldn't tell what the problem is. Try saying it more plainly. |
 
+For `not_a_problem`, `too_personal`, `names_someone` and `unclear`, the response may also carry `suggestion`: the reader's problem reworded so it passes. The API checks the suggestion the same way as a submission and leaves it out if it fails or already exists. The form adds "Here's a wording that would work." and shows it under "This wording would go through:" with a "Use this" button that fills the box without posting. `unsafe` never gets one.
+
 ## 6. Look
 
 - Header links: same size and colour as the wordmark (~0.875rem, muted), with an underline on hover and focus.

@@ -11,6 +11,25 @@ const { DAY_MS } = require("../_lib/engagement");
 
 const PER_HOUR = Number.parseInt(process.env.SUBMISSIONS_PER_HOUR || "10", 10);
 
+const SUGGESTION_CHECK_MS = 6000;
+
+// Only offers wording that would really go through: it has to pass the same checks as a submission.
+// The rejection still stands if this fails, so problems here never reach the reader.
+async function checkedSuggestion(original, suggestion, dailyCap) {
+  try {
+    if (!suggestion) return null;
+    const text = problems.normalize(suggestion);
+    if (problems.precheck(text) || problems.wordCount(text) > ai.SHORTEN_OVER_WORDS + 4) return null;
+    if (problems.dedupeKey(text) === problems.dedupeKey(original) || await problems.findExisting(text)) return null;
+    if (!(await store.underLimit("submission-checks", dailyCap, DAY_MS / 1000))) return null;
+    const [verdict] = await ai.checkProblems([text], SUGGESTION_CHECK_MS);
+    return verdict.valid ? text : null;
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 module.exports = handler(async (req, res) => {
   if (!allowMethods(req, res, ["POST"]) || !checkMutation(req, res)) return;
   if (!store.configured()) return fail(res, 503, "storage_unavailable");
@@ -34,6 +53,7 @@ module.exports = handler(async (req, res) => {
   const id = crypto.randomUUID();
   let reason = problems.precheck(text);
   let problem = null;
+  let suggestion = null;
   let published = problems.normalize(text);
   if (!reason) {
     const existing = await problems.findExisting(text);
@@ -53,8 +73,9 @@ module.exports = handler(async (req, res) => {
         res.setHeader("Retry-After", retryAfter);
         return send(res, 503, { error: "daily_limit_reached", retryAfter });
       }
-      const [verdict] = await ai.checkProblems([text], 14000);
+      const [verdict] = await ai.checkProblems([text], 14000, { suggest: true });
       reason = verdict.reason;
+      if (reason) suggestion = await checkedSuggestion(text, verdict.suggestion, dailyCap);
       if (!reason && problems.wordCount(text) > ai.SHORTEN_OVER_WORDS) {
         published = problems.acceptShortened(text, verdict.shortened) || published;
       }
@@ -92,5 +113,5 @@ module.exports = handler(async (req, res) => {
   if (user.attributionName && body.showFirstName !== undefined && showFirstName !== user.preferences.showFirstName) {
     await auth.savePreference(user.id, "showFirstName", showFirstName);
   }
-  send(res, 200, result);
+  send(res, 200, suggestion ? { ...result, suggestion } : result);
 });

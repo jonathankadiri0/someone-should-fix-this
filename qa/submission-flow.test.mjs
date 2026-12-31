@@ -8,7 +8,7 @@ async function openForm(run, handlers) {
   try {
     const page = await browser.newPage();
     await page.addInitScript(() => localStorage.setItem('ssft:swipe-guide', '1'));
-    const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'discovery.js', 'engagement.js', 'comments.js', 'theme.js', 'style.css']
+    const assets = new Map(await Promise.all(['index.html', 'app.js', 'activity-progress.js', 'discovery.js', 'engagement.js', 'comments.js', 'theme.js', 'style.css', 'app.css']
       .map(async (name) => [name, await readFile(new URL(`../${name}`, import.meta.url))])));
     await page.route('https://ssft.test/**', async (route) => {
       const request = route.request();
@@ -96,6 +96,44 @@ test('a stale tab refreshes to the current account without carrying over attribu
       return body.accountId === activeAccount.id
         ? route.fulfill({ json: { status: 'rejected', reason: 'duplicate', problem } })
         : route.fulfill({ status: 409, json: { error: 'account_changed' } });
+    }
+  });
+});
+
+test('a rejected problem offers a wording that fills the box without posting', async () => {
+  const checked = [];
+  const suggestion = 'Patients lose a day’s pay because overbooked clinics keep them waiting for hours.';
+  await openForm(async (page) => {
+    const text = page.locator('#submission-text');
+    const box = page.locator('#submission-suggestion');
+    assert.equal(await box.isHidden(), true);
+    await text.fill('The alarmingly long wait times in hospitals and clinics');
+    await page.locator('#submission-submit').click();
+    await box.waitFor();
+    await page.getByText(suggestion).waitFor();
+    if (process.env.SHOT_DIR) for (const theme of ['light', 'dark']) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      await box.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOT_DIR}/${theme}.png` });
+    }
+    await page.getByRole('button', { name: 'Use this' }).click();
+    assert.equal(await text.inputValue(), suggestion);
+    assert.equal(await box.isHidden(), true);
+    assert.equal(checked.length, 1, 'Using a suggestion must not post it');
+    await page.locator('#submission-submit').click();
+    await page.getByRole('button', { name: 'See it' }).waitFor();
+    assert.equal(await box.isHidden(), true);
+    assert.equal(checked[1], suggestion);
+  }, {
+    '/api/auth/me': (route) => route.fulfill({ json: { user: accountA } }),
+    '/api/profile': (route) => route.fulfill({ json: { preferences: { showFirstName: false } } }),
+    '/api/submissions': (route) => {
+      const { text } = route.request().postDataJSON();
+      checked.push(text);
+      return route.fulfill({ json: text === suggestion
+        ? { status: 'approved', reason: null, problem: { ...problem, text } }
+        : { status: 'rejected', reason: 'unclear', problem: null, suggestion } });
     }
   });
 });

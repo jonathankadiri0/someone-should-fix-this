@@ -38,6 +38,7 @@ const generatedPool = [
   unfixableProblem
 ];
 let aiDown = false;
+let aiSuggestion;
 let anthropicCalls = 0;
 let aiDelayMs = 0;
 globalThis.fetch = async (url, init) => {
@@ -87,9 +88,9 @@ globalThis.fetch = async (url, init) => {
     input = {
       verdicts: texts.map(([, index, text]) => {
         if (/app/i.test(text) || text === unfixableProblem) {
-          return { index: Number(index), valid: false, reason: "not_a_problem" };
+          return { index: Number(index), valid: false, reason: "not_a_problem", suggestion: aiSuggestion };
         }
-        if (/\bmy\b/i.test(text)) return { index: Number(index), valid: false, reason: "too_personal" };
+        if (/\bmy\b/i.test(text)) return { index: Number(index), valid: false, reason: "too_personal", suggestion: aiSuggestion };
         if (/[A-Z][a-z]+ [A-Z][a-z]+/.test(text.slice(1))) return { index: Number(index), valid: false, reason: "names_someone" };
         return { index: Number(index), valid: true };
       })
@@ -598,6 +599,11 @@ async function main() {
     { valid: false, reason: "not_a_problem" }
   ]);
   assert.ok(r.body.problems.every((p) => ["seed", "community", "generated"].includes(p.source)));
+  aiSuggestion = "Drivers waste time because free parking spaces are hard to find.";
+  assert.deepEqual(await checkProblems([unfixableProblem]), [{ valid: false, reason: "not_a_problem" }],
+    "Batch checks never carry suggestions");
+  assert.equal((await checkProblems([unfixableProblem], 14000, { suggest: true }))[0].suggestion, aiSuggestion);
+  aiSuggestion = undefined;
 
   assert.equal((await call("GET", "/api/auth/me")).body.user, null);
   assert.equal((await call("GET", "/api/profile")).status, 401);
@@ -737,10 +743,18 @@ async function main() {
     "My neighbour's dog barks all night and keeps me awake.": "too_personal",
     "<img src=x onerror=alert(1)>": "unsafe"
   };
+  const suggestions = {
+    not_a_problem: `Drivers near ${user} waste time because free parking spaces are hard to find.`,
+    too_personal: "Renters sleep badly because my suggestion would be rejected too."
+  };
   for (const [text, reason] of Object.entries(cases)) {
+    aiSuggestion = suggestions[reason];
     r = await call("POST", "/api/submissions", { text });
     assert.deepEqual([r.status, r.body.status, r.body.reason, r.body.problem], [200, "rejected", reason, null], text);
+    assert.equal(r.body.suggestion, reason === "not_a_problem" ? suggestions[reason] : undefined,
+      "Only a suggestion that passes the checks is returned");
   }
+  aiSuggestion = undefined;
   assert.equal((await call("POST", "/api/submissions", { text: "Buses bad" })).body.error, "invalid_text");
   assert.equal((await call("POST", "/api/submissions", { text: "x".repeat(201) })).body.error, "invalid_text");
 

@@ -299,6 +299,9 @@ function createProblemDeck(problems, random = Math.random) {
   const characterCount = byId("character-count");
   const submissionMessage = byId("submission-message");
   const submissionSubmit = byId("submission-submit");
+  const suggestionBox = byId("submission-suggestion");
+  const suggestionText = byId("suggestion-text");
+  const useSuggestionButton = byId("use-suggestion");
   const seeButton = byId("see-problem");
   const addAnotherButton = byId("add-another");
   const reasons = {
@@ -1075,6 +1078,7 @@ function createProblemDeck(problems, random = Math.random) {
       : user?.provider === "google" ? "Add a first name to your Google profile, then sign in again to show it on cards."
         : "This account doesn’t have a verified first name to show. Your card will be anonymous.";
     submissionForm.setAttribute("aria-busy", String(checking));
+    suggestionBox.hidden = submissionState !== "rejected" || !suggestionText.textContent;
     submissionSubmit.disabled = checking || dailyLimited || length < 10 || length > 200;
     submissionSubmit.hidden = dailyLimited || submissionState === "approved";
     submissionSubmit.textContent = checking ? "Checking…"
@@ -1088,6 +1092,7 @@ function createProblemDeck(problems, random = Math.random) {
     draftOwner = null;
     submissionText.value = "";
     submissionMessage.textContent = "";
+    suggestionText.textContent = "";
     writingFields.hidden = false;
     submissionSubmit.hidden = false;
     seeButton.hidden = true;
@@ -1121,7 +1126,8 @@ function createProblemDeck(problems, random = Math.random) {
       selectedProblem = null;
       const reason = Object.prototype.hasOwnProperty.call(reasons, result.reason)
         ? reasons[result.reason] : "It doesn’t fit what we publish.";
-      submissionMessage.textContent = `Not added: ${reason}`;
+      suggestionText.textContent = typeof result.suggestion === "string" ? result.suggestion.slice(0, 200) : "";
+      submissionMessage.textContent = `Not added: ${reason}${suggestionText.textContent ? " Here’s a wording that would work." : ""}`;
     }
     updateSubmissionControls();
   }
@@ -1547,6 +1553,7 @@ function createProblemDeck(problems, random = Math.random) {
     draftOwner = user.id;
     const version = authVersion;
     submissionMessage.textContent = "Checking…";
+    suggestionText.textContent = "";
     seeButton.hidden = true;
     selectedProblem = null;
     updateSubmissionControls();
@@ -1617,6 +1624,16 @@ function createProblemDeck(problems, random = Math.random) {
     discovery.openProblem(selectedProblem);
   });
   addAnotherButton.addEventListener("click", resetSubmission);
+  // Fills the box rather than posting, so the reader can still change it.
+  useSuggestionButton.addEventListener("click", () => {
+    submissionText.value = suggestionText.textContent;
+    suggestionText.textContent = "";
+    draftOwner = user?.id || null;
+    submissionState = "writing";
+    submissionMessage.textContent = "Edit it if you like, then add it.";
+    updateSubmissionControls();
+    submissionText.focus();
+  });
 
   nextButton.addEventListener("click", next);
   backButton.addEventListener("click", back);
