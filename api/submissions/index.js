@@ -67,7 +67,7 @@ module.exports = handler(async (req, res) => {
     }
   }
   if (!reason) {
-    const dailyCap = Number(process.env.SUBMISSION_CHECK_DAILY_CAP ?? 300);
+    const dailyCap = Number(process.env.SUBMISSION_CHECK_DAILY_CAP ?? 1000);
     if (!Number.isSafeInteger(dailyCap) || dailyCap < 1 || !ai.configured()) {
       return fail(res, 503, "check_unavailable");
     }
